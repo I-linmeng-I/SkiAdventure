@@ -1,0 +1,253 @@
+<mxfile host="65bd71144e">
+    <diagram id="ski-adventure-arch" name="流程框架">
+        <mxGraphModel dx="6224" dy="4608" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="1850" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="title" value="SkiAdventure 流程框架 —— 任务清单（线性流程控制）+ 按任务分类实体拆分" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=16;fontStyle=1" parent="1" vertex="1">
+                    <mxGeometry x="40" width="900" height="30" as="geometry"/>
+                </mxCell>
+                <mxCell id="frameSched" value="任务处理实体（调度器 · 推进泵）—— 输入采样 / 路由分发 / 定时器 / 栈操作，全是它的内部职责" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#6c8ebf;dashed=1;verticalAlign=top;align=left;fontSize=12;fontColor=#3d6098;spacingTop=4;spacingLeft=8;" parent="1" vertex="1">
+                    <mxGeometry x="20" y="30" width="460" height="800" as="geometry"/>
+                </mxCell>
+                <mxCell id="sched" value="&lt;b&gt;任务处理实体（调度器）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;+ task[]　每项的任务种类 ID&lt;br&gt;+ step[]　每项的当前进度&lt;br&gt;+ arg1[] / arg2[] …　每项的任务参数&lt;br&gt;+ index　当前执行项下标&lt;br&gt;+ 输入标志 / 返回值 / 等待中标记&lt;br&gt;&lt;i&gt;泵持有全部状态；任务实体是无状态执行器&lt;/i&gt;&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=middle;fontSize=13;spacing=4;" parent="1" vertex="1">
+                    <mxGeometry x="60" y="70" width="380" height="170" as="geometry"/>
+                </mxCell>
+                <mxCell id="g4" value="&lt;b&gt;输入采样&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;&lt;b&gt;触发&lt;/b&gt;：玩家输入事件&lt;br&gt;&lt;b&gt;效果&lt;/b&gt;：只写输入标志变量，并唤醒泵；不执行任何业务逻辑&lt;br&gt;&lt;i&gt;对应 step 返回 2&lt;/i&gt;&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;dashed=1;verticalAlign=middle;fontSize=12;spacing=4;" parent="1" vertex="1">
+                    <mxGeometry x="60" y="270" width="380" height="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="g6" value="&lt;b&gt;定时器到点&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;&lt;b&gt;触发&lt;/b&gt;：whenTimerIsTriggered（出参 timerName）&lt;br&gt;&lt;b&gt;效果&lt;/b&gt;：唤醒泵，推进下一个 step。setTimeout 也在这里发起&lt;br&gt;&lt;i&gt;对应 step 返回 3；延时官方声明不精确&lt;/i&gt;&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;dashed=1;verticalAlign=middle;fontSize=12;spacing=4;" parent="1" vertex="1">
+                    <mxGeometry x="60" y="410" width="380" height="110" as="geometry"/>
+                </mxCell>
+                <mxCell id="g1" value="&lt;b&gt;推进泵（唯一推进入口）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;&lt;b&gt;触发&lt;/b&gt;：step 返回 0 的连推　/　任务实体回写返回值　/　输入与定时器唤醒&lt;br&gt;&lt;b&gt;效果&lt;/b&gt;：读 task[index] → 判定任务种类属于哪个&lt;b&gt;分类实体&lt;/b&gt; → 写该实体的命令变量（triggerEvent=true）&lt;br&gt;消费返回值：0 继续　1 出栈换下一任务　2/3 停住等唤醒&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;dashed=1;verticalAlign=middle;fontSize=12;spacing=4;" parent="1" vertex="1">
+                    <mxGeometry x="60" y="550" width="380" height="140" as="geometry"/>
+                </mxCell>
+                <mxCell id="g2" value="&lt;b&gt;压栈 = 插入新流程&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;&lt;b&gt;触发&lt;/b&gt;：任务发起压栈&lt;br&gt;&lt;b&gt;效果&lt;/b&gt;：task / step / arg1..n 各 append → index 指向新末尾项 → 立即终止本 tick 连推&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;dashed=1;verticalAlign=middle;fontSize=12;spacing=4;" parent="1" vertex="1">
+                    <mxGeometry x="60" y="720" width="380" height="100" as="geometry"/>
+                </mxCell>
+                <mxCell id="g3" value="&lt;b&gt;出栈 = 当前流程跑完&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;&lt;b&gt;触发&lt;/b&gt;：step 返回 1&lt;br&gt;&lt;b&gt;效果&lt;/b&gt;：移除末尾项 → index 回退 → 立即终止本 tick 连推&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;dashed=1;verticalAlign=middle;fontSize=12;spacing=4;" parent="1" vertex="1">
+                    <mxGeometry x="60" y="850" width="380" height="100" as="geometry"/>
+                </mxCell>
+                <mxCell id="worldTbl" value="&lt;b&gt;世界状态表（清单外）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;@ 关卡计时&lt;br&gt;@ 总分&lt;br&gt;@ 金币&lt;br&gt;@ 复活次数&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;dashed=1;dashPattern=1 3;verticalAlign=middle;fontSize=12;spacing=4;" parent="1" vertex="1">
+                    <mxGeometry x="560" y="70" width="280" height="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="msgTbl" value="&lt;b&gt;任务通信表（清单外）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;@ 输入标志&lt;br&gt;@ 任务结果&lt;br&gt;@ 返回值（任务实体 → 泵）&lt;br&gt;&lt;i&gt;任务间通信唯一通道&lt;/i&gt;&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;dashed=1;dashPattern=1 3;verticalAlign=middle;fontSize=12;spacing=4;" parent="1" vertex="1">
+                    <mxGeometry x="560" y="240" width="280" height="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="frameTask" value="任务分类实体 —— 目前只确定这两个；还有哪些分类、分几类，尚未讨论（拆分的目的是避免单实体挂图过多 / 单图节点过多）" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#b3b3b3;dashed=1;verticalAlign=top;align=left;fontSize=12;fontColor=#666666;spacingTop=4;spacingLeft=8;" parent="1" vertex="1">
+                    <mxGeometry x="540" y="420" width="530" height="690" as="geometry"/>
+                </mxCell>
+                <mxCell id="taskFlow" value="&lt;b&gt;① 游戏流程任务实体&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;+ 命令变量 cmd（int，分发入口）&lt;br&gt;&lt;i&gt;挂：关卡/流程类任务的 step 函数&lt;/i&gt;&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=middle;fontSize=13;spacing=4;" parent="1" vertex="1">
+                    <mxGeometry x="570" y="460" width="470" height="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="g9" value="&lt;b&gt;step 执行器&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;&lt;b&gt;触发&lt;/b&gt;：whenCustomVariableChanges（须 asType(&#39;int&#39;) 钉型，EK-4.3）&lt;br&gt;&lt;b&gt;效果&lt;/b&gt;：读泵的 task[index] / step[index] / arg1..n[index] → 执行对应 step 函数 → 返回值写回泵（triggerEvent=true）&lt;br&gt;&lt;i&gt;命令变量消费后立即清空（EK-4.5）&lt;/i&gt;&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;dashed=1;verticalAlign=middle;fontSize=12;spacing=4;" parent="1" vertex="1">
+                    <mxGeometry x="570" y="620" width="470" height="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="taskPlayer" value="&lt;b&gt;② 玩家操作任务实体&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;+ 命令变量 cmd（int，分发入口）&lt;br&gt;&lt;i&gt;挂：玩家输入/交互类任务的 step 函数（用户口径：这个肯定会有的）&lt;/i&gt;&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=middle;fontSize=13;spacing=4;" parent="1" vertex="1">
+                    <mxGeometry x="570" y="790" width="470" height="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="g10" value="&lt;b&gt;step 执行器（同 ① 模式）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;触发 / 效果与 ① 完全同构&lt;br&gt;只是挂载的 step 函数不同&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;dashed=1;verticalAlign=middle;fontSize=12;spacing=4;" parent="1" vertex="1">
+                    <mxGeometry x="570" y="950" width="470" height="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="frameUI" value="待动态 UI 上线（正式服未上线，先留空）" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#b3b3b3;dashed=1;verticalAlign=top;align=left;fontSize=12;fontColor=#8c8c8c;spacingTop=4;spacingLeft=8;" parent="1" vertex="1">
+                    <mxGeometry x="20" y="1160" width="1050" height="170" as="geometry"/>
+                </mxCell>
+                <mxCell id="presentEnt" value="&lt;b&gt;表现层接口 ★全空壳&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;动态 UI 上线后只改这里，任务代码一行不动&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;verticalAlign=middle;fontSize=13;spacing=4;" parent="1" vertex="1">
+                    <mxGeometry x="60" y="1190" width="440" height="100" as="geometry"/>
+                </mxCell>
+                <mxCell id="g5" value="&lt;b&gt;表现请求处理&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;&lt;b&gt;触发&lt;/b&gt;：收到表现请求&lt;br&gt;&lt;b&gt;效果&lt;/b&gt;：占位实现（空）。客户端 Lua 无计时器、跨端信号 ≥100ms → 不做精确同步&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;dashed=1;verticalAlign=middle;fontSize=12;spacing=4;" parent="1" vertex="1">
+                    <mxGeometry x="560" y="1190" width="490" height="100" as="geometry"/>
+                </mxCell>
+                <mxCell id="note" value="&lt;b&gt;step 返回值协议&lt;/b&gt;&lt;br&gt;0 = 本步完成，继续下一个 step　｜　1 = 任务结束，出栈，执行下一个任务　｜　2 = 等待玩家操作，事件发生后续跑　｜　3 = 等 N 秒（秒数由 arg 传入，如等动画播完）&lt;br&gt;&lt;br&gt;&lt;b&gt;分发机制（用户拍板：路线 A 集中式 + 变量分发）&lt;/b&gt;&lt;br&gt;泵持有全部状态（task / step / arg / index），任务实体是无状态执行器 → 每执行一个 step，「泵 ↔ 任务实体」往返一次&lt;br&gt;参数&lt;b&gt;不在分发时传递&lt;/b&gt;，任务实体需要时自己去泵里读 → 分发只写 1 个命令变量，天然规避「多参数多次触发」&lt;br&gt;选变量分发而非信号：信号是广播，每次触发所有图，日志调试极痛苦；变量分发是定向的（EK-4.6）&lt;br&gt;&lt;br&gt;&lt;b&gt;职责边界（用户 2026-09-25 纠正）&lt;/b&gt;&lt;br&gt;输入采样、路由分发、定时器、栈操作 —— &lt;b&gt;全部是任务处理实体的内部职责&lt;/b&gt;，不单独建实体&lt;br&gt;用户口径：「保证单一职责是对的，但&lt;b&gt;不要无限派发&lt;/b&gt;啊。这些都是任务处理器的活。」&lt;br&gt;拆分的目的只是避免「单实体挂图过多 + 单图节点过多」，&lt;b&gt;不是按职责建实体&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;b&gt;框架铁律&lt;/b&gt;&lt;br&gt;1. 只有 index 指向的那一项被推进 —— 其余任务不推进、不评估、不响应输入&lt;br&gt;2. 任务之间禁止直接调用，只能压栈（直接调 = 编译期环，编译失败）&lt;br&gt;3. 任务间通信只走清单外全局变量&lt;br&gt;4. 表现层是接口不是实现，现在全空壳&lt;br&gt;5. step 函数不直接调泵，由泵消费返回值；出栈立即终止本 tick 连推&lt;br&gt;6. &lt;b&gt;step 是「流程节点」，不是「帧逻辑」&lt;/b&gt; —— 每步要跨实体往返，逐帧逻辑放独立实体 / 表现层&lt;br&gt;&lt;br&gt;&lt;b&gt;实现坑（务必照做）&lt;/b&gt;&lt;br&gt;· &lt;b&gt;EK-4.2&lt;/b&gt;：分发命令 / 回写返回值 / 输入唤醒 —— &lt;b&gt;三处都必须显式传 triggerEvent=true&lt;/b&gt;，漏传则对方静默不触发、无报错&lt;br&gt;· &lt;b&gt;EK-4.3&lt;/b&gt;：whenCustomVariableChanges 须用 asType(&#39;int&#39;) 钉型，不消费则无法监听；命令号统一 int&lt;br&gt;· &lt;b&gt;EK-4.5&lt;/b&gt;：监听方消费命令后立即清空命令变量（防同值重复触发）；处理器对空值早退（防循环）&lt;br&gt;· &lt;b&gt;EP-1.2&lt;/b&gt;：实体图加载是异步的（拥塞时约 4s）→ 泵不能假设写完变量对方立刻响应，须容忍迟到、用显式 ID 绑定&lt;br&gt;· &lt;b&gt;EP-1.1&lt;/b&gt;：单 prefab 挂图过多会概率性闪退（实例：挂 9 张图开局闪退）→ 图多时用「延迟创建」+「非核心图迁单位状态节点图」&lt;br&gt;· 连推上限计数器：约束单次唤醒的最大往返轮数，防 step 有 bug 时无限往返&lt;br&gt;&lt;br&gt;&lt;b&gt;图例&lt;/b&gt;：实线框 = 实体　虚线框 = 节点图　点线框 = 全局表　｜　蓝色箭头 = 事件唤醒（直接调用）　&lt;b&gt;橙红箭头 = 跨实体变量分发 / 回写&lt;/b&gt;　虚线箭头 = 信号　点线箭头 = 变量依赖&lt;br&gt;&lt;b&gt;执行顺序&lt;/b&gt;：LIFO —— 新压入的先跑完，出栈后才轮到原先那一项继续" style="shape=note;size=20;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;align=left;verticalAlign=top;fontSize=12;spacing=8;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="1360" width="1010" height="420" as="geometry"/>
+                </mxCell>
+                <mxCell id="eOwn1" style="endArrow=none;html=1;strokeColor=#7F7F7F;strokeWidth=1.5;rounded=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="sched" target="g4" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="eOwn2" style="endArrow=none;html=1;strokeColor=#7F7F7F;strokeWidth=1.5;rounded=0;exitX=0;exitY=0.9;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="sched" target="g6" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="44" y="223"/>
+                            <mxPoint x="44" y="465"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="eOwn3" style="endArrow=none;html=1;strokeColor=#7F7F7F;strokeWidth=1.5;rounded=0;exitX=0;exitY=0.95;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="sched" target="g1" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="34" y="231"/>
+                            <mxPoint x="34" y="620"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="eOwn4" style="endArrow=none;html=1;strokeColor=#7F7F7F;strokeWidth=1.5;rounded=0;exitX=0;exitY=0.85;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="g1" target="g2" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="26" y="669"/>
+                            <mxPoint x="26" y="770"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="eOwn5" style="endArrow=none;html=1;strokeColor=#7F7F7F;strokeWidth=1.5;rounded=0;exitX=0;exitY=0.95;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="g1" target="g3" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="16" y="683"/>
+                            <mxPoint x="16" y="900"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="eOwn6" style="endArrow=none;html=1;strokeColor=#7F7F7F;strokeWidth=1.5;rounded=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="taskFlow" target="g9" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="eOwn7" style="endArrow=none;html=1;strokeColor=#7F7F7F;strokeWidth=1.5;rounded=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="taskPlayer" target="g10" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="eOwn8" style="endArrow=none;html=1;strokeColor=#7F7F7F;strokeWidth=1.5;rounded=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="presentEnt" target="g5" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="eDep1" value="读写世界状态" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;dashPattern=1 3;strokeColor=#9673A6;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;endArrow=open;endFill=0;exitX=1;exitY=0.2;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="g1" target="worldTbl" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="490" y="578"/>
+                            <mxPoint x="490" y="135"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="eDep2" value="读写通信表" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;dashPattern=1 3;strokeColor=#9673A6;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;endArrow=open;endFill=0;exitX=1;exitY=0.6;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="g1" target="msgTbl" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="505" y="634"/>
+                            <mxPoint x="505" y="305"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="eDep3" value="写输入标志" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;dashPattern=1 3;strokeColor=#9673A6;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;endArrow=open;endFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.2;entryDx=0;entryDy=0;" parent="1" source="g4" target="msgTbl" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="520" y="325"/>
+                            <mxPoint x="520" y="266"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="eWake" value="唤醒泵（返回 2 等玩家）" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;endArrow=open;endFill=0;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="g4" target="g1" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="40" y="325"/>
+                            <mxPoint x="40" y="520"/>
+                            <mxPoint x="250" y="520"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="eWake2" value="唤醒泵（返回 3 等秒）" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;endArrow=open;endFill=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.85;entryY=0;entryDx=0;entryDy=0;" parent="1" source="g6" target="g1" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="eDisp1" value="① 分发命令 → 游戏流程任务" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#D79B00;strokeWidth=2;fontSize=12;labelBackgroundColor=#FFFFFF;endArrow=open;endFill=0;exitX=1;exitY=0.85;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="g1" target="taskFlow" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="500" y="669"/>
+                            <mxPoint x="500" y="525"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="eRet" value="回写返回值（triggerEvent=true）" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#D79B00;strokeWidth=2;fontSize=12;labelBackgroundColor=#FFFFFF;endArrow=open;endFill=0;exitX=0;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.7;entryDx=0;entryDy=0;" parent="1" source="g9" target="g1" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="520" y="790"/>
+                            <mxPoint x="520" y="648"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="eDisp2" value="② 分发命令 → 玩家操作任务（结构同 ①，此处省略连线）" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#D79B00;strokeWidth=2;dashed=1;fontSize=12;labelBackgroundColor=#FFFFFF;endArrow=open;endFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="sched" target="taskPlayer" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="530" y="155"/>
+                            <mxPoint x="530" y="855"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="ePres" value="表现请求（信号）" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;strokeColor=#007FFF;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;endArrow=open;endFill=0;exitX=0.2;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="g1" target="g5" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="136" y="1125"/>
+                            <mxPoint x="805" y="1125"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="system-manager" name="系统管理器">
+        <mxGraphModel dx="1281" dy="1152" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="1500" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="smTitle" value="GameSystemManager —— 单例系统生命周期管理（机制与策略分离 · 滚动替换）" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=16;fontStyle=1" parent="1" vertex="1">
+                    <mxGeometry x="40" width="900" height="30" as="geometry"/>
+                </mxCell>
+                <mxCell id="frameStrategy" value="策略层 —— 决定「何时」创建 / 卸载哪个系统" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#b85450;dashed=1;verticalAlign=top;align=left;fontSize=12;fontColor=#a04040;spacingTop=4;spacingLeft=8;" parent="1" vertex="1">
+                    <mxGeometry x="20" y="40" width="480" height="190" as="geometry"/>
+                </mxCell>
+                <mxCell id="taskSys" value="&lt;b&gt;TaskSystem（策略 · 全局单例）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;某个任务内决定创建 / 卸载某个系统 → 调用 Manager 的服务&lt;br&gt;TaskSystem 自身也是全局单例 → 掩码须&lt;b&gt;排除它那一位&lt;/b&gt;（防自杀式重建）&lt;br&gt;&lt;i&gt;它的卸载图可为空（永久单例，不参与卸载）&lt;/i&gt;&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;verticalAlign=middle;fontSize=13;spacing=4;" parent="1" vertex="1">
+                    <mxGeometry x="50" y="80" width="420" height="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="frameMech" value="机制层 —— 执行「如何」创建 / 卸载" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#6c8ebf;dashed=1;verticalAlign=top;align=left;fontSize=12;fontColor=#3d6098;spacingTop=4;spacingLeft=8;" parent="1" vertex="1">
+                    <mxGeometry x="20" y="260" width="480" height="300" as="geometry"/>
+                </mxCell>
+                <mxCell id="manager" value="&lt;b&gt;GameSystemManager（机制）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;+ prefabID 表（位号 ↔ 元件ID）&lt;br&gt;+ 三函数：&lt;b&gt;卸载&lt;/b&gt; / &lt;b&gt;创建&lt;/b&gt; / &lt;b&gt;重建&lt;/b&gt;（重建 = 卸载 + 创建）&lt;br&gt;+ 掩码 &lt;b&gt;if 链&lt;/b&gt;逐个判定（不用 switch，避 EK-3.1 的 10 case 上限）&lt;br&gt;&lt;i&gt;不持有系统状态 —— 状态在 VariableManager&lt;/i&gt;&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=middle;fontSize=13;spacing=4;" parent="1" vertex="1">
+                    <mxGeometry x="50" y="300" width="420" height="240" as="geometry"/>
+                </mxCell>
+                <mxCell id="frameVar" value="登记表 —— Service Locator / Registry" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#82b366;dashed=1;verticalAlign=top;align=left;fontSize=12;fontColor=#4d7a3d;spacingTop=4;spacingLeft=8;" parent="1" vertex="1">
+                    <mxGeometry x="540" y="40" width="480" height="190" as="geometry"/>
+                </mxCell>
+                <mxCell id="varMgr" value="&lt;b&gt;VariableManager&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;+ &lt;b&gt;entity_list&lt;/b&gt;：所有单例实体 —— &lt;b&gt;所有跨系统查找都走它&lt;/b&gt;&lt;br&gt;+ 必须在编辑器&lt;b&gt;预填 N 个 entity(0)&lt;/b&gt;（EK-9.3，否则运行期越界）&lt;br&gt;+ entity(0) 天然充当「未创建」哨兵（EK-2.8）&lt;br&gt;+ constant.ts 记录列表编号，顶层折叠为零节点（EK-1.2）&lt;br&gt;&lt;i&gt;它自己无法登记在自己列表里（鸡生蛋）→ 需编辑器摆放 + GUID 绑定&lt;/i&gt;&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;verticalAlign=middle;fontSize=13;spacing=4;" parent="1" vertex="1">
+                    <mxGeometry x="570" y="80" width="420" height="130" as="geometry"/>
+                </mxCell>
+                <mxCell id="frameSys" value="被管理的系统 —— 常驻 / 临时" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#d79b00;dashed=1;verticalAlign=top;align=left;fontSize=12;fontColor=#a06a00;spacingTop=4;spacingLeft=8;" parent="1" vertex="1">
+                    <mxGeometry x="540" y="260" width="480" height="300" as="geometry"/>
+                </mxCell>
+                <mxCell id="sysEnt" value="&lt;b&gt;各系统实体&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;+ &lt;b&gt;初始化图&lt;/b&gt;（创建时跑）　+ &lt;b&gt;卸载图&lt;/b&gt;（清理跨实体副作用）&lt;br&gt;+ &lt;b&gt;enabled 变量&lt;/b&gt;：所有事件处理器入口都要早退&lt;br&gt;+ 卸载契约 &lt;b&gt;Y&lt;/b&gt;：卸载图只清理，&lt;b&gt;移除由服务方执行&lt;/b&gt;&lt;br&gt;+ 简单系统（无跨实体副作用）卸载图可为空&lt;br&gt;&lt;i&gt;每实体 2 张图，远低于 EP-1.1 的 9 张闪退阈值&lt;/i&gt;&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;verticalAlign=middle;fontSize=13;spacing=4;" parent="1" vertex="1">
+                    <mxGeometry x="570" y="300" width="420" height="240" as="geometry"/>
+                </mxCell>
+                <mxCell id="unloadFlow" value="&lt;b&gt;卸载流程（滚动替换 / 蓝绿部署 —— 先建后销）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;1. &lt;b&gt;停用旧实体&lt;/b&gt;（enabled=false）← 防新旧并存期「幽灵行为」&lt;br&gt;2. 清理跨实体副作用（别实体的变量 / 全局计时器 / UI 布局）&lt;br&gt;3. 创建新实体（createPrefab）+ &lt;b&gt;非空校验&lt;/b&gt;（EK-8.3）&lt;br&gt;4. &lt;b&gt;等新实体初始化回执&lt;/b&gt;（异步握手，EP-1.2）&lt;br&gt;5. 列表赋新值（modifyValueInList）&lt;br&gt;6. 销毁旧实体（removeEntity，无表现无掉落）&lt;br&gt;7. 向调用方回执&lt;br&gt;&lt;br&gt;&lt;i&gt;✅ 第 6 步意外收益：旧实体销毁 → 它自持的定时器自动消失&lt;/i&gt;&lt;br&gt;&lt;br&gt;&lt;b&gt;顺序为什么关键&lt;/b&gt;&lt;br&gt;先销后建 → 有空窗期、列表 entity 值悬空&lt;br&gt;&lt;b&gt;先建后销 → 无空窗期、列表 entity 值始终有效&lt;/b&gt;&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;align=left;fontSize=12;spacing=8;" parent="1" vertex="1">
+                    <mxGeometry x="20" y="590" width="480" height="420" as="geometry"/>
+                </mxCell>
+                <mxCell id="fourOps" value="&lt;b&gt;四操作 = OTP 完整生命周期 API&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;创建 = start_link + init/1（启用 + 按需初始化）&lt;br&gt;暂停 = sys:suspend/1（保留状态）&lt;br&gt;恢复 = sys:resume/1&lt;br&gt;卸载 = terminate_child + restart_child（清理 + 重置）&lt;br&gt;&lt;br&gt;&lt;b&gt;⚠️ 暂停 vs 卸载（反直觉）&lt;/b&gt;&lt;br&gt;暂停：事件&lt;b&gt;丢弃不排队&lt;/b&gt;；定时器&lt;b&gt;仍在跑&lt;/b&gt;；状态保留&lt;br&gt;卸载：实体销毁 → 事件天然不接收；定时器&lt;b&gt;自动消失&lt;/b&gt;；状态清零&lt;br&gt;→ &lt;b&gt;「卸载」比「暂停」更干净&lt;/b&gt;（销毁自动回收一切）&lt;br&gt;→ 但卸载要付 EP-1.2 的图加载延迟（~4s）&lt;br&gt;→ &lt;b&gt;高频场景（商店开关）用暂停/恢复，低频场景（新一局）才用卸载&lt;/b&gt;&lt;/div&gt;" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;align=left;fontSize=12;spacing=8;" parent="1" vertex="1">
+                    <mxGeometry x="540" y="590" width="480" height="420" as="geometry"/>
+                </mxCell>
+                <mxCell id="smNote" value="&lt;b&gt;系统分类轴（关键）&lt;/b&gt;&lt;br&gt;常驻系统（全程存在，如 TaskSystem / 存档 / UI 框架）→ 开局批量创建，由&lt;b&gt;掩码&lt;/b&gt;控制&lt;br&gt;临时系统（用时才需，如商店 / 结算面板）→ 用时创建、用完卸载，由&lt;b&gt;生命周期自治&lt;/b&gt;控制&lt;br&gt;新增系统先回答「常驻还是临时」，直接决定走掩码还是自治&lt;br&gt;&lt;br&gt;&lt;b&gt;掩码语义（⚠️ 尚未定稿）&lt;/b&gt;&lt;br&gt;掩码控制&lt;b&gt;逻辑启用&lt;/b&gt;，不控制物理创建。待定：表达「目标状态」（位=1 应启用，表达不了卸载）还是「操作清单」（位=1 本次要处理，动作由另一「操作类型」变量决定）&lt;br&gt;&lt;br&gt;&lt;b&gt;实现坑（务必照做）&lt;/b&gt;&lt;br&gt;· &lt;b&gt;EK-4.2&lt;/b&gt;：跨实体命令必须显式传 triggerEvent=true，漏传静默失败无报错&lt;br&gt;· &lt;b&gt;EK-4.3&lt;/b&gt;：whenCustomVariableChanges 须 asType(&#39;int&#39;) 钉型，该 print 不可删&lt;br&gt;· &lt;b&gt;EK-4.5&lt;/b&gt;：命令变量消费后立即清空 + 空值早退&lt;br&gt;· &lt;b&gt;EK-9.3&lt;/b&gt;：entity_list 必须在编辑器预填 N 个 entity(0)&lt;br&gt;· &lt;b&gt;EK-8.3&lt;/b&gt;：createPrefab 可能静默失败（entity(0) 幻影）→ 必须非空校验&lt;br&gt;· &lt;b&gt;EP-1.2&lt;/b&gt;：图加载异步（拥塞时约 4s）→ 回执等待只能靠状态机（EK-2.7 禁轮询）&lt;br&gt;· &lt;b&gt;EP-1.1&lt;/b&gt;：单 prefab 挂图过多概率性闪退（实例 9 张）→ 每系统控制在 2 张&lt;br&gt;· 掩码须&lt;b&gt;排除 TaskSystem 自己那一位&lt;/b&gt;（防自杀式重建）&lt;br&gt;&lt;br&gt;&lt;b&gt;图例&lt;/b&gt;：实线框 = 实体　虚线框 = 节点图　｜　蓝色箭头 = 调用 / 事件　&lt;b&gt;橙红箭头 = 跨实体变量分发&lt;/b&gt;" style="shape=note;size=20;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;align=left;verticalAlign=top;fontSize=12;spacing=8;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="1040" width="1010" height="410" as="geometry"/>
+                </mxCell>
+                <mxCell id="smE1" value="调用创建 / 卸载服务" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;endArrow=open;endFill=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="taskSys" target="manager" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="smE2" value="写 entity_list（登记 / 替换）" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#D79B00;strokeWidth=2;fontSize=12;labelBackgroundColor=#FFFFFF;endArrow=open;endFill=0;exitX=1;exitY=0.3;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="manager" target="varMgr" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="520" y="372"/>
+                            <mxPoint x="520" y="145"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="smE3" value="createPrefab / removeEntity" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#D79B00;strokeWidth=2;fontSize=12;labelBackgroundColor=#FFFFFF;endArrow=open;endFill=0;exitX=1;exitY=0.75;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" parent="1" source="manager" target="sysEnt" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="530" y="480"/>
+                            <mxPoint x="530" y="420"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="smE4" value="被登记（entity 值）" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#82b366;strokeWidth=1.5;dashed=1;fontSize=12;labelBackgroundColor=#FFFFFF;endArrow=open;endFill=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" parent="1" source="varMgr" target="sysEnt" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="smE5" value="回执（异步握手）" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;endArrow=open;endFill=0;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.85;entryDx=0;entryDy=0;" parent="1" source="sysEnt" target="manager" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="530" y="420"/>
+                            <mxPoint x="530" y="504"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>

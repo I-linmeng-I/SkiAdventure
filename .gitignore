@@ -1,0 +1,11 @@
+node_modules
+dist
+out
+*.log
+.env
+.DS_Store
+*.gia
+.idea
+
+# teamai 本地工具数据（含嵌套 git 仓库，仅本机使用）
+.teamai/
