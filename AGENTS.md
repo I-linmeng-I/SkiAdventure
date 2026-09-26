@@ -14,6 +14,24 @@ This template bootstraps a Genshin-TS project. Maintain it with user workflow an
 - `dist/`: build outputs (generated)
 - `README.md`: user guide
 - `CLAUDE.md`: AI rules
+- `.agents/skills/`: 技能链接（Windows junction，指向本地技能库，不复制文件）
+
+## Skills
+
+`.agents/skills/` 下全部是 junction，指向 `D:\SourceCode\skills` 的各个技能仓库。
+改技能请直接改源仓库，项目内立即生效；不要在这里复制或编辑。
+
+| 源仓库 | 技能 |
+| --- | --- |
+| `skills\skills\skills\engineering` + `productivity` | `ask-matt` `code-review` `codebase-design` `diagnosing-bugs` `domain-modeling` `grill-with-docs` `implement` `improve-codebase-architecture` `prototype` `research` `resolving-merge-conflicts` `setup-matt-pocock-skills` `tdd` `to-spec` `to-tickets` `triage` `wayfinder` `wizard` `grill-me` `grilling` `handoff` `teach` `to-questionnaire` `wait-what` `writing-for-agents` |
+| `agent-skills-hub\skills` | `clean-code` `error-handling-patterns` `lint-and-validate` `modern-javascript-patterns` `systematic-debugging` `typescript-expert` `verification-before-completion` |
+| `simplify-codebase`（仓库根） | `simplify-codebase` |
+
+注意：`ask-matt` `grill-with-docs` `triage` `improve-codebase-architecture` `setup-matt-pocock-skills`
+`to-spec` `to-tickets` `implement` `wayfinder` `grill-me` `handoff` `teach` `to-questionnaire` `wait-what`
+带 `disable-model-invocation: true`，**模型不会自动调用**，只能手打 `/技能名`。
+
+重建或新增链接：见全局 skill `catalog-skill-linker`。
 
 ## Typical Workflow
 1. Update the NodeGraph ID in `src/main.ts`
