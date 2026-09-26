@@ -8,10 +8,14 @@ export const StepResult = {
   WaitSeconds: 3n
 } as const
 
+export const GameSystems = {
+  GameSystemManager: prefabGuid('1077936132'),
+  TaskProcessor: prefabGuid('1077936132'),
+} as const
+
 /** 全局变量单例实体（必要的实体）的 GUID */
 export const SingletonGuid = {
-  /** 任务处理实体（调度器 · 推进泵） */
-  TaskProcessor: 1077936132n,
+  /** 全局变量管理器 */
   VariableManager: 1077936133n
 } as const
 
