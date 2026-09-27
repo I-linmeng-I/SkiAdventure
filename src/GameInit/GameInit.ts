@@ -2,9 +2,10 @@
 
 import { g } from 'genshin-ts/runtime/core'
 
-import { GameSystemModifyMask, SingletonGuid, TaskId } from '../constant'
+import { GameSystemModifyMask, TaskId, TaskProcessType } from '../constant'
+import { gstsServerGetVariableManager } from '../LocateFunction'
 import { CustomPrefab } from '../resources/prefabs'
-import { gstsServerAddTask } from '../TaskProcessSystem/TaskFunction'
+import { gstsServerAddTask, gstsServerTaskProcess } from '../TaskProcessSystem/TaskFunction'
 
 g.server({
   id: 1073741825
@@ -14,7 +15,7 @@ g.server({
     f.return()
   }
 
-  const variableManager = f.queryEntityByGuid(SingletonGuid.VariableManager)
+  const variableManager = gstsServerGetVariableManager()
 
   // 管理器不能创建自己，只能由引导器建
   const manager = f.createPrefab(
@@ -49,8 +50,7 @@ g.server({
     f.return()
   }
 
-  const variableManager = f.queryEntityByGuid(SingletonGuid.VariableManager)
-  const manager = variableManager.getCustomVariable('GameSystemManager').asType('entity')
+  const variableManager = gstsServerGetVariableManager()
 
   // 执行器创建后立刻登记：图加载窗口内的事件会丢，但列表是状态，执行器读得到
   const flow = f.createPrefab(
@@ -79,5 +79,8 @@ g.server({
   variableManager.setCustomVariable('TaskExecutors', taskExecutors)
 
   // 压入全局初始化任务：收尾在 TaskProcessor 的 GlobalInit 分支
-  gstsServerAddTask(TaskId.GlobalInit, 0n, 0n, 0n, 0n, 0n)
+  gstsServerAddTask(TaskId.GlobalInit, -1n, 0n, 0n, 0n, 0n)
+
+  // 压栈后唤醒泵：新任务 step = -1，首次推进即执行 step 0
+  gstsServerTaskProcess(TaskProcessType.Process, 0)
 })

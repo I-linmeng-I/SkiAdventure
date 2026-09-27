@@ -6,18 +6,17 @@ import type { entity as EntityValue } from 'genshin-ts/runtime/value'
 import { GameSystemModifyMask } from '../../constant'
 import { CustomPrefab } from '../../resources/prefabs'
 
-/** 分发单个系统位：列表项为空则净创建，否则下发重建；返回待回执增量（0/1） */
+/** 分发单个系统位：列表项为空则净创建，否则下发重建（旧实体自卸） */
 function gstsServerDispatchSystem(
   systemList: EntityValue[],
   index: bigint,
   prefab: number,
   op: bigint
-): bigint {
+): void {
   const old = systemList[idx(index)]
   // op 是给系统的低位格式：bit0 是否重建 / bit1 目标可访问性
   const reload = gsts.f.bitwiseAnd(op, 1n)
   const on = gsts.f.bitwiseAnd(gsts.f.rightShiftOperation(op, 1n), 1n)
-  let pending = 0n
 
   if (reload == 0n) {
     // 改可访问性：同步写，无回执
@@ -36,15 +35,11 @@ function gstsServerDispatchSystem(
       list('int', [])
     )
     gsts.f.modifyValueInList(systemList, index, created)
-    created.setCustomVariable('SystemOp', op, true)
-    pending = 1n
+    created.setCustomVariable('enabled', on == 1n)
   } else {
-    // 重建：旧实体自卸不回执，只等新实体初始化
+    // 重建：命令旧实体自卸（它自己建新实体并交接），旧实体不回执
     old.setCustomVariable('SystemOp', op, true)
-    pending = 1n
   }
-
-  return pending
 }
 
 g.server({
@@ -64,15 +59,20 @@ g.server({
   const op = reload | (on << 1n)
   // GameSystems 在管理器自己身上
   const systemList = self.getCustomVariable('GameSystems').asType('entity_list')
-  let pending = 0n
-
   // 系统位 = 列表序号（bit0 = 第 0 位），目前只有任务系统
-  if ((systems & GameSystemModifyMask.taskSystem) != 0n) {
-    pending = pending + gstsServerDispatchSystem(systemList, 0n, CustomPrefab.TaskSystem, op)
-  }
+  const hitTaskSystem = (systems & GameSystemModifyMask.taskSystem) != 0n
 
-  // pending = 本轮待初始化系统数；needWait=0 写 0 → 系统侧不递减不触发
+  // 待回执数必须在分发前落定：createPrefab 会同步触发新实体初始化，它读的就是这个值
+  let pending = 0n
+  if (hitTaskSystem) {
+    pending = pending + 1n
+  }
+  // needWait=0 写 0 → 系统侧不递减不触发
   self.setCustomVariable('SystemPending', needWait == 1n ? pending : 0n)
+
+  if (hitTaskSystem) {
+    gstsServerDispatchSystem(systemList, 0n, CustomPrefab.TaskSystem, op)
+  }
 })
 
 g.server({

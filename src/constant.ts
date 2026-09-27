@@ -1,8 +1,8 @@
 /** 全局常量表（编译期折叠为零节点，顶层不可调用节点图运行时 API） */
 
 /** step 返回值：0 继续 / 1 任务结束 / 2 等玩家操作 / 3 等 N 秒（秒数由 arg 传入） */
-export const StepResult = {
-  Continue: 0n,
+export const TaskProcessType = {
+  Process: 0n,
   Finish: 1n,
   WaitPlayer: 2n,
   WaitSeconds: 3n
@@ -41,6 +41,11 @@ export const GameSystemModifyMask = {
   on: 1n << 29n,
   /** bit0 起 —— 系统位，从前往后加 */
   taskSystem: 1n << 0n
+} as const
+
+/** 受管系统的列表槽位（= 掩码位号 = GameSystems 下标；新增系统时同步加一行） */
+export const SystemSlot = {
+  TaskSystem: 0n
 } as const
 
 /** 任务分类（值 = 该分类执行器在 TaskExecutors 列表中的槽位，与 TaskId 低 8 位对齐） */

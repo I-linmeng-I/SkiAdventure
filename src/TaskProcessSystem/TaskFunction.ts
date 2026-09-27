@@ -1,19 +1,12 @@
-/** 任务栈操作（泵侧）：压入任务 —— 追加清单末尾，栈顶即新任务 */
+/** 任务栈操作与推进泵：压任务、分发一步、消费 step 返回值 */
 
-import type { entity as EntityValue } from 'genshin-ts/runtime/value'
-
-import { SingletonGuid } from '../constant'
-
-/** 任务系统实体寻址：VariableManager → 管理器 → GameSystems 槽位 0 */
-function gstsServerGetTaskSystem(): EntityValue {
-  const variableManager = gsts.f.queryEntityByGuid(SingletonGuid.VariableManager)
-  const manager = variableManager.getCustomVariable('GameSystemManager').asType('entity')
-  return manager.getCustomVariable('GameSystems').asType('entity_list')[idx(0n)]
-}
+import { SystemSlot, TaskProcessType } from '../constant'
+import { gstsServerGetSystem } from '../LocateFunction'
 
 /**
- * 压入任务：追加到清单末尾。泵默认推进栈顶，故此函数不切游标、不回执。
- * 参数不随分发传递，执行器需要时按栈顶回读 task / step / arg1..4。
+ * 压入任务：追加到清单末尾，栈顶即新任务。泵默认推进栈顶，故不切游标。
+ * 分发时只把任务 ID 传给执行器（按 ID 早退），step / arg1..4 由执行器按 index 回读。
+ * 压栈后调用方唤醒泵（`gstsServerTaskProcess(TaskProcessType.Process, 0)`）。
  */
 export function gstsServerAddTask(
   taskId: bigint,
@@ -23,7 +16,7 @@ export function gstsServerAddTask(
   arg3: bigint,
   arg4: bigint
 ): void {
-  const taskSystem = gstsServerGetTaskSystem()
+  const taskSystem = gstsServerGetSystem(SystemSlot.TaskSystem)
   const tasks = taskSystem.getCustomVariable('task').asType('int_list')
   const steps = taskSystem.getCustomVariable('step').asType('int_list')
   const arg1s = taskSystem.getCustomVariable('arg1').asType('int_list')
@@ -38,4 +31,17 @@ export function gstsServerAddTask(
   gsts.f.insertValueIntoList(arg2s, newIndex, arg2)
   gsts.f.insertValueIntoList(arg3s, newIndex, arg3)
   gsts.f.insertValueIntoList(arg4s, newIndex, arg4)
+}
+
+/**
+ * 按 step 返回值做副作用并唤醒泵：Process / Finish 写回 `taskProcess` 自触发，
+ * WaitSeconds 起定时器，WaitPlayer 无 case（什么都不做 = 停住）。
+ */
+export function gstsServerTaskProcess(type: bigint, waitTime: number): void {
+  const taskSystem = gstsServerGetSystem(SystemSlot.TaskSystem)
+  if (type == TaskProcessType.WaitSeconds) {
+    gsts.f.startTimer(taskSystem, 'TaskPause', false, list('float', [waitTime]))
+  } else {
+    taskSystem.setCustomVariable('taskProcess', type, true)
+  }
 }
