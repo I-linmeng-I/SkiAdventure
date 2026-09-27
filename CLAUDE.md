@@ -2,6 +2,21 @@
 
 This file guides AI to write/modify code and docs in this template. Focus on a compileable, injectable, and verifiable user workflow.
 
+## Memory (READ THESE FILES FIRST)
+
+持久化记忆在 `D:\SourceCode\genshin\genshin-memo\`。**repo memory 不会自动注入上下文，必须主动读**：
+
+- `gsts-collaboration.md` —— 协作习惯（**每次开工前必读**：文档分工、查资料规则）
+- `gsts-code-style.md` —— 注释与常量规范
+- `verify-workflow.md` —— 验证命令、输出路径、平台坑
+
+## Efficiency Rules (CRITICAL)
+
+- **正常实现 / 讨论不查团队资料**（`D:\SourceCode\genshin\teamai-genshin`）。仅节点图报错或行为异常时查，先看 `docs\ek-ep-symptom-index\symptoms-zh.md`。
+- **写代码前不做长查证链**：读当前文件 → 直接写 → `npm run typecheck` → `npx gsts --noinject`（不注入地图）→ 读 IR `.json` 确认。
+- **探索多文件用 `Explore` subagent**，避免主对话里大量串行搜索。
+- **并行发起独立调用**。
+
 ## Read First
 - `README.md`: complete usage flow, constraints, and global function cheat sheet.
 - `README_ZH.md`: Chinese template guide and terminology reference when working in Chinese.
