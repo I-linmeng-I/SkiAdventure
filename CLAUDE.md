@@ -13,6 +13,7 @@ This file guides AI to write/modify code and docs in this template. Focus on a c
 ## Efficiency Rules (CRITICAL)
 
 - **正常实现 / 讨论不查团队资料**（`D:\SourceCode\genshin\teamai-genshin`）。仅节点图报错或行为异常时查，先看 `docs\ek-ep-symptom-index\symptoms-zh.md`。
+- **权威顺序：官方文档站（`https://act.mihoyo.com/ys/ugc/tutorial`，落地页，按需跳 `detail/<id>`）> `teamai-genshin` > GSTS 文档 + 本仓库文档**。GSTS 与团队 Lua 文档**都没写**时查官方站。
 - **写代码前不做长查证链**：读当前文件 → 直接写 → `npm run typecheck` → `npx gsts --noinject`（不注入地图）→ 读 IR `.json` 确认。
 - **探索多文件用 `Explore` subagent**，避免主对话里大量串行搜索。
 - **并行发起独立调用**。

@@ -18,6 +18,7 @@ This template bootstraps a Genshin-TS project. Maintain it with user workflow an
 用户很在意速度，曾多次打断过长的查证流水线。
 
 - **正常实现、一般讨论、设计讨论 —— 不查团队资料（`teamai-genshin`）**。只有节点图**报错或行为异常**时才查，且先查 `symptoms-zh.md` 索引。
+- **权威顺序：官方文档站 > `teamai-genshin` > GSTS 文档 + 本仓库文档**。官方站 `https://act.mihoyo.com/ys/ugc/tutorial` 是**落地页**（目录/更新日志，按版本列条目 + `detail/<id>` 深链）⇒ 只记落地页、按需跳转。触发条件：GSTS 文档与团队 Lua 文档**都没写**，或用户指名。
 - **动手写代码前不要做长查证链**。先读当前文件 → 直接写 → `npm run typecheck` → `npx gsts --noinject`。错了再修。
 - **需要探索多个文件 / 不确定能找到东西时，用 `Explore` subagent**，不要在主对话里串十几次 Grep。
 - **并行发起独立工具调用**（同一轮里多个读文件 / 搜索），不要一个一个来。
