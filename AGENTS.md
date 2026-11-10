@@ -5,38 +5,39 @@ This template bootstraps a Genshin-TS project. Maintain it with user workflow an
 ## Memory (READ THESE FILES FIRST)
 
 持久化记忆在 `D:\SourceCode\genshin\genshin-memo\`（与 `/memories/repo/gsts` 同一份，junction）。
-**repo memory 不会自动注入上下文，必须主动读**：
+**repo memory 不会自动注入上下文，必须主动读**。**按触发条件只读那一份，不要全读**：
 
-| 文件 | 何时读 |
+| 文件 | 什么时候读 |
 | --- | --- |
-| `gsts-collaboration.md` | **每次开工前必读** —— 协作习惯、文档分工、查资料规则 |
+| `doc-structure.md` | 不知道内容该写哪份文件 / 要加新踩坑 / 要新建架构或设计文档时 —— 文档分工、标题与命名规范 |
 | `gsts-code-style.md` | 写代码前 —— 注释与常量规范 |
-| `verify-workflow.md` | 验证时 —— 命令、输出路径、平台坑 |
+| `verify-workflow.md` | **报错先看这张表** —— `typecheck`/`gsts`/`eslint` 失败、产物不对、验证命令、工具链坑 |
+| `node-graph-pitfalls.md` | 能编译但节点图**行为不对** —— 内联展开、列表引用语义、实体与 GUID、多入口图名 |
+| `client-platform-pitfalls.md` | **真机没反应** / 控件建不出来 / 编辑器 / 本地跑测 / Lua 性能 —— Lua 与编辑器侧（已合并原 Lua+编辑器两份） |
+| `架构/<模块>.md` | **实现某模块前必读** —— 可复用机制：协议、约束、流程（任务栈 / 系统管理器 / 启动引导 / 表现层-渲染框架） |
+| `设计讨论/<模块>.md` | 想知道「为什么这么选」时 —— 学名、优劣、候选对比、被推翻的假设 |
+
+> 项目专属内容在仓库 `技术文档/`（`地形渲染.md` + `架构.drawio`），**不写进 memo**。
+> 通用语法与常用命令见 `README.md`（**不在本仓库维护，见 `https://gsts.moe`**）。
 
 ## Efficiency Rules (CRITICAL)
 
-用户很在意速度，曾多次打断过长的查证流水线。
+**切到 `Plan` / `Coder` agent 时，这些规则在 agent 文件里，此处不再重复。**
+用默认 agent（未切）时按同一条走：**不做长查证链**、**多文件探索用 `Explore` subagent**、
+**独立调用并行发起**。权威顺序、官方落地页用法、drawio 规范见 `Plan` agent。
 
-- **正常实现、一般讨论、设计讨论 —— 不查团队资料（`teamai-genshin`）**。只有节点图**报错或行为异常**时才查，且先查 `symptoms-zh.md` 索引。
-- **权威顺序：官方文档站 > `teamai-genshin` > GSTS 文档 + 本仓库文档**。官方站 `https://act.mihoyo.com/ys/ugc/tutorial` 是**落地页**（目录/更新日志，按版本列条目 + `detail/<id>` 深链）⇒ 只记落地页、按需跳转。触发条件：GSTS 文档与团队 Lua 文档**都没写**，或用户指名。
-- **动手写代码前不要做长查证链**。先读当前文件 → 直接写 → `npm run typecheck` → `npx gsts --noinject`。错了再修。
-- **需要探索多个文件 / 不确定能找到东西时，用 `Explore` subagent**，不要在主对话里串十几次 Grep。
-- **并行发起独立工具调用**（同一轮里多个读文件 / 搜索），不要一个一个来。
-- **不要在记忆文件里堆砌内容**。三个文件职责不重叠：协作 / 代码规范 / 验证。
-
-## Read First
-- `README.md`: full usage flow, constraints, and global function cheat sheet.
-- `README_ZH.md`: Chinese template guide and terminology reference when working in Chinese.
-- `docs/EDITOR_BOUNDARIES.md`: English decision rules for code-vs-editor responsibilities.
-- `docs/EDITOR_BOUNDARIES_ZH.md`: Chinese boundary rules and preferred editor terminology.
+- **不要在记忆文件里堆砌内容**。memo 各文件职责不重叠：协作 / 代码规范 / 验证。
 
 ## Layout
-- `src/main.ts`: default entry example
+- `src/`: 节点图源码（`constant.ts` 常量表 · `LocateFunction.ts` 寻址 · `GameInit/` 引导 ·
+  `GameSystemManager/` 管理器 · `TaskProcessSystem/` 任务栈 · `resources/` 编译器导出的资源表）
 - `gsts.config.ts`: compile config (entries/outDir/inject)
 - `dist/`: build outputs (generated)
-- `README.md`: user guide
-- `CLAUDE.md`: AI rules
+- `技术文档/`: 项目专属文档（`地形渲染.md` + `架构.drawio`）
+- `LuaUI/`: 客户端 Lua（规则见「客户端 Lua」节）
+- `README.md`: 项目结构、命令与验证顺序
 - `.agents/skills/`: 技能链接（Windows junction，指向本地技能库，不复制文件）
+- `.github/agents/`: 三个自定义 agent（见 `## Agents`）
 
 ## Skills
 
@@ -55,41 +56,78 @@ This template bootstraps a Genshin-TS project. Maintain it with user workflow an
 
 重建或新增链接：见全局 skill `catalog-skill-linker`。
 
+## Agents
+
+`.github/agents/` 是 junction，指向 `D:\SourceCode\genshin\genshin-memo\agents\`（不复制文件）。
+**源在 memo 是因为它有 git + 远程仓库**；改 agent 就是改 memo。
+
+| agent | 用途 | tools |
+| --- | --- | --- |
+| `Plan` | 架构 / 方案讨论，**只出方案、不改文件** | read, search, agent |
+| `Coder` | 实现：改代码与文档、编译验证、节点图报错排查 | 上述 + edit, execute |
+| `Reviewer` | 只读审查：越界 / 规范 / 验证 / 幽灵引用 | read, search |
+
+链接断了重跑：`pwsh -File "$HOME\.copilot\skills\gsts-repo-init\scripts\deploy-agents.ps1" -RepoRoot .`
+**改 agent 请改源仓库**（`genshin-memo\agents\`），项目内立即生效；不要在这里编辑。
+
 ## Typical Workflow
-1. Update the NodeGraph ID in `src/main.ts`
-2. Add `inject` in `gsts.config.ts` when needed
-3. Run `npm run dev` for incremental compile
-
-## Hard Rules
-- Prefer implementing gameplay logic in code, but do not assume editor-authored resources already exist.
-- Separate every substantial feature into `code changes` and `editor setup required`.
-- Call out blockers clearly when a requested feature needs editor work first.
-- When responding in Chinese, prefer the wording and domain terms from `README_ZH.md` and `docs/EDITOR_BOUNDARIES_ZH.md`.
-- Update `entries` when adding new entry files.
-- Entry events use `g.server({ id }).on(...)`; same ID entries merge automatically.
-- `gstsServer*` must be top-level and only allow a single trailing `return`.
-- Avoid Promise/async/recursion/JSON/Object in graph scope.
-- Conditions must be `boolean`; use `bool(...)` when needed.
-- Use `bigint` for integer ops; avoid modulo/bitwise on `number`.
-- `while(true)` is capped; use timers or explicit counters.
-- Empty arrays must have inferable element types.
-- Logging: use `print(str(...))` or `console.log(x)` (single argument).
-- Use type helpers when needed: `int/float/str/bool/vec3/configId/prefabId/entity`.
-
-## Node Graph Variables
-- Declare with `g.server({ variables: { ... } })`.
-- Read/write via `f.get` / `f.set`, keep types aligned.
-
-## Debugging Outputs
-- `.gs.ts`: verify compiled node calls
-- `.json`: verify connections and types
-- `.gia`: final injectable output
+1. 地图里建好目标节点图并保存，把它的 ID 填进入口的 `g.server({ id })`
+2. 需要时在 `gsts.config.ts` 的 `inject` 里填 mapId / nodeGraphId
+3. `npm run dev` 增量编译（配了 inject 会自动注入）
 
 ## Common Scripts
-- `npm run dev`
-- `npm run build`
-- `npm run maps`
+- `npm run dev`: incremental compile (auto inject if configured)
+- `npm run build`: full compile（= `gsts`，会**自动注入**到 `inject` 里的地图）
+- `npm run maps`: list maps
 - `npm run backup`
+- `npm run lua -- <脚本> [帧数]`: 本地跑客户端 Lua（fengari，不进游戏，只验逻辑）
+
+## Hard Rules
+- For any non-trivial feature, state:
+  - what can be implemented in code now
+  - what still requires manual editor setup
+- Call out blockers clearly when a requested feature needs editor work first.
+- Components are editor-authored unless verified otherwise.
+- Normal timers can be created in node graphs; global timers must be defined in the editor first.
+- Prefab creation uses existing authored prefab resources; it does not replace asset authoring.
+- Shop, currency, backpack, UI layout/control groups, signal definitions, text bubbles, minimap markers, and ability units usually require editor setup first.
+- Do not edit `dist/` outputs by hand.
+- Do not infer editor capabilities from API names alone when local editor references are available.
+- Provide alternatives for edge semantics (e.g., explicit conversions).
+- Update `entries` when adding new entry files.
+- Entry events use `g.server({ id }).on(...)`; same ID entries merge automatically.
+- When responding in Chinese, prefer the terminology already used in `README.md` and memo's `架构/` docs.
+
+## 节点图语法
+
+**语法手册在 `Coder` agent**（作用域 / `gstsServer` 约束 / 语法与类型 / 计时器 / 全局函数偏好 / 图变量），
+因为它只在写代码时需要，而本文件每次请求都进上下文。
+切到 `Coder` 即可；用默认 agent 时需要时读
+`D:\SourceCode\genshin\genshin-memo\agents\coder.agent.md`。
+
+## 客户端 Lua（`LuaUI/`）
+
+- 客户端 Lua 脚本**统一放 `LuaUI/`**；`LuaUI/test/` 是固定工具目录，不要放业务脚本。
+- **`LuaUI/` 就是地图的 `external_lua_file`（junction）**：编辑器**只允许从**
+  `%USERPROFILE%\AppData\LocalLow\miHoYo\原神\BeyondLocal\<playerId>\Beyond_Local_Save_Level\<mapId>\external_lua_file`
+  里建脚本映射 ⇒ 不链的话**建不了映射、脚本不上传、真机什么都不跑**。
+  链接断了（编辑器重存地图可能重建该目录）重跑：
+  `pwsh -File "$HOME\.copilot\skills\gsts-repo-init\scripts\link-lua.ps1" -RepoRoot .`（ID 从 `gsts.config.ts` 的 `inject` 读）。
+- 编辑器侧三步：新建脚本映射 → 挂到**客户端控件容器画布里的容器节点**（容器控件本身挂不了脚本）→ 容器保持开启。
+- 本地跑逻辑：`npm run lua -- <脚本> [帧数]`（fengari 跑，不进游戏；只验逻辑，性能以真机为准）。
+- 脚本靠 `script.object` 拿宿主控件（不是 `game.GetClientUIRoots()`，它常返回空）。
+- `LuaUI/test/mock_editor.lua` 是官方模板仓 vendored 的**编辑器 API 模拟**：当 IDE 引用 + 本地跑测用，
+  **绝不建脚本映射**（编辑器沙箱没有 `io.*`，它还会去加载另一份脚本）。
+
+## Debugging Outputs
+1. TS -> `.gs.ts` (node function call form)
+2. `.gs.ts` -> IR `.json` (nodes and connections)
+3. IR -> `.gia` (injectable output)
+
+If something is wrong, compare `.gs.ts` and `.json` first.
+**不要手改 `dist/`**；产物路径含目录名与图 ID，目录重组后会变。
 
 ## Reference Definitions
-- Search function/event comments in `node_modules/genshin-ts/dist/src/definitions/`.
+- Search function/event comments in `node_modules/genshin-ts/dist/src/definitions/` with keywords.
+- Chinese and English alias keywords are supported.
+- If local editor reference docs are available in the workspace, use them as the preferred source for editor-side behavior.
