@@ -69,7 +69,7 @@ This template bootstraps a Genshin-TS project. Maintain it with user workflow an
 - `npm run build`: full compile（= `gsts`，会**自动注入**到 `inject` 里的地图）
 - `npm run maps`: list maps
 - `npm run backup`
-- `npm run lua -- <脚本> [帧数]`: 本地跑客户端 Lua（fengari，不进游戏，只验逻辑）
+- `npm run sim`: 起网页渲染测试台（127.0.0.1:4400，浏览器直渲染 LuaUI 脚本）
 
 ## Hard Rules
 
@@ -101,17 +101,19 @@ This template bootstraps a Genshin-TS project. Maintain it with user workflow an
 
 ## 客户端 Lua（`LuaUI/`）
 
-- 客户端 Lua 脚本**统一放 `LuaUI/`**；`LuaUI/test/` 是固定工具目录，不要放业务脚本。
+- 客户端 Lua 脚本**统一放 `LuaUI/`**；`LuaUI/tools/`（模拟器源码）与 `LuaUI/sim-workspace/`（存档）是测试台目录，不要放业务脚本。
 - **`LuaUI/` 就是地图的 `external_lua_file`（junction）**：编辑器**只允许从**
   `%USERPROFILE%\AppData\LocalLow\miHoYo\原神\BeyondLocal\<playerId>\Beyond_Local_Save_Level\<mapId>\external_lua_file`
   里建脚本映射 ⇒ 不链的话**建不了映射、脚本不上传、真机什么都不跑**。
   链接断了（编辑器重存地图可能重建该目录）重跑：
   `pwsh -File "$HOME\.copilot\skills\gsts-repo-init\scripts\link-lua.ps1" -RepoRoot .`（ID 从 `gsts.config.ts` 的 `inject` 读）。
 - 编辑器侧三步：新建脚本映射 → 挂到**客户端控件容器画布里的容器节点**（容器控件本身挂不了脚本）→ 容器保持开启。
-- 本地跑逻辑：`npm run lua -- <脚本> [帧数]`（fengari 跑，不进游戏；只验逻辑，性能以真机为准）。
+- 本地跑画面：`npm run sim` 起测试台（`http://127.0.0.1:4400`），导入脚本即可试玩；只验画面与逻辑，性能以真机为准。
 - 脚本靠 `script.object` 拿宿主控件（不是 `game.GetClientUIRoots()`，它常返回空）。
-- `LuaUI/test/mock_editor.lua` 是官方模板仓 vendored 的**编辑器 API 模拟**：当 IDE 引用 + 本地跑测用，
-  **绝不建脚本映射**（编辑器沙箱没有 `io.*`，它还会去加载另一份脚本）。
+- `LuaUI/tools/beyond-simulator/` 是 vendored 的千星沙箱模拟器（GPL-3.0，只当工具用，不抄代码）：
+  `npm run sim` 实际跑的是 npm 包，源码只作参考，**绝不建脚本映射**。
+- IDE 补全靠仓库根下 `.lua-defs/`（LuaCATS 声明，MIT）+ `.luarc.json` 的 `workspace.library`；
+  定义**不要放进 `LuaUI/`**（会被编辑器当成脚本列出），改完要重载 VS Code 窗口。
 
 ## Debugging Outputs
 

@@ -31,7 +31,10 @@ LuaUI/            客户端 Lua（== 地图的 external_lua_file，junction）
   FrontLayer/             表现层：编排 + 各层
   StressTest/             压测基准脚本（回归工具）
   Probe/                  一次性探针（验完可删）
-  test/                   本地跑测工具（**不要建脚本映射**）
+  tools/                  网页渲染测试台（beyond-simulator，**不要建脚本映射**）
+  sim-workspace/          测试台存档（*.save.json）
+.lua-defs/        Lua 类型定义（IDE 补全 / 悬停签名，MIT；**不要放进 LuaUI/**）
+  library/                 game / script / Enum / 控件 的 LuaCATS 声明
 gsts.config.ts    编译与注入配置
 dist/             编译产物（.gs.ts / .json / .gia）
 技术文档/         项目专属文档
@@ -73,7 +76,7 @@ const config: GstsConfig = {
 | `npm run lint` | ESLint |
 | `npm run maps` | 列出最近保存的地图 |
 | `npm run backup` | 打开备份目录 |
-| `npm run lua -- <脚本> [帧数]` | 本地跑客户端 Lua（fengari，**只验逻辑不验性能**） |
+| `npm run sim` | 起网页渲染测试台（`http://127.0.0.1:4400`，浏览器直渲染 `LuaUI/` 脚本） |
 
 ## 验证顺序
 
