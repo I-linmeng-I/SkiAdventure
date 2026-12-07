@@ -11,10 +11,10 @@ local TARGET = (arg and arg[1]) or DEFAULT_TARGET
 local FRAMES = tonumber(arg and arg[2]) or 320
 
 if TARGET == nil or io.open(TARGET, "r") == nil then
-  print("[run] 打不开被测脚本：" .. tostring(TARGET))
-  print("[run] 用法: node LuaUI/test/runlua.cjs LuaUI/test/run.lua <被测脚本.lua> [帧数]")
-  print("[run] 或把本文件的 DEFAULT_TARGET 改成自己的脚本路径")
-  return
+    print("[run] 打不开被测脚本：" .. tostring(TARGET))
+    print("[run] 用法: node LuaUI/test/runlua.cjs LuaUI/test/run.lua <被测脚本.lua> [帧数]")
+    print("[run] 或把本文件的 DEFAULT_TARGET 改成自己的脚本路径")
+    return
 end
 
 -- 注入给 mock_editor.lua
@@ -25,7 +25,7 @@ MOCK_PATCH_CONFIG = false -- 业务脚本没有官方骨架那批占位常量
 -- 额外参数（第 3 个起）透给被测脚本读：ARGS[1] / ARGS[2] ...
 ARGS = {}
 if arg ~= nil then
-  for i = 3, #arg do ARGS[#ARGS + 1] = arg[i] end
+    for i = 3, #arg do ARGS[#ARGS + 1] = arg[i] end
 end
 
 -- 让被测脚本里的 require('Constant') 能解析到 LuaUI/Constant.lua
@@ -33,29 +33,30 @@ package.path = 'LuaUI/?.lua;' .. package.path
 
 -- mock 加载被测脚本后、跑生命周期前调用：造出脚本要找的控件
 MOCK_SETUP = function()
-  local tpl = game.InstantiateClientUIControl(990000003, script.object)
-  tpl.name = "RectTemplate"
+    local tpl = game.InstantiateClientUIControl(990000003, script.object)
+    tpl.name = "RectTemplate"
 
-  -- 背景层：真机上是「Root > FrontRoot（挂 Background）> BgChunk1/2/3（各挂 Chunk）」⇒ 这里照造一份
-  if TARGET:find("Background") ~= nil then
-    local root = game.InstantiateClientUIControl(990000006, script.object)
-    root.name = "Root"
-    local front = game.InstantiateClientUIControl(990000006, root)
-    front.name = "FrontRoot"
-    for i = 1, 3 do
-      local c = game.InstantiateClientUIControl(990000006, front)
-      c.name = "BgChunk" .. i
-      c._scripts[1] = {
-        path = "FrontLayer/Chunk",
-        scriptMappingId = i,
-        Invoke = function(_, name, arg)
-          print("[mock-script] BgChunk" .. i .. ":Invoke('" .. name .. "', " .. tostring(arg) .. ")")
-          return "ok"
+    -- 地形层：真机上是「Root > FrontRoot（挂 TerrainRoot）> TerrainChunk1/2/3（各挂 TerrainChunk）」⇒ 这里照造一份
+    -- ⚠️ 按**文件名**匹配：临时驱动脚本也得叫 tmp_xxxTerrainRootxxx.lua，否则场景造不出来
+    if TARGET:find("TerrainRoot") ~= nil then
+        local root = game.InstantiateClientUIControl(990000006, script.object)
+        root.name = "Root"
+        local front = game.InstantiateClientUIControl(990000006, root)
+        front.name = "FrontRoot"
+        for i = 1, 3 do
+            local c = game.InstantiateClientUIControl(990000006, front)
+            c.name = "TerrainChunk" .. i
+            c._scripts[1] = {
+                path = "FrontLayer/TerrainChunk",
+                scriptMappingId = i,
+                Invoke = function(_, name, arg)
+                    print("[mock-script] TerrainChunk" .. i .. ":Invoke('" .. name .. "', " .. tostring(arg) .. ")")
+                    return "ok"
+                end
+            }
         end
-      }
+        script.object = front -- 脚本宿主 = FrontRoot，TerrainChunk 是它的子节点
     end
-    script.object = front -- 脚本宿主 = FrontRoot，BgChunk 是它的子节点
-  end
 end
 
 print("[run] target=" .. TARGET .. " frames=" .. FRAMES)

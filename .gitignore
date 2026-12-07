@@ -6,3 +6,6 @@ out
 .DS_Store
 *.gia
 .idea
+
+# Hindsight MCP project config (contains a machine-local absolute path)
+.mcp.json

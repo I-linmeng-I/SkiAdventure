@@ -7,16 +7,19 @@ This template bootstraps a Genshin-TS project. Maintain it with user workflow an
 持久化记忆在 `D:\SourceCode\genshin\genshin-memo\`（与 `/memories/repo/gsts` 同一份，junction）。
 **repo memory 不会自动注入上下文，必须主动读**。**按触发条件只读那一份，不要全读**：
 
-| 文件 | 什么时候读 |
-| --- | --- |
-| `doc-structure.md` | 不知道内容该写哪份文件 / 要加新踩坑 / 要新建架构或设计文档时 —— 文档分工、标题与命名规范 |
-| `gsts-code-style.md` | 写代码前 —— 注释与常量规范 |
-| `verify-workflow.md` | **报错先看这张表** —— `typecheck`/`gsts`/`eslint` 失败、产物不对、验证命令、工具链坑 |
-| `node-graph-pitfalls.md` | 能编译但节点图**行为不对** —— 内联展开、列表引用语义、实体与 GUID、多入口图名 |
-| `client-platform-pitfalls.md` | **真机没反应** / 控件建不出来 / 编辑器 / 本地跑测 / Lua 性能 —— Lua 与编辑器侧（已合并原 Lua+编辑器两份） |
-| `架构/<模块>.md` | **实现某模块前必读** —— 可复用机制：协议、约束、流程（任务栈 / 系统管理器 / 启动引导 / 表现层-渲染框架） |
-| `设计讨论/<模块>.md` | 想知道「为什么这么选」时 —— 学名、优劣、候选对比、被推翻的假设 |
+| 文件                            | 什么时候读                                                                                                                                                |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `doc-structure.md`            | 不知道内容该写哪份文件 / 要加新踩坑 / 要新建架构或设计文档时 —— 文档分工、标题与命名规范                                                                |
+| `gsts-code-style.md`          | 写代码前 —— 注释与常量规范                                                                                                                              |
+| `verify-workflow.md`          | **报错先看这张表** —— `typecheck`/`gsts`/`eslint` 失败、产物不对、验证命令、工具链坑                                                        |
+| `node-graph-pitfalls.md`      | 能编译但节点图**行为不对** —— 内联展开、列表引用语义、实体与 GUID、多入口图名                                                                     |
+| `client-platform-pitfalls.md` | **真机没反应** / 控件建不出来 / 看不见 / 不显示 / 卡 / 掉帧 / 编辑器操作不生效 / 本地跑测 / Lua 性能 —— Lua 与编辑器侧（已合并原 Lua+编辑器两份） |
+| `架构/<模块>.md`              | **实现某模块前必读** —— 可复用机制：协议、约束、流程（任务栈 / 系统管理器 / 启动引导 / 表现层-渲染框架）                                          |
+| `设计讨论/<模块>.md`          | 想知道「为什么这么选」时 —— 学名、优劣、候选对比、被推翻的假设                                                                                          |
 
+> **现有模块**：`任务栈` / `系统管理器` / `启动引导` / `表现层` —— 前三个两份同名；
+> 表现层是 `设计讨论/表现层.md` ↔ `架构/表现层-渲染框架.md`（名字不同，别找错）。
+>
 > 项目专属内容在仓库 `技术文档/`（`地形渲染.md` + `架构.drawio`），**不写进 memo**。
 > 通用语法与常用命令见 `README.md`（**不在本仓库维护，见 `https://gsts.moe`**）。
 
@@ -29,6 +32,7 @@ This template bootstraps a Genshin-TS project. Maintain it with user workflow an
 - **不要在记忆文件里堆砌内容**。memo 各文件职责不重叠：协作 / 代码规范 / 验证。
 
 ## Layout
+
 - `src/`: 节点图源码（`constant.ts` 常量表 · `LocateFunction.ts` 寻址 · `GameInit/` 引导 ·
   `GameSystemManager/` 管理器 · `TaskProcessSystem/` 任务栈 · `resources/` 编译器导出的资源表）
 - `gsts.config.ts`: compile config (entries/outDir/inject)
@@ -39,43 +43,28 @@ This template bootstraps a Genshin-TS project. Maintain it with user workflow an
 - `.agents/skills/`: 技能链接（Windows junction，指向本地技能库，不复制文件）
 - `.github/agents/`: 三个自定义 agent（见 `## Agents`）
 
-## Skills
-
-`.agents/skills/` 下全部是 junction，指向 `D:\SourceCode\skills` 的各个技能仓库。
-改技能请直接改源仓库，项目内立即生效；不要在这里复制或编辑。
-
-| 源仓库 | 技能 |
-| --- | --- |
-| `skills\skills\skills\engineering` + `productivity` | `ask-matt` `code-review` `codebase-design` `diagnosing-bugs` `domain-modeling` `grill-with-docs` `implement` `improve-codebase-architecture` `prototype` `research` `resolving-merge-conflicts` `setup-matt-pocock-skills` `tdd` `to-spec` `to-tickets` `triage` `wayfinder` `wizard` `grill-me` `grilling` `handoff` `teach` `to-questionnaire` `wait-what` `writing-for-agents` |
-| `agent-skills-hub\skills` | `clean-code` `error-handling-patterns` `lint-and-validate` `modern-javascript-patterns` `systematic-debugging` `typescript-expert` `verification-before-completion` |
-| `simplify-codebase`（仓库根） | `simplify-codebase` |
-
-注意：`ask-matt` `grill-with-docs` `triage` `improve-codebase-architecture` `setup-matt-pocock-skills`
-`to-spec` `to-tickets` `implement` `wayfinder` `grill-me` `handoff` `teach` `to-questionnaire` `wait-what`
-带 `disable-model-invocation: true`，**模型不会自动调用**，只能手打 `/技能名`。
-
-重建或新增链接：见全局 skill `catalog-skill-linker`。
-
 ## Agents
 
 `.github/agents/` 是 junction，指向 `D:\SourceCode\genshin\genshin-memo\agents\`（不复制文件）。
 **源在 memo 是因为它有 git + 远程仓库**；改 agent 就是改 memo。
 
-| agent | 用途 | tools |
-| --- | --- | --- |
-| `Plan` | 架构 / 方案讨论，**只出方案、不改文件** | read, search, agent |
-| `Coder` | 实现：改代码与文档、编译验证、节点图报错排查 | 上述 + edit, execute |
-| `Reviewer` | 只读审查：越界 / 规范 / 验证 / 幽灵引用 | read, search |
+| agent        | 用途                                          | tools                |
+| ------------ | --------------------------------------------- | -------------------- |
+| `Plan`     | 架构 / 方案讨论，**只出方案、不改文件** | read, search, agent  |
+| `Coder`    | 实现：改代码与文档、编译验证、节点图报错排查  | 上述 + edit, execute |
+| `Reviewer` | 只读审查：越界 / 规范 / 验证 / 幽灵引用       | read, search         |
 
 链接断了重跑：`pwsh -File "$HOME\.copilot\skills\gsts-repo-init\scripts\deploy-agents.ps1" -RepoRoot .`
 **改 agent 请改源仓库**（`genshin-memo\agents\`），项目内立即生效；不要在这里编辑。
 
 ## Typical Workflow
+
 1. 地图里建好目标节点图并保存，把它的 ID 填进入口的 `g.server({ id })`
 2. 需要时在 `gsts.config.ts` 的 `inject` 里填 mapId / nodeGraphId
 3. `npm run dev` 增量编译（配了 inject 会自动注入）
 
 ## Common Scripts
+
 - `npm run dev`: incremental compile (auto inject if configured)
 - `npm run build`: full compile（= `gsts`，会**自动注入**到 `inject` 里的地图）
 - `npm run maps`: list maps
@@ -83,6 +72,11 @@ This template bootstraps a Genshin-TS project. Maintain it with user workflow an
 - `npm run lua -- <脚本> [帧数]`: 本地跑客户端 Lua（fengari，不进游戏，只验逻辑）
 
 ## Hard Rules
+
+- **提问只答不改**：用户询问「为什么 / 会不会 / 能不能 / 怎么回事 / 帮我解释」时，
+  只给解释或方案，**不改任何文件、不顺手修一处**；明确说「改 / 修 / 实现 / 落盘」才动手。
+- 改 `memo/` 文档前先读 `memo/doc-structure.md`（写法、来源标记、失效条目怎么搬）。
+- **失效的事实搬进该文件末尾 `## 已失效` 节，绝不直接删**；平台版本一变先读对应文件的 `## 复测清单`。
 - For any non-trivial feature, state:
   - what can be implemented in code now
   - what still requires manual editor setup
@@ -120,6 +114,7 @@ This template bootstraps a Genshin-TS project. Maintain it with user workflow an
   **绝不建脚本映射**（编辑器沙箱没有 `io.*`，它还会去加载另一份脚本）。
 
 ## Debugging Outputs
+
 1. TS -> `.gs.ts` (node function call form)
 2. `.gs.ts` -> IR `.json` (nodes and connections)
 3. IR -> `.gia` (injectable output)
@@ -128,6 +123,7 @@ If something is wrong, compare `.gs.ts` and `.json` first.
 **不要手改 `dist/`**；产物路径含目录名与图 ID，目录重组后会变。
 
 ## Reference Definitions
+
 - Search function/event comments in `node_modules/genshin-ts/dist/src/definitions/` with keywords.
 - Chinese and English alias keywords are supported.
 - If local editor reference docs are available in the workspace, use them as the preferred source for editor-side behavior.

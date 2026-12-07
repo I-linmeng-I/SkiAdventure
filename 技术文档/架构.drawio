@@ -1,6 +1,6 @@
 <mxfile host="65bd71144e">
     <diagram id="overview" name="总览">
-        <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1100" pageHeight="800" math="0" shadow="0">
+        <mxGraphModel dx="1535" dy="1176" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="800" math="0" shadow="0">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
@@ -68,7 +68,7 @@
         </mxGraphModel>
     </diagram>
     <diagram id="ski-adventure-arch" name="流程框架">
-        <mxGraphModel dx="2462" dy="1213" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="1850" math="0" shadow="0">
+        <mxGraphModel dx="2949" dy="1417" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="1850" math="0" shadow="0">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
@@ -245,7 +245,7 @@
         </mxGraphModel>
     </diagram>
     <diagram id="system-manager" name="系统管理器">
-        <mxGraphModel dx="2270" dy="2022" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="1960" math="0" shadow="0">
+        <mxGraphModel dx="2558" dy="1960" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="1960" math="0" shadow="0">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
@@ -316,6 +316,102 @@
                             <mxPoint x="530" y="435"/>
                             <mxPoint x="530" y="538"/>
                         </Array>
+                    </mxGeometry>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="render-terrain" name="渲染层">
+        <mxGraphModel dx="2225" dy="1704" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1200" pageHeight="1020" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="rtTitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=16;fontStyle=1" value="渲染层：地形 —— 编排层 TerrainRoot → 管理层 TerrainChunk ×3 → 列矩形池" vertex="1">
+                    <mxGeometry height="30" width="1100" x="40" y="20" as="geometry"/>
+                </mxCell>
+                <mxCell id="rtH" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;编辑器层级 = 运行契约（改结构前先改这里）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;控件容器 → 画布 → Root → &lt;b&gt;FrontRoot&lt;/b&gt; [TerrainRoot.lua]&lt;br&gt;&amp;nbsp;&amp;nbsp;→ &lt;b&gt;TerrainChunk1/2/3&lt;/b&gt; [TerrainChunk.lua · 同一映射 = 3 个独立沙箱]&lt;br&gt;&amp;nbsp;&amp;nbsp;→ 玩家容器（FrontRoot 的兄弟）/ 叠加层容器&lt;br&gt;&lt;br&gt;契约：FrontRoot 居中 pivot(.5,.5)、位 0/0；块容器 pivot(.5,.5)、y=0、宽=W、名字一字不差" vertex="1">
+                    <mxGeometry height="150" width="340" x="830" y="180" as="geometry"/>
+                </mxCell>
+                <mxCell id="rtP" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;坐标 —— 唯一真相在 Root&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;scroll&lt;/b&gt; = 画布中心世界 x（double，无需取模）&lt;br&gt;&lt;b&gt;x0&lt;/b&gt; = 块左边缘；块覆盖 [x0, x0+W]&lt;br&gt;列局部 x = −W/2 + (i−0.5)·col（不随 scroll 变）&lt;br&gt;屏幕位置 = &lt;b&gt;x0 + W/2 − scroll&lt;/b&gt;（锚点是块中心）&lt;br&gt;回绕 = &lt;b&gt;x0 + W &amp;lt; scroll − W/2&lt;/b&gt;&lt;br&gt;起始 x0 = &lt;b&gt;−W / 0 / W&lt;/b&gt;&lt;br&gt;⚠️ chunkW 实测浮点（1599.x），取整会累积错位" vertex="1">
+                    <mxGeometry height="150" width="340" x="830" y="360" as="geometry"/>
+                </mxCell>
+                <mxCell id="rtA" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;TerrainRoot.OnInit —— 编排层接线（挂 FrontRoot）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;触发&lt;/b&gt;：关卡开始，脚本挂到 FrontRoot&lt;br&gt;&lt;b&gt;效果&lt;/b&gt;：EnableUpdate(true)；chunkW = GetUICanvasSize()&lt;br&gt;&amp;nbsp;&amp;nbsp;GetChild(&#39;TerrainChunk1..3&#39;) → sizeDeltaX = W、x0 = (i−2)·W、fit = nil&lt;br&gt;&amp;nbsp;&amp;nbsp;找到 &amp;lt; 3 个 → 打印「只找到 n/3」&lt;br&gt;⚠️ fit 故意留 nil：父 OnInit 早于子 OnInit，此刻 GetScripts() = 0" vertex="1">
+                    <mxGeometry height="125" width="460" x="40" y="180" as="geometry"/>
+                </mxCell>
+                <mxCell id="rtC" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;TerrainChunk.OnInit —— 建池前准备&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;触发&lt;/b&gt;：子控件脚本初始化（晚于 Root.OnInit）&lt;br&gt;&lt;b&gt;效果&lt;/b&gt;：推 left = −W/2、baseY = −0.5H、&lt;br&gt;&amp;nbsp;&amp;nbsp;surfaceBase = 0.1H、waves（振幅按 H 缩放）&lt;br&gt;&amp;nbsp;&amp;nbsp;capacity = ⌈W/col⌉ = 800；EnableUpdate(true)" vertex="1">
+                    <mxGeometry height="125" width="250" x="540" y="180" as="geometry"/>
+                </mxCell>
+                <mxCell id="rtB" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;TerrainRoot.OnUpdate(dt) —— 唯一逐帧代码&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;触发&lt;/b&gt;：每帧（EnableUpdate 已开）&lt;br&gt;&lt;b&gt;效果&lt;/b&gt;：scroll += 60·dt&lt;br&gt;&amp;nbsp;&amp;nbsp;每块 &lt;b&gt;ctl.anchoredPositionX = x0 + W/2 − scroll&lt;/b&gt;（每帧仅 3 次写）&lt;br&gt;&amp;nbsp;&amp;nbsp;fit 为 nil → 重取 GetScripts()（取到即停）&lt;br&gt;&amp;nbsp;&amp;nbsp;x0 + W &amp;lt; scroll − W/2 → x0 += 3W、fitted = false&lt;br&gt;&amp;nbsp;&amp;nbsp;未回填 → &lt;b&gt;Invoke(&#39;Fit&#39;, x0)&lt;/b&gt; → fitted = true" vertex="1">
+                    <mxGeometry height="150" width="460" x="40" y="350" as="geometry"/>
+                </mxCell>
+                <mxCell id="rtD" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;TerrainChunk.OnUpdate(dt) —— 只存在于建池期&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;触发&lt;/b&gt;：每帧，直到 800 个建满&lt;br&gt;&lt;b&gt;效果&lt;/b&gt;：spawnBatch 每帧 8 个&lt;br&gt;&amp;nbsp;&amp;nbsp;→ InstantiateClientUIControl(RectTemplate)&lt;br&gt;&amp;nbsp;&amp;nbsp;setupColumn：SetActive、pivot(.5,0)、&lt;br&gt;&amp;nbsp;&amp;nbsp;宽 col+0.5、x、y = baseY、SetVisible&lt;br&gt;&amp;nbsp;&amp;nbsp;建满 → ready = true、&lt;b&gt;EnableUpdate(false)&lt;/b&gt;&lt;br&gt;&amp;nbsp;&amp;nbsp;失败 → failStreak++，到 120 打一次日志" vertex="1">
+                    <mxGeometry height="150" width="250" x="540" y="350" as="geometry"/>
+                </mxCell>
+                <mxCell id="rtQ" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;性能合同（真机实测 2026-12-07）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;每帧&lt;/b&gt; 3 次容器写 ≈ 0.003ms&lt;br&gt;&lt;b&gt;稳态 Chunk&lt;/b&gt; 0 次（EnableUpdate(false)）&lt;br&gt;&lt;b&gt;回绕&lt;/b&gt; 1 Invoke + 800 次字段写 = &lt;b&gt;5~7ms&lt;/b&gt;&lt;br&gt;&lt;b&gt;建池&lt;/b&gt; 24 个/帧 ≈ 2~4ms × 100 帧&lt;br&gt;&lt;br&gt;⚠️ 回填别用 1.6µs/列 外推（真机 4~5 倍）&lt;br&gt;⚠️ 禁止把 fitNow 挪进 OnUpdate" vertex="1">
+                    <mxGeometry height="150" width="340" x="830" y="540" as="geometry"/>
+                </mxCell>
+                <mxCell id="rtE" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;TerrainChunk.Fit(x0) —— 供 Invoke 的裸全局函数&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;触发&lt;/b&gt;：Root 回绕时 Invoke(&#39;Fit&#39;, x0)；或建满时自补&lt;br&gt;&lt;b&gt;效果&lt;/b&gt;：ready ? fitNow(x0) : pendingX0 = x0&lt;br&gt;⚠️ 必须是裸全局，写成 local 会找不到" vertex="1">
+                    <mxGeometry height="100" width="460" x="40" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="rtF" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;fitNow(x0) —— 回填本体&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;触发&lt;/b&gt;：Fit 且 ready&lt;br&gt;&lt;b&gt;效果&lt;/b&gt;：for i = 1..capacity → &lt;b&gt;pool[i].sizeDeltaY = h(x0+(i−0.5)·col) − baseY&lt;/b&gt;&lt;br&gt;&amp;nbsp;&amp;nbsp;只写 1 个字段；x / 宽 / 底边建池时已定死" vertex="1">
+                    <mxGeometry height="100" width="460" x="40" y="710" as="geometry"/>
+                </mxCell>
+                <mxCell id="rtG" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;列矩形池 —— 对象层，纯控件无脚本&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;800 个/块（三块 2400），预建满、永不 instant/destroy&lt;br&gt;回绕只改高度 ⇒ 块内零位移；引擎跟随容器平移（≈0 成本）" vertex="1">
+                    <mxGeometry height="90" width="460" x="40" y="860" as="geometry"/>
+                </mxCell>
+                <mxCell id="rtR" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;verticalAlign=top;align=left;fontSize=11;spacing=8;" value="&lt;b&gt;判据 / 陷阱&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;· 一行 Fit 都没有 → 句柄没取到 / 映射没建&lt;br&gt;· 有「回绕」无「Fit」 → Invoke 失联&lt;br&gt;· 「只找到 n/3」 → 块容器名字&lt;br&gt;· 「建控连续失败」 → 模板索引 / 父节点&lt;br&gt;· 空白但日志正常 → active 默认 false&lt;br&gt;· 60s 内 Fit &amp;gt; 5 行 → 有人在每帧刷" vertex="1">
+                    <mxGeometry height="230" width="250" x="540" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="rtSeq" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;verticalAlign=top;align=left;fontSize=11;spacing=8;" value="&lt;b&gt;生命周期时序&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;① Root.OnInit（子脚本未起）&lt;br&gt;② Chunk.OnInit ×3&lt;br&gt;③ Root 取句柄 → Fit(−W/0/W)&lt;br&gt;④ 建池 ~100 帧（只存 pendingX0）&lt;br&gt;⑤ 建满 → 补 Fit、EnableUpdate(false)&lt;br&gt;⑥ 稳态：每帧 3 写、块内 0 写&lt;br&gt;⑦ 移出 → x0 += 3W → Fit(新区间) → ⑥" vertex="1">
+                    <mxGeometry height="170" width="250" x="540" y="820" as="geometry"/>
+                </mxCell>
+                <mxCell id="rtTodo" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;verticalAlign=top;align=left;fontSize=11;spacing=8;" value="&lt;b&gt;尚未实现（占位，勿当结论）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;· 阴影层（同列宽色带，共用列循环）&lt;br&gt;· 物件层（tree / rock / hut / jump）&lt;br&gt;· 相机 y 跟随 + 缩放&lt;br&gt;· 分帧回填（当前 5~7ms 一次性，已验收）&lt;br&gt;· 玩家层 / 叠加层容器" vertex="1">
+                    <mxGeometry height="150" width="340" x="830" y="720" as="geometry"/>
+                </mxCell>
+                <mxCell id="rtX1" edge="1" parent="1" source="rtA" target="rtB" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#6c8ebf;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="270" y="305" as="sourcePoint"/>
+                        <mxPoint x="270" y="350" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="rtX2" edge="1" parent="1" source="rtA" target="rtC" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#82b366;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=1;exitY=0.55;entryX=0;entryY=0.55;" value="">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="500" y="242" as="sourcePoint"/>
+                        <mxPoint x="540" y="242" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="rtX3" edge="1" parent="1" source="rtB" target="rtE" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#D79B00;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="块移出视野 → Invoke('Fit', x0)">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="270" y="500" as="sourcePoint"/>
+                        <mxPoint x="270" y="560" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="rtX4" edge="1" parent="1" source="rtC" target="rtD" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#82b366;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="665" y="305" as="sourcePoint"/>
+                        <mxPoint x="665" y="350" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="rtX5" edge="1" parent="1" source="rtD" target="rtE" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#82b366;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=1;entryY=0;" value="建满 → pendingX0 自动补填">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="665" y="500" as="sourcePoint"/>
+                        <mxPoint x="500" y="560" as="targetPoint"/>
+                        <Array as="points">
+                            <mxPoint x="665" y="530"/>
+                            <mxPoint x="500" y="530"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="rtX6" edge="1" parent="1" source="rtE" target="rtF" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#6c8ebf;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="ready ? fitNow : 存 pendingX0">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="270" y="660" as="sourcePoint"/>
+                        <mxPoint x="270" y="710" as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="rtX7" edge="1" parent="1" source="rtF" target="rtG" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#b85450;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" value="写 800 次 sizeDeltaY">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint x="270" y="810" as="sourcePoint"/>
+                        <mxPoint x="270" y="860" as="targetPoint"/>
                     </mxGeometry>
                 </mxCell>
             </root>
