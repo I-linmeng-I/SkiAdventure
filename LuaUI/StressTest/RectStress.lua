@@ -14,6 +14,9 @@ if constOk and type(constFile) == 'table' then
   constSource = 'require'
 end
 
+-- 曾经由本地跑测驱动（npm run lua）注入 ARGS；驱动已删，这里只当可选覆盖保留
+local ARGS = rawget(_G, 'ARGS')
+
 local CFG = {
   templateName = 'RectTemplate',          -- 模板控件名（只在日志/兜底里用；索引以 Constant.lua 为准）
   colWidth = 8,                           -- 单列宽度（画布像素）

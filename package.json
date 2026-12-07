@@ -10,7 +10,7 @@
     "dev": "gsts dev",
     "maps": "gsts maps",
     "backup": "gsts open backup",
-    "lua": "node LuaUI/test/runlua.cjs LuaUI/test/run.lua"
+    "sim": "npx --yes beyond-simulator-web@0.7.1 --workspace LuaUI/sim-workspace --host 127.0.0.1 --port 4400"
   },
   "dependencies": {
     "genshin-ts": "latest"

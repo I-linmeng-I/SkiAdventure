@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title data-i18n="千星沙箱 · 独立试玩">千星沙箱 · 独立试玩</title>
+  <style>
+    *{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden}
+    body{--bg:#0c1422;--panel:#101a2a;--panel2:#152238;--line:#263750;--text:#edf3ff;--muted:#8f9caf;--workspace:#111c2c;--input:#0d1726;--blue:#4382f3;color:var(--text);background:var(--bg);font:13px/1.45 Inter,"Microsoft YaHei UI","Microsoft YaHei",sans-serif}
+    body[data-theme=light]{--bg:#eef1f5;--panel:#fff;--panel2:#f3f5f8;--line:#d5dbe4;--text:#20252c;--muted:#68717e;--workspace:#d9dee6;--input:#fff}
+    button{font:inherit;color:inherit;cursor:pointer}button:disabled{opacity:.42;cursor:default}.app{height:100%;display:grid;grid-template-rows:56px minmax(0,1fr) 34px;background:var(--bg)}
+    .bar{display:grid;grid-template-columns:minmax(250px,1fr) auto minmax(360px,1fr);align-items:center;gap:12px;padding:0 14px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,var(--panel2),var(--panel));box-shadow:0 1px 12px #0003;z-index:2}
+    .brand,.device,.view-tabs,.actions,.status{display:flex;align-items:center}.brand{gap:10px;min-width:0}.icon{width:30px;height:30px;display:grid;place-items:center;border:1px solid var(--line);border-radius:6px;background:var(--input);font-size:11px}.brand strong{font-size:16px}.device{gap:8px;margin-left:18px;color:var(--muted)}.device b{color:var(--text);font-weight:500}.view-tabs{height:36px;padding:3px;border:1px solid var(--line);border-radius:7px;background:var(--input)}.view-tabs button{min-width:100px;height:28px;padding:0 16px;border:0;border-radius:5px;background:transparent;color:var(--muted)}.view-tabs button.active{color:#fff;background:linear-gradient(#4c87fa,#376fd7);box-shadow:0 0 0 1px #5e90ef55}.actions{justify-content:flex-end;gap:7px}.actions button{height:34px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--input)}.actions button:hover:not(:disabled){border-color:var(--blue)}.actions .stop{color:#f17884}.actions .primary{color:#fff;border-color:#3265d8;background:linear-gradient(#4c87fa,#376fd7)}.devsel,.playersel,.viewsel{height:30px;width:150px;margin-left:12px;padding:0 4px;border:1px solid var(--line);border-radius:6px;background:var(--input);color:var(--text);text-overflow:ellipsis}.playersel,.viewsel{width:108px}
+    .views{position:relative;min-width:0;min-height:0}.play-view{position:absolute;inset:0}.debug-view{position:absolute;inset:0;display:grid;grid-template-columns:minmax(280px,32%) minmax(420px,1fr);background:var(--bg)}.panel{min-height:0;background:color-mix(in srgb,var(--panel) 96%,transparent)}.tree-panel{display:grid;grid-template-rows:42px minmax(0,1fr) 42px minmax(160px,32%);border-right:1px solid var(--line)}.log-stack{min-height:0;display:grid;grid-template-rows:minmax(0,1fr) minmax(0,1fr) auto}.log-panel{display:grid;grid-template-rows:42px minmax(0,1fr);min-height:0}.log-panel + .log-panel{border-top:1px solid var(--line)}.case-panel{display:grid;grid-template-rows:42px auto;border-top:1px solid var(--line)}.case-body{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:10px 14px}.case-body input,.case-body textarea{width:100%;min-height:34px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--input);color:var(--text);font:12px/1.4 Consolas,"Microsoft YaHei UI",monospace}.case-body textarea{min-height:72px;resize:vertical}.vars{min-height:0;overflow:auto;padding:8px 10px}.var-row{display:grid;grid-template-columns:72px minmax(72px,1fr) 52px minmax(80px,1.2fr);gap:6px;align-items:center;padding:5px 4px;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent);font:12px/1.4 Consolas,"Microsoft YaHei UI",monospace}.var-row b{font-weight:650;color:var(--text)}.var-empty{padding:14px 8px;color:var(--muted)}.panel-head{display:flex;align-items:center;padding:0 14px;border-bottom:1px solid var(--line);font-weight:650}.panel-head small{margin-left:auto;color:var(--muted);font-weight:400}.tree{min-height:0;overflow:auto;padding:8px 7px}.log{min-height:0;overflow:auto;padding:12px 16px;white-space:pre-wrap;color:var(--muted);font:12px/1.8 Consolas,"Microsoft YaHei UI",monospace}.log:empty:before{content:"暂无日志。";color:var(--muted)}#log:empty:before{content:"暂无客户端脚本日志。Lua print / printerr 会显示在这里。"}#serverLog:empty:before{content:"暂无服务端日志。变量缺失、越界和信号投递记录在这里，不会混入脚本输出。"}
+    .workspace{position:absolute;inset:0;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;padding:28px;overflow:hidden;background-color:var(--workspace);background-image:radial-gradient(#ffffff0c 1px,transparent 1px),linear-gradient(135deg,#ffffff07 25%,transparent 25%,transparent 75%,#00000008 75%);background-size:4px 4px,24px 24px}.stage-shell{position:relative;filter:drop-shadow(0 14px 28px #0005)}.stage-shell.veiled{visibility:hidden}.loading{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;gap:10px;color:var(--muted);background:var(--bg)}.loading .spin{width:14px;height:14px;border-radius:50%;border:2px solid #4382f338;border-top-color:var(--blue);animation:qxqy-spin .9s linear infinite}@keyframes qxqy-spin{to{transform:rotate(1turn)}}.stage-label{position:absolute;left:0;top:-23px;color:var(--muted);font-size:11px}.stage{position:relative;overflow:hidden;border:1px solid #4d7899;outline:1px solid #0005;background:radial-gradient(circle at 50% 45%,#123a6b,#061934 72%,#071426);touch-action:none;user-select:none}.fatal{position:absolute;inset:0;display:grid;place-items:center;padding:24px;color:#ef7784;background:color-mix(in srgb,var(--workspace) 88%,transparent)}.hidden{display:none!important}
+    .stage-canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+    .app.has-quick-start{grid-template-rows:56px auto minmax(0,1fr) 34px}.quick-start-hint{padding:10px 18px;background:color-mix(in srgb,#32a6b7 12%,var(--panel));border-bottom:1px solid #32a6b755;display:flex;align-items:center;gap:14px;font-size:12px}.quick-start-hint strong{color:#32a6b7;white-space:nowrap}.quick-start-hint span{color:var(--text)}
+    .status{gap:14px;padding:0 14px;border-top:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:11px}.status .live{color:#62d398}.status .error{color:#f07480}.spacer{flex:1}.metric{padding-left:14px;border-left:1px solid var(--line)}
+    @media(max-width:1050px){.bar{grid-template-columns:1fr auto 1fr}.device{display:none}.devsel{width:118px;margin-left:8px}.view-tabs button{min-width:78px}.workspace{padding:20px}.debug-view{grid-template-columns:260px minmax(360px,1fr)}}
+    @media(max-width:760px){.debug-view{grid-template-columns:1fr}.tree-panel{display:none}.brand strong{font-size:14px}.brand .devsel{width:104px;margin-left:6px}.actions button{padding:0 9px}.actions #theme{display:none}.view-tabs button{min-width:64px;padding:0 10px}}
+  </style>
+</head>
+<body data-qxqy-font-ui>
+  <div class="app">
+    <header class="bar">
+      <div class="brand"><span class="icon">UI</span><strong data-i18n="模拟器">模拟器</strong><select id="deviceSel" class="devsel hidden" aria-label="切换设备画布" data-i18n-aria-label="切换设备画布" title="切换设备画布：以新画布重建运行时，GetUICanvasSize 与预设像素一致" data-i18n-title="切换设备画布：以新画布重建运行时，GetUICanvasSize 与预设像素一致"></select><select id="playerCountSel" class="playersel hidden" aria-label="试玩人数" data-i18n-aria-label="试玩人数" title="试玩人数：最多 8 人，每人一份独立客户端" data-i18n-title="试玩人数：最多 8 人，每人一份独立客户端"></select><select id="playerViewSel" class="viewsel hidden" aria-label="当前玩家视角" data-i18n-aria-label="当前玩家视角" title="切换当前玩家视角：输入、画面和 PlayerSelf 都跟随该玩家" data-i18n-title="切换当前玩家视角：输入、画面和 PlayerSelf 都跟随该玩家"></select><span class="device"><span data-i18n="设备">设备 </span><b id="resolution" data-i18n="准备中…">准备中…</b></span></div>
+      <div class="view-tabs" role="tablist" aria-label="试玩页面" data-i18n-aria-label="试玩页面"><button class="active" data-view="play" role="tab" data-i18n="试玩">试玩</button><button data-view="log" role="tab" data-i18n="日志">日志</button></div>
+      <div class="actions"><button id="keyInput" data-key-input-toggle aria-pressed="true" title="转发官方键位的按下/抬起事件（含鼠标左右键）；关闭不影响画布点击" data-i18n-title="转发官方键位的按下/抬起事件（含鼠标左右键）；关闭不影响画布点击" data-i18n="键位响应：开">键位响应：开</button><button id="audio" data-audio-toggle title="点击解锁浏览器音效" data-i18n-title="点击解锁浏览器音效" data-i18n="开启声音">开启声音</button><button id="pause" data-i18n="Ⅱ 暂停运行">Ⅱ 暂停运行</button><button id="step" disabled title="暂停后可单帧调试" data-i18n-title="暂停后可单帧调试" data-i18n="▷ 单帧调试">▷ 单帧调试</button><button class="stop" id="stop" data-i18n="■ 结束试玩">■ 结束试玩</button><button class="primary hidden" id="restart" data-i18n="↻ 重新开始">↻ 重新开始</button><button id="theme" title="切换亮暗主题" data-i18n-title="切换亮暗主题">◐</button><button id="close" data-i18n="返回编辑">返回编辑</button></div>
+    </header>
+    <aside id="quickStartHint" class="quick-start-hint hidden" aria-label="快速上手试玩提示" data-i18n-aria-label="快速上手试玩提示"><strong data-i18n="快速上手">快速上手</strong><span data-i18n="可暂停后单帧调试；切到「日志」查看脚本输出、错误和变量。完成后点「返回编辑」。">可暂停后单帧调试；切到「日志」查看脚本输出、错误和变量。完成后点「返回编辑」。</span></aside>
+    <div class="views">
+      <main class="workspace play-view" id="workspace"><div class="stage-shell veiled" id="shell"><div class="stage-label" id="stageLabel"></div><div class="stage" id="stage"><canvas id="cv" class="stage-canvas"></canvas></div></div><div class="loading" id="loading"><span class="spin"></span><span data-i18n="正在准备试玩…">正在准备试玩…</span></div><div class="fatal hidden" id="fatal"></div></main>
+      <section class="debug-view hidden" id="logView">
+        <aside class="panel tree-panel"><div class="panel-head"><span data-i18n="运行时场景树">运行时场景树 </span><small id="nodeCount" data-i18n="0 节点">0 节点</small></div><div class="tree" id="sceneTree"></div><div class="panel-head"><span data-i18n="服务端变量">服务端变量 </span><small id="varCount" data-i18n="0 项">0 项</small></div><div class="vars" id="serverVars"></div></aside>
+        <div class="log-stack"><main class="panel log-panel"><div class="panel-head"><span data-i18n="客户端脚本日志">客户端脚本日志 </span><small data-i18n="最近 100 条">最近 100 条</small></div><div class="log" id="log"></div></main><aside class="panel log-panel"><div class="panel-head"><span data-i18n="服务端日志">服务端日志 </span><small data-i18n="变量 / 信号">变量 / 信号</small></div><div class="log" id="serverLog"></div></aside><section class="panel case-panel"><div class="panel-head"><span data-i18n="自动测用例">自动测用例 </span><small id="caseHint" data-i18n="先试玩，再保存回放">先试玩，再保存回放</small></div><div class="case-body"><textarea id="caseAsserts" spellcheck="false" placeholder='断言 JSON 数组，例如 [{"kind":"log","contains":"clicked"}]' data-i18n-placeholder="断言 JSON 数组，例如 [{&quot;kind&quot;:&quot;log&quot;,&quot;contains&quot;:&quot;clicked&quot;}]"></textarea><button id="saveCase" data-i18n="保存用例">保存用例</button><button id="runCase" data-i18n="回放用例">回放用例</button></div></section></div>
+      </section>
+    </div>
+    <footer class="status"><span class="live" id="state" data-i18n="● 正在启动">● 正在启动</span><span id="viewMode" data-i18n="页面：试玩">页面：试玩</span><span class="spacer"></span>
+      <select id="fpsSel" class="playersel" aria-label="试玩帧率" data-i18n-aria-label="试玩帧率" title="切换目标帧率，游戏速度保持不变" data-i18n-title="切换目标帧率，游戏速度保持不变"><option value="30">30 FPS</option><option value="60">60 FPS</option></select>
+      <select id="keyHintSel" class="devsel" aria-label="按键图标预览" data-i18n-aria-label="按键图标预览" title="切换按键图标并重新试玩" data-i18n-title="切换按键图标并重新试玩">
+        <option value="auto" data-i18n="按键：跟随画布">按键：跟随画布</option><option value="keyboard" data-i18n="按键：键鼠">按键：键鼠</option><option value="controller" data-i18n="按键：手柄">按键：手柄</option>
+      </select><span class="metric" id="frame">Frame 0</span><span class="metric" id="time">0.00s</span></footer>
+  </div>
+  <script type="module">
+    import { PixiPlayRenderer, createPlaySession, loadBrowserFont, t, getLocale, localizePage, subscribeLocale, loadSystemLanguage } from '/qxqy-simulator/play-renderer.js'
+
+    (() => {
+      'use strict'
+      // The parent reads qxqyEmbeddedPlay synchronously on iframe load. Do not
+      // delay that controller's registration behind an OS-language request.
+      void loadSystemLanguage('/qxqy-simulator/api/locale')
+      localizePage()
+      subscribeLocale(() => { localizePage(); if (play.snapshot) applyStatus(play.snapshot) })
+      const API = '/qxqy-simulator/api/play'
+      const sessionId = decodeURIComponent(location.hash.slice(1))
+      const embedded = window.parent !== window && new URLSearchParams(location.search).get('embedded') === '1'
+      const quickStartId = new URLSearchParams(location.search).get('quickStart')
+      let closing = false
+      let stopped = false
+      let embeddedApi = null
+      const $ = (id) => document.getElementById(id)
+      if (quickStartId) {
+        document.querySelector('.app').classList.add('has-quick-start')
+        $('quickStartHint').classList.remove('hidden')
+      }
+      const stage = $('stage')
+      const cv = $('cv')
+      const renderer = new PixiPlayRenderer(cv, { fontReady: loadBrowserFont() })
+      const shell = $('shell')
+      const workspace = $('workspace')
+      const logView = $('logView')
+      let theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      let fittedCanvas = ''
+
+      function applyTheme() { document.body.dataset.theme = theme }
+      applyTheme()
+
+      function setView(view) {
+        const showLog = view === 'log'
+        if (showLog) void play.releaseInputs()
+        workspace.classList.toggle('hidden', showLog)
+        logView.classList.toggle('hidden', !showLog)
+        $('viewMode').textContent = showLog ? t('页面：日志') : t('页面：试玩')
+        for (const button of document.querySelectorAll('[data-view]')) button.classList.toggle('active', button.dataset.view === view)
+        if (!showLog) requestAnimationFrame(() => fitStage(true))
+      }
+
+      function api(action, args = {}) {
+        if (closing && action !== 'stop') return Promise.reject(new Error(t('试玩正在关闭')))
+        return embeddedApi ? embeddedApi(action, args) : request(action, args)
+      }
+      async function request(action, args) {
+        const response = await fetch(API, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ sessionId, action, args }),
+          signal: AbortSignal.timeout(15_000),
+        })
+        const envelope = await response.json().catch(() => null)
+        if (!response.ok || !envelope || envelope.ok !== true) throw new Error(envelope?.error || t('试玩请求失败'))
+        return envelope.value
+      }
+
+      function renderVars(rows) {
+        const host = $('serverVars')
+        host.replaceChildren()
+        const list = Array.isArray(rows) ? rows : []
+        $('varCount').textContent = list.length + t(' 项')
+        if (!list.length) {
+          const empty = document.createElement('div')
+          empty.className = 'var-empty'
+          empty.textContent = t('暂无自定义变量。脚本 Get/Set 或 serverSet 之后会出现在这里。')
+          host.appendChild(empty)
+          return
+        }
+        for (const row of list) {
+          const el = document.createElement('div')
+          el.className = 'var-row'
+          const type = row.type || '—'
+          const value = row.value === undefined ? 'nil' : JSON.stringify(row.value)
+          const entityCell = document.createElement('span')
+          entityCell.textContent = t(row.entityLabel) || row.entityType || ''
+          const nameCell = document.createElement('b')
+          nameCell.textContent = row.name || ''
+          const typeCell = document.createElement('span')
+          typeCell.textContent = type
+          const valueCell = document.createElement('span')
+          valueCell.textContent = value
+          el.append(entityCell, nameCell, typeCell, valueCell)
+          host.appendChild(el)
+        }
+      }
+
+      function renderTree(snapshot) {
+        const host = $('sceneTree')
+        host.replaceChildren()
+        const empty = document.createElement('div')
+        empty.className = 'var-empty'
+        empty.textContent = t('完整运行树请用 Agent 的 inspect 快照。舞台按左树上方盖住下方绘制。')
+        host.appendChild(empty)
+        $('nodeCount').textContent = (snapshot?.scene?.count || snapshot?.paint?.length || 0) + t(' 个可见图元')
+      }
+
+      function fitStage(force = false) {
+        const snapshot = play.snapshot
+        if (!snapshot) return
+        const key = snapshot.canvasWidth + '×' + snapshot.canvasHeight
+        if (!force && (fittedCanvas === key || !Number.isFinite(snapshot.canvasWidth) || !Number.isFinite(snapshot.canvasHeight))) return
+        fittedCanvas = key
+        const maxW = Math.max(120, workspace.clientWidth - 48)
+        const maxH = Math.max(80, workspace.clientHeight - 48)
+        const scale = Math.min(maxW / snapshot.canvasWidth, maxH / snapshot.canvasHeight)
+        if (!Number.isFinite(scale) || scale <= 0) return
+        shell.style.width = (snapshot.canvasWidth * scale) + 'px'
+        shell.style.height = (snapshot.canvasHeight * scale) + 'px'
+        stage.style.width = '100%'
+        stage.style.height = '100%'
+      }
+
+      function revealStage() {
+        shell.classList.remove('veiled')
+        $('loading').classList.add('hidden')
+      }
+
+      function applyStatus(next) {
+        if (next.fps) $('fpsSel').value = String(next.fps)
+        $('frame').textContent = 'Frame ' + (next.frame || 0)
+        $('time').textContent = Number(next.time || 0).toFixed(2) + 's'
+        $('pause').textContent = next.paused ? t('▶ 继续运行') : t('Ⅱ 暂停运行')
+        $('pause').disabled = false
+        $('step').disabled = !next.paused
+      }
+
+      function syncDeviceSelect(next) {
+        const sel = $('deviceSel')
+        const presets = Array.isArray(next.canvasPresets) ? next.canvasPresets : []
+        if (!presets.length || !next.canvasId) {
+          sel.replaceChildren()
+          sel.classList.add('hidden')
+          return
+        }
+        const stale = sel.dataset.locale !== getLocale() || sel.options.length !== presets.length
+          || [...sel.options].some((opt, i) => opt.value !== presets[i].id)
+        if (stale) {
+          sel.replaceChildren(...presets.map((preset) => {
+            const opt = document.createElement('option')
+            opt.value = preset.id
+            opt.textContent = t(preset.label) || (preset.id + ' · ' + preset.width + '×' + preset.height)
+            return opt
+          }))
+          sel.dataset.locale = getLocale()
+        }
+        if (sel.value !== next.canvasId) sel.value = next.canvasId
+        sel.classList.remove('hidden')
+      }
+
+      function fillCountSelect(sel, count) {
+        const n = Math.max(1, Math.min(8, Number(count) || 1))
+        if (sel.options.length !== 8 || sel.dataset.locale !== getLocale()) {
+          sel.replaceChildren(...Array.from({ length: 8 }, (_, i) => {
+            const opt = document.createElement('option')
+            opt.value = String(i + 1)
+            opt.textContent = i === 0 ? t('1 人') : t('{0} 人', i + 1)
+            return opt
+          }))
+          sel.dataset.locale = getLocale()
+        }
+        sel.value = String(n)
+        sel.classList.remove('hidden')
+        return n
+      }
+
+      function syncPlayerSelects(next) {
+        const countSel = $('playerCountSel')
+        const viewSel = $('playerViewSel')
+        const count = fillCountSelect(countSel, next.playerCount || 1)
+        const players = Array.isArray(next.players) && next.players.length
+          ? next.players
+          : Array.from({ length: count }, (_, i) => ({ index: i + 1, label: t('玩家') + ' ' + (i + 1) }))
+        const stale = viewSel.dataset.locale !== getLocale() || viewSel.options.length !== players.length
+          || [...viewSel.options].some((opt, i) => Number(opt.value) !== players[i].index)
+        if (stale) {
+          viewSel.replaceChildren(...players.map((player) => {
+            const opt = document.createElement('option')
+            opt.value = String(player.index)
+            opt.textContent = t(player.label) || (t('玩家') + ' ' + player.index)
+            return opt
+          }))
+          viewSel.dataset.locale = getLocale()
+        }
+        const view = Number(next.viewPlayerIndex) || 1
+        if (viewSel.value !== String(view)) viewSel.value = String(view)
+        viewSel.classList.toggle('hidden', count < 2)
+      }
+
+      async function renderChrome(next) {
+        $('fatal').classList.add('hidden')
+        fitStage()
+        syncDeviceSelect(next)
+        syncPlayerSelects(next)
+        $('keyHintSel').value = next.keyHintDevice || 'auto'
+        $('resolution').textContent = next.canvasWidth + '×' + next.canvasHeight
+        const viewLabel = next.playerCount > 1 ? (t(' · 玩家') + (next.viewPlayerIndex || 1)) : ''
+        $('stageLabel').textContent = next.canvasWidth + '×' + next.canvasHeight + viewLabel + t(' · 点击输入')
+        applyStatus(next)
+        $('stop').disabled = false
+        $('restart').classList.add('hidden')
+        $('state').textContent = next.mountError ? t('⚠ 脚本挂载失败') : next.paused ? t('Ⅱ 已暂停') : t('● 试玩运行中')
+        $('state').className = next.mountError ? 'error' : 'live'
+        renderTree(next)
+        renderVars(next.serverVars)
+        $('log').textContent = (next.logs || []).slice(-100).map((entry) => Number(entry.time || 0).toFixed(2).padStart(7, ' ') + '  [' + entry.level + ']  ' + entry.text).join('\n')
+        $('serverLog').textContent = (next.serverLogs || next.server?.logs || []).slice(-100).map((entry) => Number(entry.time || 0).toFixed(2).padStart(7, ' ') + '  [' + entry.level + ']  ' + entry.text).join('\n')
+        $('caseHint').textContent = (next.history && next.history.length ? (t('已记录 ') + next.history.length + t(' 步')) : t('先试玩，再保存回放'))
+        if (next.mountError) setView('log')
+      }
+
+      function showError(error) {
+        if (closing) return
+        $('loading').classList.add('hidden')
+        $('fatal').classList.remove('hidden')
+        $('fatal').textContent = t(error?.message || String(error))
+        $('state').className = 'error'
+        $('state').textContent = t('⚠ 试玩错误')
+      }
+
+      // Another page or the AI took over the same play session: leave it running.
+      function showPreempted() {
+        if (closing) return
+        stopped = true
+        $('state').textContent = t('AI或其他进程开启了试玩，本试玩自动退出')
+        $('state').className = 'error'
+        $('pause').disabled = true
+        $('step').disabled = true
+        $('stop').disabled = true
+        $('restart').classList.remove('hidden')
+      }
+
+      const play = createPlaySession({
+        renderer,
+        api,
+        onSnapshot: renderChrome,
+        onStatus: applyStatus,
+        onError: showError,
+        onPreempted: showPreempted,
+        onAudioStatus: status => {
+          $('audio').textContent = status.muted ? t('声音已关闭') : !status.unlocked ? t('开启声音') : t('声音已开启')
+          $('audio').title = status.error || (status.muted || status.unlocked ? t('切换静音') : t('点击或在画布内操作以解锁音效'))
+        },
+        isActive: () => !closing,
+        isInputActive: () => !workspace.classList.contains('hidden'),
+      })
+      play.bindInput(stage, { keysOn: window })
+      $('keyInput').addEventListener('click', () => {
+        play.setKeyInputEnabled(!play.keyInputEnabled)
+        $('keyInput').setAttribute('aria-pressed', String(play.keyInputEnabled))
+        $('keyInput').textContent = play.keyInputEnabled ? t('键位响应：开') : t('键位响应：关')
+        if (play.keyInputEnabled) focusStage()
+      })
+      $('audio').addEventListener('click', () => play.audio?.toggle())
+
+      $('fpsSel').value = String(play.fps)
+      $('fpsSel').addEventListener('change', async () => {
+        const select = $('fpsSel')
+        select.disabled = true
+        try { await play.setFps(Number(select.value)) }
+        catch (error) { showError(error) }
+        finally { select.value = String(play.fps); select.disabled = false }
+      })
+      $('step').addEventListener('click', () => void play.act('step'))
+      $('pause').addEventListener('click', () => void play.act(play.snapshot?.paused ? 'resume' : 'pause'))
+      $('stop').addEventListener('click', async () => {
+        if (!play.running) return
+        try { await play.stop() } catch (error) { showError(error); return }
+        $('state').textContent = t('■ 试玩已结束，可重新开始或返回编辑')
+        $('state').className = ''
+        $('pause').disabled = true
+        $('step').disabled = true
+        $('stop').disabled = true
+        $('restart').classList.remove('hidden')
+      })
+      $('restart').addEventListener('click', async () => {
+        try {
+          fittedCanvas = ''
+          const keepArgs = {}
+          const snapshot = play.snapshot
+          if (snapshot?.canvasId) keepArgs.canvasId = snapshot.canvasId
+          if (snapshot?.playerCount) keepArgs.playerCount = snapshot.playerCount
+          if (snapshot?.viewPlayerIndex) keepArgs.viewPlayerIndex = snapshot.viewPlayerIndex
+          if (snapshot?.keyHintDevice) keepArgs.keyHintDevice = snapshot.keyHintDevice
+          await play.start(keepArgs)
+          fitStage(true)
+        } catch (error) { showError(error) }
+      })
+      $('playerCountSel').addEventListener('change', async () => {
+        const playerCount = Number($('playerCountSel').value) || 1
+        try {
+          shell.classList.add('veiled')
+          $('loading').classList.remove('hidden')
+          fittedCanvas = ''
+          const args = { playerCount, viewPlayerIndex: 1 }
+          if (play.snapshot?.canvasId) args.canvasId = play.snapshot.canvasId
+          if (play.snapshot?.keyHintDevice) args.keyHintDevice = play.snapshot.keyHintDevice
+          await play.start(args)
+          fitStage(true)
+          revealStage()
+        } catch (error) { showError(error) }
+      })
+      $('playerViewSel').addEventListener('change', async () => {
+        const playerIndex = Number($('playerViewSel').value) || 1
+        if (!play.snapshot || !play.running) return
+        try { await play.view({ playerIndex }) }
+        catch (error) { showError(error) }
+      })
+      $('deviceSel').addEventListener('change', async () => {
+        const canvasId = $('deviceSel').value
+        if (!canvasId) return
+        try {
+          shell.classList.add('veiled')
+          $('loading').classList.remove('hidden')
+          fittedCanvas = ''
+          await play.device({
+            canvasId,
+            playerCount: play.snapshot?.playerCount || 1,
+            viewPlayerIndex: play.snapshot?.viewPlayerIndex || 1,
+            keyHintDevice: play.snapshot?.keyHintDevice || 'auto',
+          })
+          fitStage(true)
+          revealStage()
+        } catch (error) { showError(error) }
+      })
+      $('keyHintSel').addEventListener('change', async () => {
+        const select = $('keyHintSel'), snapshot = play.snapshot
+        select.disabled = true
+        try {
+          await play.start({ canvasId: snapshot?.canvasId, playerCount: snapshot?.playerCount || 1,
+            viewPlayerIndex: snapshot?.viewPlayerIndex || 1, keyHintDevice: select.value })
+          fitStage(true)
+          revealStage()
+        } catch (error) { showError(error) }
+        finally { select.disabled = false }
+      })
+      function quiesce() {
+        closing = true
+        document.querySelector('.app').inert = true
+        play.reset()
+      }
+      function focusStage() {
+        stage.tabIndex = -1
+        stage.focus({ preventScroll: true })
+      }
+      stage.addEventListener('pointerdown', focusStage)
+      function requestEmbeddedClose() {
+        // Custom desktop schemes can serialize their origin as "null".
+        // The parent checks the exact iframe WindowProxy and session id.
+        parent.postMessage({ type: 'qxqy-play-close', sessionId }, location.origin === 'null' ? '*' : location.origin)
+      }
+      addEventListener('keydown', event => {
+        if (embedded && event.key === 'Escape') { event.preventDefault(); requestEmbeddedClose() }
+      })
+      $('close').addEventListener('click', async () => {
+        if (embedded) {
+          requestEmbeddedClose()
+          return
+        }
+        try {
+          quiesce()
+          await api('stop', { driverId: play.driverId })
+          stopped = true
+          window.close()
+        } catch (error) {
+          closing = false
+          document.querySelector('.app').inert = false
+          showError(error)
+        }
+      })
+      $('theme').addEventListener('click', () => { theme = theme === 'dark' ? 'light' : 'dark'; applyTheme() })
+      let lastCase = null
+      function parseAsserts() {
+        const text = $('caseAsserts').value.trim()
+        if (!text) return []
+        const parsed = JSON.parse(text)
+        if (!Array.isArray(parsed)) throw new Error(t('断言必须是 JSON 数组'))
+        return parsed
+      }
+      $('saveCase').addEventListener('click', async () => {
+        try {
+          lastCase = await api('saveCase', { name: 'play-case', asserts: parseAsserts(), driverId: play.driverId })
+          $('caseHint').textContent = t('已保存 ') + (lastCase.events || []).length + t(' 步 / ') + (lastCase.asserts || []).length + t(' 条断言')
+        } catch (error) { showError(error) }
+      })
+      $('runCase').addEventListener('click', async () => {
+        try {
+          if (!lastCase) lastCase = await api('saveCase', { name: 'play-case', asserts: parseAsserts(), driverId: play.driverId })
+          const report = await api('runCase', { case: lastCase, driverId: play.driverId })
+          if (report?.preempted) return showPreempted()
+          $('caseHint').textContent = report.passed ? t('回放通过') : (t('回放失败 @') + (report.failedAt ?? '?') + 's')
+          if (!report.passed) setView('log')
+        } catch (error) { showError(error) }
+      })
+      for (const button of document.querySelectorAll('[data-view]')) button.addEventListener('click', () => setView(button.dataset.view))
+      addEventListener('resize', () => fitStage(true))
+      addEventListener('pagehide', () => {
+        closing = true
+        play.destroy()
+        // Embedded close/unmount is owned by the parent. A late keepalive stop
+        // from the old frame must never terminate the next play session.
+        if (!embedded && !stopped) fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId, action: 'stop', args: { driverId: play.driverId } }), keepalive: true }).catch(() => {})
+      })
+      if (embedded) {
+        // Closing the whole application document has no awaitable teardown.
+        // This fallback is separate from normal modal close, which awaits stop.
+        const parentPagehide = () => {
+          quiesce()
+          fetch(API, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ sessionId, action: 'stop', args: {} }), keepalive: true }).catch(() => {})
+        }
+        parent.addEventListener('pagehide', parentPagehide)
+        addEventListener('pagehide', () => parent.removeEventListener('pagehide', parentPagehide))
+      }
+
+      if (!sessionId) showError(new Error(t('缺少会话 ID')))
+      else if (embedded) {
+        // Wait for the parent's load handler: closing a still-loading iframe
+        // must not race an automatic start from this document.
+        window.qxqyEmbeddedPlay = {
+          start: request => {
+            if (closing) return Promise.resolve()
+            embeddedApi = request
+            return play.start().then(() => { if (closing) play.reset(); else { revealStage(); focusStage() } })
+          },
+          quiesce,
+          focus: focusStage,
+          // The parent stops with this id, so a preempted frame cannot end the new owner's game.
+          driverId: play.driverId,
+        }
+      } else play.start().then(() => setTimeout(revealStage, 0)).catch(showError)
+    })()
+  </script>
+</body>
+</html>
