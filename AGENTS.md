@@ -20,7 +20,7 @@ This template bootstraps a Genshin-TS project. Maintain it with user workflow an
 > **现有模块**：`任务栈` / `系统管理器` / `启动引导` / `表现层` —— 前三个两份同名；
 > 表现层是 `设计讨论/表现层.md` ↔ `架构/表现层-渲染框架.md`（名字不同，别找错）。
 >
-> 项目专属内容在仓库 `技术文档/`（`地形渲染.md` + `架构.drawio`），**不写进 memo**。
+> 项目专属内容在仓库 `技术文档/`（`地形渲染.md` + `渲染编排.md` + `架构.drawio`），**不写进 memo**。
 > 通用语法与常用命令见 `README.md`（**不在本仓库维护，见 `https://gsts.moe`**）。
 
 ## Efficiency Rules (CRITICAL)
@@ -37,7 +37,7 @@ This template bootstraps a Genshin-TS project. Maintain it with user workflow an
   `GameSystemManager/` 管理器 · `TaskProcessSystem/` 任务栈 · `resources/` 编译器导出的资源表）
 - `gsts.config.ts`: compile config (entries/outDir/inject)
 - `dist/`: build outputs (generated)
-- `技术文档/`: 项目专属文档（`地形渲染.md` + `架构.drawio`）
+- `技术文档/`: 项目专属文档（`地形渲染.md` + `渲染编排.md` + `架构.drawio`）
 - `LuaUI/`: 客户端 Lua（规则见「客户端 Lua」节）
 - `README.md`: 项目结构、命令与验证顺序
 - `.agents/skills/`: 技能链接（Windows junction，指向本地技能库，不复制文件）
