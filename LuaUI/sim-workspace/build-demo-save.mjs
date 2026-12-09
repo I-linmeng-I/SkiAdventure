@@ -1,0 +1,245 @@
+// 生成 LuaUI/sim-workspace/terrain-demo.save.json：在现有存档基底上补齐服务端控件树、客户端控件模板与脚本映射。
+// 用法：node LuaUI/sim-workspace/build-demo-save.mjs
+// 每次执行都以磁盘上的 .lua 源码为准 ⇒ 改完 Lua 重跑本脚本即可同步存档。
+
+import { readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const HERE = dirname(fileURLToPath(import.meta.url))
+const LUA_ROOT = resolve(HERE, '..') // LuaUI/
+const SAVE_PATH = join(HERE, 'terrain-demo.save.json')
+const SERVER_ASSET = 'server-control-template'
+
+// ===== 变换与节点构造（字段顺序 / 默认值与 studio/ui/authoring.js 的 createNode 保持一致）=====
+const PLATFORMS = ['KEYBOARD', 'TOUCHSCREEN', 'CONTROLLER_CONSOLE', 'CONTROLLER_MOBILE']
+
+function transform({ anchorMin = [0.5, 0.5], anchorMax = [0.5, 0.5], size = [0, 0], offset = [0, 0], pivot = [0.5, 0.5] } = {}) {
+  const one = () => ({
+    scale: { x: 1, y: 1, z: 1 },
+    rotation: { x: 0, y: 0, z: 0 },
+    anchorMin: { x: anchorMin[0], y: anchorMin[1] },
+    anchorMax: { x: anchorMax[0], y: anchorMax[1] },
+    offset: { x: offset[0], y: offset[1] },
+    size: { x: size[0], y: size[1] },
+    pivot: { x: pivot[0], y: pivot[1] },
+  })
+  return Object.fromEntries(PLATFORMS.map((p) => [p, one()]))
+}
+
+const STRETCH = { anchorMin: [0, 0], anchorMax: [1, 1] } // 铺满父级（size 0,0）
+const center = (w, h) => ({ anchorMin: [0.5, 0.5], anchorMax: [0.5, 0.5], size: [w, h] })
+
+// giaRaw 默认值来自 studio/gia/raw-fields.js 的 rawFieldDefinitions
+const GIA_RAW = {
+  container: { genericField501: 0, footerField505: 0 },
+  cursor: { genericField501: 0, footerField505: 0, cursorField501: 1 },
+  textbox: { genericField501: 0, footerField505: 0, textField501: 20, textField503: 12, textAlign: 1 },
+  image: {
+    genericField501: 0, footerField505: 0, imageSlotType: 0, imageField502: 1, imageField503: 0,
+    imageField504: 1, imageField505: 1, imageField506: 0, imageField507: 2, imageFillType: 1,
+  },
+}
+
+function makeNode({ id, kind, name, guid, giaInfoIndex, layout, children = [], scriptMappingIds = [], fields = {} }) {
+  return {
+    id,
+    kind,
+    name,
+    guid,
+    giaRelatedGuids: [],
+    ...(giaInfoIndex ? { giaInfoIndex, giaInfoIndexSource: 'authoring' } : {}),
+    active: true,
+    visible: true,
+    canControllerFocus: false,
+    syncAllDevices: true,
+    giaRaw: { ...GIA_RAW[kind] },
+    transformByPlatform: transform(layout),
+    children,
+    scriptMappingIds,
+    ...fields,
+  }
+}
+
+// 容器节点（模拟器新建容器默认 showCursor=true，否则 CursorEvent 点不到）
+function containerNode(id, name, guid, { layout = center(1600, 900), children = [], scriptMappingIds = [] } = {}) {
+  return makeNode({
+    id, kind: 'container', name, guid, layout, children, scriptMappingIds,
+    fields: {
+      isolateNavigation: false,
+      disableKeyEventPassthrough: false,
+      disableCursorEventPassthrough: false,
+      showCursor: true,
+    },
+  })
+}
+
+// ===== 脚本清单（guid 号段：节点 1073741900-1915，脚本 1073741904-1907 + 1073741920-1926）=====
+const SCRIPTS = [
+  { guid: 1073741920, path: 'WorldConfig.lua', controlId: '' }, // 纯配置模块：不挂控件，只供 require
+  { guid: 1073741904, path: 'FrontLayer/FrontRoot.lua', controlId: 'n12' },
+  { guid: 1073741905, path: 'FrontLayer/TerrainChunk.lua', controlId: 'n13' },
+  { guid: 1073741906, path: 'FrontLayer/TerrainChunk.lua', controlId: 'n14' },
+  { guid: 1073741907, path: 'FrontLayer/TerrainChunk.lua', controlId: 'n15' },
+  { guid: 1073741927, path: 'FrontLayer/TerrainChunk.lua', controlId: 'n26' },
+  { guid: 1073741921, path: 'FrontLayer/Character.lua', controlId: 'n20' },
+  { guid: 1073741922, path: 'FrontLayer/EntityMgr_Ramp.lua', controlId: 'n21' },
+  { guid: 1073741923, path: 'FrontLayer/EntityMgr_Rock.lua', controlId: 'n22' },
+  { guid: 1073741924, path: 'FrontLayer/EntityMgr_Penguin.lua', controlId: 'n23' },
+  { guid: 1073741925, path: 'FrontLayer/EntityMgr_RockFx.lua', controlId: 'n24' },
+  { guid: 1073741926, path: 'FrontLayer/InputDispatcher.lua', controlId: 'n25' },
+]
+
+const mounts = new Map() // controlId -> [scriptGuid]
+for (const script of SCRIPTS) {
+  if (!script.controlId) continue
+  mounts.set(script.controlId, [...(mounts.get(script.controlId) || []), script.guid])
+}
+const mountOf = (id) => mounts.get(id) || []
+
+// ===== 服务端控件树 =====
+const FRONT_CHILDREN = [
+  containerNode('n13', 'TerrainChunk1', 1073741901, { scriptMappingIds: mountOf('n13') }),
+  containerNode('n14', 'TerrainChunk2', 1073741902, { scriptMappingIds: mountOf('n14') }),
+  containerNode('n15', 'TerrainChunk3', 1073741903, { scriptMappingIds: mountOf('n15') }),
+  containerNode('n26', 'TerrainChunk4', 1073741916, { scriptMappingIds: mountOf('n26') }),
+  containerNode('n20', 'Character', 1073741910, { scriptMappingIds: mountOf('n20') }),
+  containerNode('n21', 'Mgr_Ramp', 1073741911, { scriptMappingIds: mountOf('n21') }),
+  containerNode('n22', 'Mgr_Rock', 1073741912, { scriptMappingIds: mountOf('n22') }),
+  containerNode('n23', 'Mgr_Penguin', 1073741913, { scriptMappingIds: mountOf('n23') }),
+  containerNode('n24', 'Mgr_RockFx', 1073741914, { scriptMappingIds: mountOf('n24') }),
+]
+
+const frontRoot = containerNode('n12', 'FrontRoot', 1073741900, {
+  children: FRONT_CHILDREN,
+  scriptMappingIds: mountOf('n12'),
+})
+
+// 全屏光标事件区：kind 必须是 cursor（只有光标检测区域才有 AddCursorEventListener）
+const inputLayer = makeNode({
+  id: 'n25',
+  kind: 'cursor',
+  name: 'InputLayer',
+  guid: 1073741915,
+  layout: STRETCH,
+  scriptMappingIds: mountOf('n25'),
+  fields: { raycastTarget: true },
+})
+
+// ===== 客户端控件模板（Lua 侧 CreateControlByTemplateIndex 用的索引 = 节点 guid）=====
+const clientTemplates = [
+  makeNode({
+    id: 'n17',
+    kind: 'textbox',
+    name: '占位方块',
+    guid: 1073741853,
+    giaInfoIndex: 8,
+    layout: center(100, 40),
+    fields: {
+      fontSize: 22,
+      adaptiveFontSize: false,
+      minimumFontSize: 20,
+      fontColor: 0xffd6482a,
+      bgColor: 0xfffafafa,
+      enableOutline: true,
+      outlineColor: 858993459,
+      horizontalAlignment: 'Middle',
+      verticalAlignment: 'Middle',
+      text: '占位',
+    },
+  }),
+  makeNode({
+    id: 'n18',
+    kind: 'image',
+    name: '碰撞箱',
+    guid: 1073741854,
+    giaInfoIndex: 9,
+    layout: center(80, 80),
+    fields: {
+      imageSource: 'StaticReference',
+      imageType: null,
+      imageId: 100001,
+      imageColor: 0x00ffffff, // 全透明：只占位不显示
+      enableMask: false,
+      enableSoftEdge: false,
+      softEdgeMode: 'Percentage',
+      softEdgeWidthX: 8,
+      softEdgeWidthY: 8,
+      horizontalSoftRange: 85,
+      verticalSoftRange: 85,
+      enableFill: false,
+      fillType: 'Horizontal',
+      fillHorizontalType: 'Left',
+      fillVerticalType: 'Bottom',
+      fillRadial90Type: 'BottomLeft',
+      fillRadialType: 'Bottom',
+      fillAmount: 1,
+      reverseMaskArea: false,
+    },
+  }),
+]
+
+// ===== 落地 =====
+const save = JSON.parse(readFileSync(SAVE_PATH, 'utf8'))
+const serverRoot = save.assets.server.root
+const serverContainer = serverRoot.children.find((node) => node.id === 'n1')
+if (!serverContainer) throw new Error('基底存档缺少 server 容器节点 n1')
+serverContainer.children = [frontRoot, inputLayer]
+
+const clientRoot = save.assets.client.root
+const columnRect = clientRoot.children.find((node) => node.id === 'n16')
+if (!columnRect) throw new Error('基底存档缺少 client 列矩形模板 n16')
+clientRoot.children = [columnRect, ...clientTemplates]
+save.assets.client.meta.giaNextAssetIndex = 10
+
+save.assets.scripts = SCRIPTS.map((script) => ({
+  id: String(script.guid),
+  guid: script.guid,
+  path: script.path,
+  source: readFileSync(join(LUA_ROOT, script.path), 'utf8'),
+  controlId: script.controlId,
+  controlAsset: script.controlId ? SERVER_ASSET : '',
+}))
+
+// ===== 自检：出错就中止，不写坏存档 =====
+// 节点 id 只在单个资产内唯一（两侧根节点都叫 sc1）；guid 与 giaInfoIndex 全局唯一。
+const trees = {}
+const guids = new Map()
+for (const tree of ['server', 'client']) {
+  const nodes = new Map()
+  const giaIndices = new Map()
+  const walk = (node) => {
+    if (nodes.has(node.id)) throw new Error(`${tree} 节点 id 重复：${node.id}`)
+    nodes.set(node.id, node)
+    if (node.giaInfoIndex) {
+      if (giaIndices.has(node.giaInfoIndex)) throw new Error(`giaInfoIndex 重复：${node.giaInfoIndex}`)
+      giaIndices.set(node.giaInfoIndex, node.id)
+    }
+    if (guids.has(node.guid)) throw new Error(`guid 重复：${node.guid}（${guids.get(node.guid)} / ${node.id}）`)
+    guids.set(node.guid, node.id)
+    for (const child of node.children) walk(child)
+  }
+  walk(save.assets[tree].root)
+  trees[tree] = nodes
+}
+for (const script of save.assets.scripts) {
+  if (guids.has(script.guid)) throw new Error(`脚本 guid 与节点 guid 冲突：${script.guid}`)
+  guids.set(script.guid, script.path)
+  if (!script.source.trim()) throw new Error(`脚本源码为空：${script.path}`)
+  if (script.controlId && !trees.server.has(script.controlId)) throw new Error(`脚本 ${script.path} 的 controlId ${script.controlId} 不存在`)
+}
+for (const [controlId, scriptGuids] of mounts) {
+  const mounted = trees.server.get(controlId).scriptMappingIds
+  for (const guid of scriptGuids) {
+    if (!mounted.includes(guid)) throw new Error(`节点 ${controlId} 缺少 scriptMappingIds ${guid}`)
+  }
+}
+
+const json = JSON.stringify(save, null, 2)
+JSON.parse(json) // 输出合法性兜底
+writeFileSync(SAVE_PATH, json + '\n', 'utf8')
+
+console.log(`已写入 ${SAVE_PATH}`)
+console.log(`  服务端节点 ${trees.server.size} 个 / 客户端模板 ${trees.client.size} 个 / 脚本 ${save.assets.scripts.length} 条`)
+console.log(`  挂载：${save.assets.scripts.filter((s) => s.controlId).map((s) => `${s.path}→${s.controlId}`).join('，')}`)
+console.log(`  未挂载（仅 require 用）：${save.assets.scripts.filter((s) => !s.controlId).map((s) => s.path).join('，') || '无'}`)
