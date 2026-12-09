@@ -14,7 +14,13 @@ const SERVER_ASSET = 'server-control-template'
 // ===== 变换与节点构造（字段顺序 / 默认值与 studio/ui/authoring.js 的 createNode 保持一致）=====
 const PLATFORMS = ['KEYBOARD', 'TOUCHSCREEN', 'CONTROLLER_CONSOLE', 'CONTROLLER_MOBILE']
 
-function transform({ anchorMin = [0.5, 0.5], anchorMax = [0.5, 0.5], size = [0, 0], offset = [0, 0], pivot = [0.5, 0.5] } = {}) {
+function transform({
+  anchorMin = [0.5, 0.5],
+  anchorMax = [0.5, 0.5],
+  size = [0, 0],
+  offset = [0, 0],
+  pivot = [0.5, 0.5]
+} = {}) {
   const one = () => ({
     scale: { x: 1, y: 1, z: 1 },
     rotation: { x: 0, y: 0, z: 0 },
@@ -22,7 +28,7 @@ function transform({ anchorMin = [0.5, 0.5], anchorMax = [0.5, 0.5], size = [0, 
     anchorMax: { x: anchorMax[0], y: anchorMax[1] },
     offset: { x: offset[0], y: offset[1] },
     size: { x: size[0], y: size[1] },
-    pivot: { x: pivot[0], y: pivot[1] },
+    pivot: { x: pivot[0], y: pivot[1] }
   })
   return Object.fromEntries(PLATFORMS.map((p) => [p, one()]))
 }
@@ -34,14 +40,38 @@ const center = (w, h) => ({ anchorMin: [0.5, 0.5], anchorMax: [0.5, 0.5], size: 
 const GIA_RAW = {
   container: { genericField501: 0, footerField505: 0 },
   cursor: { genericField501: 0, footerField505: 0, cursorField501: 1 },
-  textbox: { genericField501: 0, footerField505: 0, textField501: 20, textField503: 12, textAlign: 1 },
-  image: {
-    genericField501: 0, footerField505: 0, imageSlotType: 0, imageField502: 1, imageField503: 0,
-    imageField504: 1, imageField505: 1, imageField506: 0, imageField507: 2, imageFillType: 1,
+  textbox: {
+    genericField501: 0,
+    footerField505: 0,
+    textField501: 20,
+    textField503: 12,
+    textAlign: 1
   },
+  image: {
+    genericField501: 0,
+    footerField505: 0,
+    imageSlotType: 0,
+    imageField502: 1,
+    imageField503: 0,
+    imageField504: 1,
+    imageField505: 1,
+    imageField506: 0,
+    imageField507: 2,
+    imageFillType: 1
+  }
 }
 
-function makeNode({ id, kind, name, guid, giaInfoIndex, layout, children = [], scriptMappingIds = [], fields = {} }) {
+function makeNode({
+  id,
+  kind,
+  name,
+  guid,
+  giaInfoIndex,
+  layout,
+  children = [],
+  scriptMappingIds = [],
+  fields = {}
+}) {
   return {
     id,
     kind,
@@ -57,20 +87,31 @@ function makeNode({ id, kind, name, guid, giaInfoIndex, layout, children = [], s
     transformByPlatform: transform(layout),
     children,
     scriptMappingIds,
-    ...fields,
+    ...fields
   }
 }
 
 // 容器节点（模拟器新建容器默认 showCursor=true，否则 CursorEvent 点不到）
-function containerNode(id, name, guid, { layout = center(1600, 900), children = [], scriptMappingIds = [] } = {}) {
+function containerNode(
+  id,
+  name,
+  guid,
+  { layout = center(1600, 900), children = [], scriptMappingIds = [] } = {}
+) {
   return makeNode({
-    id, kind: 'container', name, guid, layout, children, scriptMappingIds,
+    id,
+    kind: 'container',
+    name,
+    guid,
+    layout,
+    children,
+    scriptMappingIds,
     fields: {
       isolateNavigation: false,
       disableKeyEventPassthrough: false,
       disableCursorEventPassthrough: false,
-      showCursor: true,
-    },
+      showCursor: true
+    }
   })
 }
 
@@ -87,7 +128,7 @@ const SCRIPTS = [
   { guid: 1073741923, path: 'FrontLayer/EntityMgr_Rock.lua', controlId: 'n22' },
   { guid: 1073741924, path: 'FrontLayer/EntityMgr_Penguin.lua', controlId: 'n23' },
   { guid: 1073741925, path: 'FrontLayer/EntityMgr_RockFx.lua', controlId: 'n24' },
-  { guid: 1073741926, path: 'FrontLayer/InputDispatcher.lua', controlId: 'n25' },
+  { guid: 1073741926, path: 'FrontLayer/InputDispatcher.lua', controlId: 'n25' }
 ]
 
 const mounts = new Map() // controlId -> [scriptGuid]
@@ -107,12 +148,12 @@ const FRONT_CHILDREN = [
   containerNode('n21', 'Mgr_Ramp', 1073741911, { scriptMappingIds: mountOf('n21') }),
   containerNode('n22', 'Mgr_Rock', 1073741912, { scriptMappingIds: mountOf('n22') }),
   containerNode('n23', 'Mgr_Penguin', 1073741913, { scriptMappingIds: mountOf('n23') }),
-  containerNode('n24', 'Mgr_RockFx', 1073741914, { scriptMappingIds: mountOf('n24') }),
+  containerNode('n24', 'Mgr_RockFx', 1073741914, { scriptMappingIds: mountOf('n24') })
 ]
 
 const frontRoot = containerNode('n12', 'FrontRoot', 1073741900, {
   children: FRONT_CHILDREN,
-  scriptMappingIds: mountOf('n12'),
+  scriptMappingIds: mountOf('n12')
 })
 
 // 全屏光标事件区：kind 必须是 cursor（只有光标检测区域才有 AddCursorEventListener）
@@ -123,7 +164,7 @@ const inputLayer = makeNode({
   guid: 1073741915,
   layout: STRETCH,
   scriptMappingIds: mountOf('n25'),
-  fields: { raycastTarget: true },
+  fields: { raycastTarget: true }
 })
 
 // ===== 客户端控件模板（Lua 侧 CreateControlByTemplateIndex 用的索引 = 节点 guid）=====
@@ -145,8 +186,8 @@ const clientTemplates = [
       outlineColor: 858993459,
       horizontalAlignment: 'Middle',
       verticalAlignment: 'Middle',
-      text: '占位',
-    },
+      text: '占位'
+    }
   }),
   makeNode({
     id: 'n18',
@@ -174,9 +215,9 @@ const clientTemplates = [
       fillRadial90Type: 'BottomLeft',
       fillRadialType: 'Bottom',
       fillAmount: 1,
-      reverseMaskArea: false,
-    },
-  }),
+      reverseMaskArea: false
+    }
+  })
 ]
 
 // ===== 落地 =====
@@ -198,7 +239,7 @@ save.assets.scripts = SCRIPTS.map((script) => ({
   path: script.path,
   source: readFileSync(join(LUA_ROOT, script.path), 'utf8'),
   controlId: script.controlId,
-  controlAsset: script.controlId ? SERVER_ASSET : '',
+  controlAsset: script.controlId ? SERVER_ASSET : ''
 }))
 
 // ===== 自检：出错就中止，不写坏存档 =====
@@ -212,10 +253,12 @@ for (const tree of ['server', 'client']) {
     if (nodes.has(node.id)) throw new Error(`${tree} 节点 id 重复：${node.id}`)
     nodes.set(node.id, node)
     if (node.giaInfoIndex) {
-      if (giaIndices.has(node.giaInfoIndex)) throw new Error(`giaInfoIndex 重复：${node.giaInfoIndex}`)
+      if (giaIndices.has(node.giaInfoIndex))
+        throw new Error(`giaInfoIndex 重复：${node.giaInfoIndex}`)
       giaIndices.set(node.giaInfoIndex, node.id)
     }
-    if (guids.has(node.guid)) throw new Error(`guid 重复：${node.guid}（${guids.get(node.guid)} / ${node.id}）`)
+    if (guids.has(node.guid))
+      throw new Error(`guid 重复：${node.guid}（${guids.get(node.guid)} / ${node.id}）`)
     guids.set(node.guid, node.id)
     for (const child of node.children) walk(child)
   }
@@ -226,7 +269,8 @@ for (const script of save.assets.scripts) {
   if (guids.has(script.guid)) throw new Error(`脚本 guid 与节点 guid 冲突：${script.guid}`)
   guids.set(script.guid, script.path)
   if (!script.source.trim()) throw new Error(`脚本源码为空：${script.path}`)
-  if (script.controlId && !trees.server.has(script.controlId)) throw new Error(`脚本 ${script.path} 的 controlId ${script.controlId} 不存在`)
+  if (script.controlId && !trees.server.has(script.controlId))
+    throw new Error(`脚本 ${script.path} 的 controlId ${script.controlId} 不存在`)
 }
 for (const [controlId, scriptGuids] of mounts) {
   const mounted = trees.server.get(controlId).scriptMappingIds
@@ -240,6 +284,20 @@ JSON.parse(json) // 输出合法性兜底
 writeFileSync(SAVE_PATH, json + '\n', 'utf8')
 
 console.log(`已写入 ${SAVE_PATH}`)
-console.log(`  服务端节点 ${trees.server.size} 个 / 客户端模板 ${trees.client.size} 个 / 脚本 ${save.assets.scripts.length} 条`)
-console.log(`  挂载：${save.assets.scripts.filter((s) => s.controlId).map((s) => `${s.path}→${s.controlId}`).join('，')}`)
-console.log(`  未挂载（仅 require 用）：${save.assets.scripts.filter((s) => !s.controlId).map((s) => s.path).join('，') || '无'}`)
+console.log(
+  `  服务端节点 ${trees.server.size} 个 / 客户端模板 ${trees.client.size} 个 / 脚本 ${save.assets.scripts.length} 条`
+)
+console.log(
+  `  挂载：${save.assets.scripts
+    .filter((s) => s.controlId)
+    .map((s) => `${s.path}→${s.controlId}`)
+    .join('，')}`
+)
+console.log(
+  `  未挂载（仅 require 用）：${
+    save.assets.scripts
+      .filter((s) => !s.controlId)
+      .map((s) => s.path)
+      .join('，') || '无'
+  }`
+)

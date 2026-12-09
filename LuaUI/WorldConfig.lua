@@ -5,9 +5,9 @@ local M = {}
 
 -- ===== 控件模板索引（与模拟器存档 & 真机编辑器模板保持一致）=====
 M.Templates = {
-  Rect = 1073741852,      -- 地形列矩形（纯色 Image）
-  BoxText = 1073741853,   -- 占位纯色矩形+居中文字（TextBox，角色 / 跳台 / 石头 / 企鹅 / 特效共用）
-  Collider = 1073741854,  -- 不可见碰撞箱占位（Image，透明不可见）
+  Rect = 1073741852,     -- 地形列矩形（纯色 Image）
+  BoxText = 1073741853,  -- 占位纯色矩形+居中文字（TextBox，角色 / 跳台 / 石头 / 企鹅 / 特效共用）
+  Collider = 1073741854, -- 不可见碰撞箱占位（Image，透明不可见）
 }
 
 -- 兼容旧键名
@@ -15,29 +15,29 @@ M.RectTemplate = M.Templates.Rect
 
 -- ===== 地形几何与分帧回填配置 =====
 M.Terrain = {
-  colWidth = 2,           -- 列宽（px，保持 2px 清晰度）
-  colLen = 5000,          -- 列向下拉长长度（覆盖 58° 超级大下坡）
-  spawnBatch = 16,        -- 建列池每帧批量（4 块并行）
-  entitySpawnBatch = 8,   -- 建实体池每帧批量
-  fitColBatch = 16,       -- 默认每帧回填列数兜底（16 列 = 32px 宽）
-  fitMinBatch = 12,       -- 最低每帧回填列数（12 列 = 24px 宽，极低单帧毛刺）
-  fitMaxBatch = 80,       -- 最高每帧回填列数（高速/低帧率兜底上限）
-  fitBootBatch = 80,      -- 启动期冻结状态首填批量（冻结期玩家看不到毛刺，尽快就绪）
-  fitLeadRatio = 0.5,     -- 目标提前量：屏幕右缘进入本块前（或本块露出过半前）即已完成大半，留出 0.5 块安全余量
-  failWarn = 120,         -- 连续建控失败告警阈值
+  colWidth = 2,          -- 列宽（px，保持 2px 清晰度）
+  colLen = 5000,         -- 列向下拉长长度（覆盖 58° 超级大下坡）
+  spawnBatch = 16,       -- 建列池每帧批量（4 块并行）
+  entitySpawnBatch = 8,  -- 建实体池每帧批量
+  fitColBatch = 16,      -- 默认每帧回填列数兜底（16 列 = 32px 宽）
+  fitMinBatch = 12,      -- 最低每帧回填列数（12 列 = 24px 宽，极低单帧毛刺）
+  fitMaxBatch = 80,      -- 最高每帧回填列数（高速/低帧率兜底上限）
+  fitBootBatch = 80,     -- 启动期冻结状态首填批量（冻结期玩家看不到毛刺，尽快就绪）
+  fitLeadRatio = 0.5,    -- 目标提前量：屏幕右缘进入本块前（或本块露出过半前）即已完成大半，留出 0.5 块安全余量
+  failWarn = 120,        -- 连续建控失败告警阈值
   chunks = { 'TerrainChunk1', 'TerrainChunk2', 'TerrainChunk3', 'TerrainChunk4' },
-  playerAnchorX = -0.25,  -- 玩家在画布水平锚点（左偏 25%，右侧留 75% 前瞻视野）
-  surfaceOffset = 0,      -- 玩家脚下地表相对画布中心的垂直偏移
+  playerAnchorX = -0.25, -- 玩家在画布水平锚点（左偏 25%，右侧留 75% 前瞻视野）
+  surfaceOffset = 0,     -- 玩家脚下地表相对画布中心的垂直偏移
 }
 
 -- ===== 镜头随离地高度缩放与上移（作用在 FrontRoot 容器自身）=====
 M.Camera = {
-  minScale = 0.56,        -- 最高空最小缩放（1.0 → 0.56，缩小拉远视野）
-  maxOffsetY = 155,       -- 最高空 FrontRoot 最大上移像素（角色往画面上方走）
-  altStart = 25,          -- 开始触发拉远的离地高度阈值（px，小颠簸不抖镜头）
-  altFull = 420,          -- 达到最大拉远/上移的离地高度（px）
-  zoomOutLerp = 5.5,      -- 飞高拉远插值速率（跟手）
-  zoomInLerp = 3.2,       -- 下落回拉插值速率（柔和不突兀）
+  minScale = 0.56,   -- 最高空最小缩放（1.0 → 0.56，缩小拉远视野）
+  maxOffsetY = 155,  -- 最高空 FrontRoot 最大上移像素（角色往画面上方走）
+  altStart = 25,     -- 开始触发拉远的离地高度阈值（px，小颠簸不抖镜头）
+  altFull = 420,     -- 达到最大拉远/上移的离地高度（px）
+  zoomOutLerp = 5.5, -- 飞高拉远插值速率（跟手）
+  zoomInLerp = 3.2,  -- 下落回拉插值速率（柔和不突兀）
 }
 
 -- ===== 物理与手感参数（所有加速度统一走环境主控受力积分）=====
@@ -70,15 +70,15 @@ M.Physics = {
 M.Mounts = {
   -- 预留：1=雪车, 2=老鹰, 3=雪人；本轮优先实现企鹅坐骑（占第 4 位）
   Penguin = {
-    bit = 8,              -- 位掩码 1<<3
+    bit = 8, -- 位掩码 1<<3
     level = 4,
     name = '企鹅',
-    rideAccelX = 180,     -- 角色骑乘企鹅时提供的额外固有前进加速度（px/s²）
-    rideMaxSpeedX = 780,  -- 角色骑乘企鹅时的最高水平速度（px/s）
-    accelX = 180,         -- 兼容旧键名（等同 rideAccelX）
-    maxSpeedX = 780,      -- 兼容旧键名（等同 rideMaxSpeedX）
-    boxW = 92,            -- 骑企鹅时的角色碰撞箱宽（px）
-    boxH = 68,            -- 骑企鹅时的角色碰撞箱高（px）
+    rideAccelX = 180,    -- 角色骑乘企鹅时提供的额外固有前进加速度（px/s²）
+    rideMaxSpeedX = 780, -- 角色骑乘企鹅时的最高水平速度（px/s）
+    accelX = 180,        -- 兼容旧键名（等同 rideAccelX）
+    maxSpeedX = 780,     -- 兼容旧键名（等同 rideMaxSpeedX）
+    boxW = 92,           -- 骑企鹅时的角色碰撞箱宽（px）
+    boxH = 68,           -- 骑企鹅时的角色碰撞箱高（px）
     bgColor = { 46, 125, 198, 255 },
     fontColor = { 255, 255, 255, 255 },
   },
@@ -107,7 +107,7 @@ M.Entities = {
     minSpacing = 520,
     width = 170,
     height = 34,
-    tiltUpDeg = 24,       -- 相对地表的上扬倾角（度）
+    tiltUpDeg = 24, -- 相对地表的上扬倾角（度）
     bgColor = { 245, 178, 42, 255 },
     fontColor = { 40, 28, 10, 255 },
   },
@@ -122,27 +122,27 @@ M.Entities = {
   },
   Penguin = {
     id = 'penguin',
-    isDynamic = true,     -- 动态实体：直挂 FrontRoot 对象池，与角色共用物理步进，穿过所有固定实体
-    maxActive = 4,        -- 同屏动态池容量（出左屏自动隐藏入池）
-    minSpacing = 1050,    -- 野生企鹅刷出基础间隔（px）
-    maxSpacing = 1650,    -- 野生企鹅刷出最大间隔（px）
-    firstSpawnX = 620,    -- 开局第一只野生企鹅刷出位置（方便开局即可追上骑乘）
+    isDynamic = true,  -- 动态实体：直挂 FrontRoot 对象池，与角色共用物理步进，穿过所有固定实体
+    maxActive = 4,     -- 同屏动态池容量（出左屏自动隐藏入池）
+    minSpacing = 1050, -- 野生企鹅刷出基础间隔（px）
+    maxSpacing = 1650, -- 野生企鹅刷出最大间隔（px）
+    firstSpawnX = 620, -- 开局第一只野生企鹅刷出位置（方便开局即可追上骑乘）
     width = 66,
     height = 54,
-    wild = {              -- 地图上未被骑乘时的自主运动参数（比玩家慢，便于追上骑乘）
-      initVx = 170,       -- 刷出初速（px/s）
-      accelX = 55,        -- 野生巡航固有加速度（px/s²）
-      minSpeedX = 150,    -- 野生最低巡航速（px/s）
-      maxSpeedX = 240,    -- 野生最高巡航速（px/s）
-      slopeBoost = 160,   -- 野生下坡切线加速系数
-      gravity = -1650,    -- 重力（飞行坐骑可设 0）
+    wild = {            -- 地图上未被骑乘时的自主运动参数（比玩家慢，便于追上骑乘）
+      initVx = 170,     -- 刷出初速（px/s）
+      accelX = 55,      -- 野生巡航固有加速度（px/s²）
+      minSpeedX = 150,  -- 野生最低巡航速（px/s）
+      maxSpeedX = 240,  -- 野生最高巡航速（px/s）
+      slopeBoost = 160, -- 野生下坡切线加速系数
+      gravity = -1650,  -- 重力（飞行坐骑可设 0）
     },
     bgColor = { 52, 152, 219, 255 },
     fontColor = { 255, 255, 255, 255 },
   },
   RockFx = {
     id = 'rock_fx',
-    maxPerChunk = 1,      -- 一次性特效单块容量 = 1
+    maxPerChunk = 1, -- 一次性特效单块容量 = 1
     duration = 0.45,
     width = 96,
     height = 52,
@@ -159,32 +159,32 @@ local STEP = 40
 
 local PROTOS = {
   { 'super_drop', 1300, 1900, 0.28, {
-    { 0.22,  8, 14 },
+    { 0.22, 8,  14 },
     { 0.56, 52, 58 },
     { 0.80, 48, 55 },
     { 1.00, 18, 24 },
-  }},
+  } },
   { 'cruise', 1100, 1700, 0.26, {
     { 0.30, 18, 25 },
     { 0.75, 20, 27 },
     { 1.00, 16, 22 },
-  }},
+  } },
   { 'crest_drop', 1200, 1800, 0.20, {
-    { 0.28,  4,  9 },
+    { 0.28, 4,  9 },
     { 0.62, 46, 54 },
     { 0.85, 34, 42 },
     { 1.00, 16, 22 },
-  }},
+  } },
   { 'bowl', 1100, 1600, 0.14, {
     { 0.30, 36, 44 },
-    { 0.68,  4,  9 },
+    { 0.68, 4,  9 },
     { 1.00, 18, 24 },
-  }},
+  } },
   { 'shelf', 750, 1200, 0.12, {
-    { 0.25,  5, 10 },
-    { 0.75,  6, 11 },
+    { 0.25, 5,  10 },
+    { 0.75, 6,  11 },
     { 1.00, 16, 22 },
-  }},
+  } },
 }
 
 local W_ALL = 0
@@ -193,8 +193,8 @@ for n = 1, #PROTOS do
 end
 
 -- 滑动窗口环形缓存：固定容量覆盖约 40,000px（> 25 屏），超长局内存恒定不膨胀
-local CTRL_CAP = 1024  -- 1024 * 40px = 40,960px 环形控制点缓存
-local SEG_CAP = 48     -- 48 * ~1300px ≈ 62,400px 环形段落缓存
+local CTRL_CAP = 1024 -- 1024 * 40px = 40,960px 环形控制点缓存
+local SEG_CAP = 48    -- 48 * ~1300px ≈ 62,400px 环形段落缓存
 
 local ctrlRing = {}
 local ctrlMinK, ctrlMaxK = 1, 1
