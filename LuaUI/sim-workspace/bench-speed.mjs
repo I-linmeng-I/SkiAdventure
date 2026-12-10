@@ -5,8 +5,8 @@ const chunkW = 1600,
   chunkN = 4
 const playerAnchorX = -0.25,
   charX = chunkW * playerAnchorX
-const minB = 12,
-  maxB = 80,
+const minB = 10,
+  maxB = 120,
   leadRatio = 0.5
 
 function simSpeed(vx, camScale, fps) {
