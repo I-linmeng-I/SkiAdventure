@@ -99,11 +99,14 @@ M.CharEffects = {
   BoostTrail = 1,
 }
 
--- 实体管理器默认配置（单块容量、间距、尺寸与占位配色）
+-- 实体管理器默认配置（单块容量 / 投放概率 / 跨块全局上限 / 间距 / 尺寸与占位配色）
+-- 投放概率与全局上限都由策划调：概率决定"这一段地形要不要出"，上限决定"全场最多同时几份"。
 M.Entities = {
   Ramp = {
     id = 'ramp',
     maxPerChunk = 3,
+    globalMax = 3,       -- 跨全部地形块的全局上限（跳台；没写 = 不限）
+    spawnChance = 1.0,   -- 投放概率：跳台是玩法必需，每块必出
     minSpacing = 520,
     width = 170,
     height = 34,
@@ -114,6 +117,8 @@ M.Entities = {
   Rock = {
     id = 'rock',
     maxPerChunk = 4,
+    globalMax = 2,       -- 跨全部地形块的全局上限：全场同时最多 2 块石头
+    spawnChance = 0.8,   -- 投放概率：本块有 80% 概率出石头（出几块再由生成函数按间距铺）
     minSpacing = 410,
     width = 64,
     height = 50,
@@ -124,6 +129,8 @@ M.Entities = {
     id = 'penguin',
     isDynamic = true,  -- 动态实体：直挂 FrontRoot 对象池，与角色共用物理步进，穿过所有固定实体
     maxActive = 4,     -- 同屏动态池容量（出左屏自动隐藏入池）
+    globalMax = 1,     -- 全局上限：全场同时只算 1 份（角色正骑着的也算这一份 ⇒ 踩着企鹅时不再刷野生企鹅）
+    mountBit = 8,      -- 被骑乘时角色坐骑位掩码里的那一位（供环境主控对账"站着的那份还在场"）
     minSpacing = 1050, -- 野生企鹅刷出基础间隔（px）
     maxSpacing = 1650, -- 野生企鹅刷出最大间隔（px）
     firstSpawnX = 620, -- 开局第一只野生企鹅刷出位置（方便开局即可追上骑乘）
@@ -149,6 +156,24 @@ M.Entities = {
     bgColor = { 242, 118, 56, 235 },
     fontColor = { 255, 255, 255, 255 },
   },
+  -- 压力测试实体：同一份脚本可挂 N 个容器（各自容器名 Mgr_Stress1..N），用于测"最多同时承载多少种实体"。
+  -- 它不走地形生成，只在每块地形上摆一个占位块，纯粹用来压"投放决策 + 生成函数"这条链的吞吐。
+  Stress = {
+    id = 'stress',
+    maxPerChunk = 1,
+    globalMax = 2,       -- 每种 stress 实体全场最多 2 份（压力测试里断言上限是否被正确限制）
+    spawnChance = 0.6,   -- 投放概率（用来同时测"概率是否生效、数量是否达 0"）
+    minSpacing = 400,
+    width = 56,
+    height = 46,
+    bgColor = { 140, 110, 200, 255 },
+    fontColor = { 255, 255, 255, 255 },
+  },
+}
+
+-- ===== 调试开关 =====
+M.Debug = {
+  countVerbose = false, -- true = 每次占用/归还名额都打一行日志（压测时刷屏，平时关）
 }
 
 -- 预期建池报齐数量（4 个地形块 + 1 个角色本体）

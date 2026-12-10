@@ -44,6 +44,14 @@ local readyCount = 0
 local transientEvents = {}
 local registry = {}
 
+-- ===== 环境黑板②：场上实体激活数量 + 每种实体的跨块全局上限 =====
+-- 口径 = 此刻真正在场且已激活的份数（含角色骑着的坐骑），不是对象池里建了几个控件。
+local entityCount = {}   -- 实体种类标识 -> 当前激活份数
+local entityCap = {}     -- 实体种类标识 -> 全局上限（nil = 不限）
+local mountRidden = {}   -- 动态坐骑种类标识 -> 角色骑着的那一份是否已在这个计数里（0/1，对账用）
+local charMountMask = 0  -- 角色本帧坐骑位掩码（由角色只读查询带回，用来对账"骑着的份还在场"）
+local countLogTimer = 0  -- 计数快照日志计时（每 2 秒打一行，便于测试与调试）
+
 -- ===== 动态坐骑直挂对象池（按注册的 isDynamic 管理器分池）=====
 -- dynPools[i] = { id, handle, cfg, slots = { { visual, collider, active, body, halfW, halfH, offsetY, rotDeg, cx, cy } }, nextSpawnX, spawnIndex }
 local dynPools = {}
@@ -237,6 +245,7 @@ local function stepPlayerPhysics(dt)
         p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y = -hw, 0, -hw, hh, hw, hh, hw, 0
     end
     lastCharPoly = { p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y }
+    charMountMask = mountMask or 0 -- 骑乘对账用：角色此刻骑着哪几种坐骑
 
     -- ② 活跃块 SAT：着地 / 跳台 / 支撑力方向 / 跳台面抬升
     local hitGround, hitRamp, satNx, satNy, rampTopOffsetY
@@ -364,12 +373,26 @@ local function recycleDynSlot(pool, slot, reason)
     slot.active = false
     if slot.visual ~= nil then slot.visual:SetVisible(false) end
     if slot.collider ~= nil then slot.collider:SetVisible(false) end
+    if reason == '被骑乘' then
+        -- 被角色骑走：同一份坐骑换了个宿主，仍在场 ⇒ 不还名额，只把这份标记成"骑乘态"
+        mountRidden[pool.id] = 1
+    elseif reason ~= nil then
+        -- 出左屏等真正离场：还一份名额
+        ReleaseEntity(pool.id)
+    end
     if reason ~= nil then
         print(string.format('[DYN:%s] 入池(%s) x=%.0f', pool.id, reason, slot.body.worldX))
     end
 end
 
 local function activateDynSlot(pool, spawnX)
+    -- 生成前先问名额：已达上限直接早退（调用方会把游标推到视野外，不会每帧空转重试）
+    if EntityQuota(pool.id) <= 0 then
+        if WC.Debug.countVerbose then
+            print(string.format('[DYN:%s] 名额已满，本次不刷出 x=%.0f', pool.id, spawnX))
+        end
+        return false
+    end
     local slot = nil
     for i = 1, #pool.slots do
         if not pool.slots[i].active then
@@ -392,6 +415,7 @@ local function activateDynSlot(pool, spawnX)
     b.ignoreStatic = true
 
     slot.active = true
+    ClaimEntity(pool.id) -- 真正刷出 → 占一份名额
     local deg = SlopeDegAt(spawnX)
     local localX = spawnX - scroll
     local localY = HeightAt(spawnX) + b.extraY + slot.offsetY - groundY - playerBody.extraY + surfaceOffset
@@ -415,6 +439,26 @@ local function activateDynSlot(pool, spawnX)
     end
     print(string.format('[DYN:%s] 刷出 x=%.0f vx=%.0f', pool.id, spawnX, b.vx))
     return true
+end
+
+-- 对账：角色骑着的坐骑仍算在场（骑走不减、被撞掉剥离才 −1）
+-- 这一步让"骑乘计数"不依赖具体是哪条代码路径剥的坐骑（撞石头挡伤、未来其它原因都覆盖）
+local function reconcileMounts()
+    for i = 1, #dynPools do
+        local pool = dynPools[i]
+        local bit = pool.cfg and pool.cfg.mountBit
+        if bit ~= nil then
+            local wearing = math.floor(charMountMask / bit) % 2 == 1
+            local has = mountRidden[pool.id] or 0
+            if wearing and has == 0 then
+                -- 不是从场上那份变来的（凭空获得坐骑）→ 补一份
+                if ClaimEntity(pool.id) then mountRidden[pool.id] = 1 end
+            elseif (not wearing) and has == 1 then
+                mountRidden[pool.id] = 0
+                ReleaseEntity(pool.id)
+            end
+        end
+    end
 end
 
 -- 每帧在角色步进后同步更新所有动态坐骑：刷出 → 共用 stepBody 推进 → 贴合最新地形基准 → 出左屏入池 → SAT 拾取
@@ -558,6 +602,13 @@ function OnUpdate(dt)
     updateCamera(dt)
     placeChunks()
     stepDynamicEntities(dt)
+    reconcileMounts()
+
+    countLogTimer = countLogTimer + dt
+    if countLogTimer >= 2 then
+        countLogTimer = 0
+        DumpEntityCounts()
+    end
 end
 
 -- ===== 对外接口（裸全局函数）=====
@@ -582,6 +633,9 @@ function RegisterEntityManager(mgrHandle, config)
         end
     end
     registry[#registry + 1] = { id = id, handle = mgrHandle, config = config }
+    -- 数量黑板初始化：该种类从 0 起步；带 globalMax 的受跨块全局上限约束，没带的 = 不限
+    entityCount[id] = 0
+    entityCap[id] = config and config.globalMax or nil
     if config and config.isDynamic == true then
         dynPools[#dynPools + 1] = {
             id = id,
@@ -598,6 +652,122 @@ end
 
 function GetEntityRegistry()
     return registry
+end
+
+-- ===== 数量黑板对外接口（唯一允许外部改环境侧状态的口子）=====
+-- 查 / 占 / 还 各有一个"单个"与一个"批量"入口：
+--   单个给每帧高频、数量恒为 1 的路径（动态坐骑刷出、撞掉、特效）；
+--   批量给回绕帧一次要处理几十个品种的路径（地形块），把跨脚本调用的次数从"几次 × 品种数"压到常数次。
+
+-- 查（单个）：该种类现在还能再出现几份（不限时给一个大数）
+function EntityQuota(id)
+    local cap = entityCap[id]
+    if cap == nil then return 1e9 end
+    local left = cap - (entityCount[id] or 0)
+    return left > 0 and left or 0
+end
+
+-- 查（批量）：一次问一批品种，回一张"品种标识 → 还能再出现几份"的表。
+-- 每次都新建一张表返回（绝不把内部表直接递出去），这样"模拟器值拷贝 / 真机传引用"两种语义下行为一致。
+function QueryQuotas()
+    local out = {}
+    for k, v in pairs(entityCount) do
+        local cap = entityCap[k]
+        if cap == nil then
+            out[k] = 1e9
+        else
+            local left = cap - v
+            out[k] = left > 0 and left or 0
+        end
+    end
+    return out
+end
+
+-- 占一个名额：实体真正显形 / 刷出时调用；名额满则拒绝（调用方必须就此早退）
+function ClaimEntity(id)
+    local cap = entityCap[id]
+    if cap ~= nil and (entityCount[id] or 0) >= cap then
+        if WC.Debug.countVerbose then
+            print(string.format('[COUNT] %s 已满 %d/%d，拒绝占用', tostring(id), entityCount[id] or 0, cap))
+        end
+        return false
+    end
+    entityCount[id] = (entityCount[id] or 0) + 1
+    if WC.Debug.countVerbose then
+        print(string.format('[COUNT] %s %d/%s +', tostring(id), entityCount[id], cap and tostring(cap) or '-'))
+    end
+    return true
+end
+
+-- 占（批量）：传一张 {{id, n}, ...} 的"想放清单"，逐项按当时剩余名额裁剪后一次记账，
+-- 返回同顺序的"实际给到"数量表（新建表返回，理由同 QueryQuotas）。
+function ReserveCounts(list)
+    local granted = {}
+    if type(list) ~= 'table' then return granted end
+    for i = 1, #list do
+        local kind = list[i]
+        local want = kind and (kind.n or 0) or 0
+        if want < 0 then want = 0 end
+        local id = kind and kind.id
+        local cap = entityCap[id]
+        local cur = entityCount[id] or 0
+        if cap ~= nil and cur + want > cap then want = cap - cur end
+        if want < 0 then want = 0 end
+        entityCount[id] = cur + want
+        granted[i] = want
+        if WC.Debug.countVerbose and want > 0 then
+            print(string.format('[COUNT] %s %d/%s 批量 +%d', tostring(id), entityCount[id],
+                cap and tostring(cap) or '-', want))
+        end
+    end
+    return granted
+end
+
+-- 还一个名额（n 省略即 1）：实体离场时调用（撞掉的一次性实体 / 出左屏入池 / 坐骑被剥离）
+function ReleaseEntity(id, n)
+    if n == nil then n = 1 end
+    local left = (entityCount[id] or 0) - n
+    if left < 0 then left = 0 end
+    entityCount[id] = left
+    if WC.Debug.countVerbose then
+        local cap = entityCap[id]
+        print(string.format('[COUNT] %s %d/%s -%d', tostring(id), left, cap and tostring(cap) or '-', n))
+    end
+end
+
+-- 还（批量）：传一张 {{id, n}, ...}（n 省略即 1），一次把多品种的名额还掉（回绕丢弃上一轮时用）
+function ReleaseCounts(list)
+    if type(list) ~= 'table' then return end
+    for i = 1, #list do
+        local kind = list[i]
+        if kind ~= nil then ReleaseEntity(kind.id, kind.n) end
+    end
+end
+
+-- 只读查询单个种类：激活份数, 全局上限（零表分配）
+function QueryEntityCount(id)
+    return entityCount[id] or 0, entityCap[id]
+end
+
+-- 只读快照（低频消费者 / 调试用）
+function QueryEntitySnapshot()
+    local out = {}
+    for k, v in pairs(entityCount) do out[k] = v end
+    return out
+end
+
+-- 打一行计数快照：便于测试与真机调试（键排序，保证可比对）
+function DumpEntityCounts()
+    local keys = {}
+    for k in pairs(entityCount) do keys[#keys + 1] = k end
+    table.sort(keys)
+    local parts = {}
+    for i = 1, #keys do
+        local k = keys[i]
+        parts[#parts + 1] = string.format('%s=%d/%s', k, entityCount[k] or 0,
+            entityCap[k] and tostring(entityCap[k]) or '-')
+    end
+    print(string.format('[COUNT] x0=%.0f %s', scroll, table.concat(parts, ' ')))
 end
 
 -- 汇报建池完成：按名字去重计数，报齐自动解冻
@@ -671,6 +841,9 @@ function ResetRunState(params)
     tempAccels = {}
     tempImpulses = {}
     transientEvents = {}
+    entityCount = {} -- 数量黑板整表清零：重开一局从 0 起算
+    mountRidden = {}
+    countLogTimer = 0
     groundY = HeightAt(playerBody.worldX)
     slopeDeg = SlopeDegAt(playerBody.worldX)
     for i = 1, #chunks do

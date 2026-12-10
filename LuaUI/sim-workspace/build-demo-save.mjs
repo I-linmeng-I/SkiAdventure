@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const LUA_ROOT = resolve(HERE, '..') // LuaUI/
-const SAVE_PATH = join(HERE, 'terrain-demo.save.json')
+const BASE_PATH = join(HERE, 'terrain-demo.save.json') // 基底存档（读）
+// 输出路径：默认覆盖演示存档；压测时用 SAVE_OUT=terrain-stress.save.json 另存，不污染演示存档
+const SAVE_PATH = process.env.SAVE_OUT ? join(HERE, process.env.SAVE_OUT) : BASE_PATH
 const SERVER_ASSET = 'server-control-template'
 
 // ===== 变换与节点构造（字段顺序 / 默认值与 studio/ui/authoring.js 的 createNode 保持一致）=====
@@ -132,6 +134,20 @@ const SCRIPTS = [
 ]
 
 const mounts = new Map() // controlId -> [scriptGuid]
+
+// ===== 压力测试实体（可选）：同一份脚本挂到 N 个容器上，用来测"最多同时承载多少种实体" =====
+// 用法：STRESS_N=32 SAVE_OUT=terrain-stress.save.json node LuaUI/sim-workspace/build-demo-save.mjs
+// 容器名 Mgr_Stress<i>，脚本用它推出自己的种类标识 stress<i>，各自独立登记、独立计数、独立上限。
+const STRESS_N = Number(process.env.STRESS_N || 0)
+const stressNodes = []
+for (let i = 1; i <= STRESS_N; i++) {
+  const scriptGuid = 1073743000 + i
+  SCRIPTS.push({ guid: scriptGuid, path: 'FrontLayer/EntityMgr_Stress.lua', controlId: 'sx' + i })
+  stressNodes.push(
+    containerNode('sx' + i, 'Mgr_Stress' + i, 1073742000 + i, { scriptMappingIds: [scriptGuid] })
+  )
+}
+
 for (const script of SCRIPTS) {
   if (!script.controlId) continue
   mounts.set(script.controlId, [...(mounts.get(script.controlId) || []), script.guid])
@@ -148,7 +164,8 @@ const FRONT_CHILDREN = [
   containerNode('n21', 'Mgr_Ramp', 1073741911, { scriptMappingIds: mountOf('n21') }),
   containerNode('n22', 'Mgr_Rock', 1073741912, { scriptMappingIds: mountOf('n22') }),
   containerNode('n23', 'Mgr_Penguin', 1073741913, { scriptMappingIds: mountOf('n23') }),
-  containerNode('n24', 'Mgr_RockFx', 1073741914, { scriptMappingIds: mountOf('n24') })
+  containerNode('n24', 'Mgr_RockFx', 1073741914, { scriptMappingIds: mountOf('n24') }),
+  ...stressNodes
 ]
 
 const frontRoot = containerNode('n12', 'FrontRoot', 1073741900, {
@@ -221,7 +238,7 @@ const clientTemplates = [
 ]
 
 // ===== 落地 =====
-const save = JSON.parse(readFileSync(SAVE_PATH, 'utf8'))
+const save = JSON.parse(readFileSync(BASE_PATH, 'utf8'))
 const serverRoot = save.assets.server.root
 const serverContainer = serverRoot.children.find((node) => node.id === 'n1')
 if (!serverContainer) throw new Error('基底存档缺少 server 容器节点 n1')
@@ -287,6 +304,7 @@ console.log(`已写入 ${SAVE_PATH}`)
 console.log(
   `  服务端节点 ${trees.server.size} 个 / 客户端模板 ${trees.client.size} 个 / 脚本 ${save.assets.scripts.length} 条`
 )
+if (STRESS_N > 0) console.log(`  压力测试实体 ${STRESS_N} 个（Mgr_Stress1..${STRESS_N} → 各自独立种类标识）`)
 console.log(
   `  挂载：${save.assets.scripts
     .filter((s) => s.controlId)
