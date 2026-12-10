@@ -371,123 +371,129 @@
         </mxGraphModel>
     </diagram>
     <diagram id="render-orchestration" name="渲染层·编排">
-        <mxGraphModel dx="3522" dy="1951" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2680" pageHeight="2003" math="0" shadow="0">
+        <mxGraphModel dx="3522" dy="1951" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2980" pageHeight="2037" math="0" shadow="0">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
                 <mxCell id="roTitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=16;fontStyle=1" value="渲染层 · 编排（容器 = 命名空间 / 脚本 = 类 / 接口 = 白话契约 / 连线 = 调用与数据流）" vertex="1">
-                    <mxGeometry height="46" width="2560" x="60" y="30" as="geometry"/>
+                    <mxGeometry x="60" y="30" width="2860" height="46" as="geometry"/>
                 </mxCell>
                 <mxCell id="roNote" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=11;fontColor=#B85450;fontStyle=1" value="硬前提：① FrontRoot 承担高空镜头缩放/上移（水平补偿保持角色屏幕 X 恒定），所有容器不开遮罩　② 角色固定局部 (charX,0)，动态坐骑直挂 FrontRoot 与角色共用物理步进　③ 各黑板私有、对外只读多返回值（零 GC），仅数量黑板开「查 / 占 / 还名额」三对（单个 + 批量）口子　④ 地形高度抽为独立纯数学库　⑤ 回绕帧只做实体决策（只登记不显形），显形随分帧回填按世界 x 兑现　⑥ 地形摘要不进黑板，由地形块自己变量在空闲帧预计算下一段" vertex="1">
-                    <mxGeometry height="46" width="2560" x="60" y="88" as="geometry"/>
+                    <mxGeometry x="60" y="88" width="2860" height="46" as="geometry"/>
                 </mxCell>
                 <mxCell id="nsInput" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#d6b656;dashed=1;verticalAlign=top;align=left;fontSize=12;fontStyle=1;fontColor=#8a6d1d;spacingTop=6;spacingLeft=10;" value="命名空间：输入层容器（全屏透明光标事件区 · 置于暂停按钮之下 · 顶层屏蔽原生透传）" vertex="1">
-                    <mxGeometry height="185" width="900" x="60" y="160" as="geometry"/>
+                    <mxGeometry x="60" y="160" width="900" height="185" as="geometry"/>
                 </mxCell>
                 <mxCell id="clsInput" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;脚本类：玩家输入分发器&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;监听来源&lt;/b&gt;：全屏触摸/鼠标按下与松开 · 键盘空格/手柄跳跃按下与松开&lt;br&gt;&lt;b&gt;内部逻辑&lt;/b&gt;：多端输入源计数防冲突（0→1 触发按下，归 0 触发松开）→ 零延迟同步分发，绝不走服务端信号&lt;br&gt;&lt;b&gt;向外调用&lt;/b&gt;：同步调用环境主控与角色的「接收玩家输入（布尔：按下或松开）」" vertex="1">
-                    <mxGeometry height="118" width="860" x="80" y="207" as="geometry"/>
+                    <mxGeometry x="80" y="207" width="860" height="118" as="geometry"/>
                 </mxCell>
                 <mxCell id="nsMath" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#82b366;dashed=1;verticalAlign=top;align=left;fontSize=12;fontStyle=1;fontColor=#4d7a38;spacingTop=6;spacingLeft=10;" value="公共配置与纯数学库：独立 Lua 模块（仅建脚本映射、不挂容器，全模块直接加载）" vertex="1">
-                    <mxGeometry height="202" width="820" x="1090" y="160" as="geometry"/>
+                    <mxGeometry x="1190" y="160" width="820" height="202" as="geometry"/>
                 </mxCell>
                 <mxCell id="clsMath" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;公共配置与地形数学库（WorldConfig.lua · 迁移原 Constant.lua）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;策划/美术常量区&lt;/b&gt;：模板索引 · 原型段参数 · 物理与镜头参数 · &lt;b&gt;动物双加速度配置（骑乘加速度 rideAccelX vs 地图野生加速度 wild.accelX）&lt;/b&gt; · 实体上限&lt;br&gt;+ &lt;b&gt;地形数学&lt;/b&gt;：查询地表高度 / 坡度 / 法线（严格单调下坡 + 坐标哈希确定性）&lt;br&gt;+ &lt;b&gt;共用 SAT 工具&lt;/b&gt;：&lt;b&gt;SatHit(polyA, polyB)&lt;/b&gt; 与 BuildOBB（地形块静态实体与 FrontRoot 动态坐骑共用一份，零重复）" vertex="1">
-                    <mxGeometry height="135" width="780" x="1110" y="207" as="geometry"/>
+                    <mxGeometry x="1210" y="207" width="780" height="135" as="geometry"/>
                 </mxCell>
                 <mxCell id="nsFront" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#6c8ebf;dashed=1;verticalAlign=top;align=left;fontSize=12;fontStyle=1;fontColor=#3a6a9a;spacingTop=6;spacingLeft=10;" value="命名空间：环境主控容器 FrontRoot（镜头缩放/上移载体 · 持有环境黑板、统一物理步进、动态坐骑池与实体注册表）" vertex="1">
-                    <mxGeometry height="510" width="900" x="60" y="472" as="geometry"/>
+                    <mxGeometry x="60" y="472" width="900" height="527" as="geometry"/>
                 </mxCell>
-                <mxCell id="clsFront" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;脚本类：环境与编排主控（FrontRoot.lua）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;【私有数据（仅内部修改）】&lt;/b&gt;&lt;br&gt;· &lt;b&gt;环境黑板①（状态）&lt;/b&gt;：&lt;b&gt;冻结开关（开局默认真）&lt;/b&gt; · &lt;b&gt;双段计时器（分钟 + 毫秒）&lt;/b&gt; · &lt;b&gt;角色运动体状态（vx/vy/extraY/支撑法线）&lt;/b&gt; · 世界水平位置 · 地表高度/坡度 · &lt;b&gt;是否着地（含防抖）&lt;/b&gt; · 离地高度 · 镜头缩放/上移&lt;br&gt;· &lt;b&gt;环境黑板②（数量）&lt;/b&gt;：每种实体&lt;b&gt;当前激活份数&lt;/b&gt;（含角色骑着的坐骑）+ 每种实体&lt;b&gt;跨块全局上限&lt;/b&gt;（没列 = 不限）&lt;br&gt;· &lt;b&gt;动态坐骑对象池（直挂 FrontRoot 下）&lt;/b&gt;：视觉/碰撞箱池 + 活跃坐骑运动体数组 + 确定性刷出游标&lt;br&gt;· 本帧临时受力数组（帧末清空） · 建池就绪计数（4 块+角色） · 实体注册表（静态/动态分流） · 4 块调度表&lt;br&gt;&lt;br&gt;&lt;b&gt;【内部关键逻辑（每帧同步驱动，零帧序错位）】&lt;/b&gt;&lt;br&gt;0. 冻结开关为真 → 仍定位 4 块促建池/首填，不累加计时、不跑物理&lt;br&gt;① &lt;b&gt;统一物理步进 stepBody(playerBody, dt)&lt;/b&gt;：调活跃块 SAT 取着地与&lt;b&gt;支撑法线&lt;/b&gt; → 汇总固有/坐骑/坡度/临时受力积分 → 产出本帧地形基准（scroll/groundY/extraY）→ 落地判姿势通知角色&lt;br&gt;② &lt;b&gt;镜头缩放与上移&lt;/b&gt;：按离地高度插值 FrontRoot scale(1→0.56) 与 offsetY(0→+155)，水平补偿 charX*(1-scale)&lt;br&gt;③ &lt;b&gt;动态坐骑同函数步进&lt;/b&gt;：游标右侧刷出 → 活跃坐骑各跑 stepBody(ignoreStatic=true，直接穿过固定实体) → 按本帧地形基准写 x/y/rotZ → 出左屏隐藏入池 → 与角色 4 顶点 SAT 拾取&lt;br&gt;④ 写 4 块 x/y（8 字段），按缩放动态左边界触发回绕：该块同帧做「实体决策」（批量查名额 → 各品种一次自产 → 批量占名额，只登记），显形随分帧回填按世界 x 兑现&lt;br&gt;&lt;br&gt;&lt;b&gt;【对外暴露接口（供跨脚本同步调用）】&lt;/b&gt;&lt;br&gt;+ &lt;b&gt;接收玩家输入（按下/松开）&lt;/b&gt; / &lt;b&gt;施加加速度 / 冲量&lt;/b&gt; / &lt;b&gt;汇报建池完成（）&lt;/b&gt;（5/5 报齐自动解冻）&lt;br&gt;+ &lt;b&gt;只读查询环境黑板（）&lt;/b&gt; / &lt;b&gt;登记实体管理器（句柄, 配置含 isDynamic）&lt;/b&gt; / &lt;b&gt;只读查询注册表（）&lt;/b&gt;&lt;br&gt;+ &lt;b&gt;查 / 占 / 还名额（各含单个与批量）&lt;/b&gt;：数量黑板唯一的外部写口，批量口回新建表（模拟器拷贝 / 真机引用语义一致）&lt;br&gt;+ &lt;b&gt;提取瞬变事件（）&lt;/b&gt; / &lt;b&gt;设置环境冻结（布尔）&lt;/b&gt; / &lt;b&gt;统一初始化与重置（可传参）&lt;/b&gt;" vertex="1">
-                    <mxGeometry height="443" width="860" x="80" y="519" as="geometry"/>
+                <mxCell id="clsFront" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;脚本类：环境与编排主控（FrontRoot.lua）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;【私有数据（仅内部修改）】&lt;/b&gt;&lt;br&gt;· &lt;b&gt;环境黑板①（状态）&lt;/b&gt;：&lt;b&gt;冻结开关（开局默认真）&lt;/b&gt; · &lt;b&gt;双段计时器（分钟 + 毫秒）&lt;/b&gt; · &lt;b&gt;角色运动体状态（vx/vy/extraY/支撑法线）&lt;/b&gt; · 世界水平位置 · 地表高度/坡度 · &lt;b&gt;是否着地（含防抖）&lt;/b&gt; · 离地高度 · 镜头缩放/上移&lt;br&gt;· &lt;b&gt;环境黑板②（数量）&lt;/b&gt;：每种实体&lt;b&gt;当前激活份数&lt;/b&gt;（含角色骑着的坐骑）+ 每种实体&lt;b&gt;跨块全局上限&lt;/b&gt;（没列 = 不限）&lt;br&gt;· &lt;b&gt;动态坐骑对象池（直挂 FrontRoot 下）&lt;/b&gt;：视觉/碰撞箱池 + 活跃坐骑运动体数组 + 确定性刷出游标&lt;br&gt;· 本帧临时受力数组（帧末清空） · 建池就绪计数（4 块+角色） · 实体注册表（静态/动态分流） · 4 块调度表&lt;br&gt;&lt;br&gt;&lt;b&gt;【内部关键逻辑（每帧同步驱动，零帧序错位）】&lt;/b&gt;&lt;br&gt;0. 冻结开关为真 → 仍定位 4 块促建池/首填，不累加计时、不跑物理&lt;br&gt;① &lt;b&gt;统一物理步进 stepBody(playerBody, dt)&lt;/b&gt;：调活跃块 SAT 取着地与&lt;b&gt;支撑法线&lt;/b&gt; → 汇总固有/坐骑/坡度/临时受力积分 → 产出本帧地形基准（scroll/groundY/extraY）→ 落地判姿势通知角色&lt;br&gt;② &lt;b&gt;镜头缩放与上移&lt;/b&gt;：按离地高度插值 FrontRoot scale(1→0.56) 与 offsetY(0→+155)，水平补偿 charX*(1-scale)&lt;br&gt;③ &lt;b&gt;动态坐骑同函数步进&lt;/b&gt;：游标右侧刷出 → 活跃坐骑各跑 stepBody(ignoreStatic=true，直接穿过固定实体) → 按本帧地形基准写 x/y/rotZ → 出左屏隐藏入池 → 与角色 4 顶点 SAT 拾取&lt;br&gt;④ 写 4 块 x/y（8 字段），按缩放动态左边界触发回绕：该块同帧做「实体决策」（批量查名额 → 各品种一次自产 → 批量占名额，只登记），显形随分帧回填按世界 x 兑现&lt;br&gt;&lt;br&gt;&lt;b&gt;【对外暴露接口（供跨脚本同步调用）】&lt;/b&gt;&lt;br&gt;+ &lt;b&gt;接收玩家输入（按下/松开）&lt;/b&gt; / &lt;b&gt;施加加速度 / 冲量&lt;/b&gt; / &lt;b&gt;汇报建池完成（）&lt;/b&gt;（5/5 报齐自动解冻）&lt;br&gt;+ &lt;b&gt;只读查询环境黑板（）&lt;/b&gt; / &lt;b&gt;登记实体管理器（句柄, 配置含 isDynamic）&lt;/b&gt; / &lt;b&gt;只读查询注册表（）&lt;/b&gt;&lt;br&gt;+ &lt;b&gt;查 / 占 / 还名额（各含单个与批量）&lt;/b&gt;：数量黑板唯一的外部写口，批量口回新建表（模拟器拷贝 / 真机引用语义一致）&lt;br&gt;+ &lt;b&gt;只读查询视野与速度（）&lt;/b&gt;：给地形块算「每帧回填几列」用的自适应档位&lt;br&gt;+ &lt;b&gt;提取瞬变事件（）&lt;/b&gt; / &lt;b&gt;设置环境冻结（布尔）&lt;/b&gt; / &lt;b&gt;统一初始化与重置（可传参）&lt;/b&gt;" vertex="1">
+                    <mxGeometry x="80" y="519" width="860" height="460" as="geometry"/>
                 </mxCell>
                 <mxCell id="nsChar" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#9673a6;dashed=1;verticalAlign=top;align=left;fontSize=12;fontStyle=1;fontColor=#6a4c7a;spacingTop=6;spacingLeft=10;" value="命名空间：角色容器 Character（FrontRoot 子节点 · 局部位置永久固定 (0,0) 不动）" vertex="1">
-                    <mxGeometry height="407" width="700" x="1090" y="472" as="geometry"/>
+                    <mxGeometry x="1190" y="472" width="700" height="407" as="geometry"/>
                 </mxCell>
                 <mxCell id="clsChar" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;脚本类：角色本体（Character.lua）+ 独立角色动画模块&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;【私有数据（仅内部修改）】&lt;/b&gt;&lt;br&gt;· &lt;b&gt;角色状态黑板&lt;/b&gt;：&lt;b&gt;是否按下（布尔）&lt;/b&gt; · 当前旋转角 · &lt;b&gt;角色碰撞箱 4 顶点（左下/左上/右上/右下，随坐骑尺寸与旋转更新）&lt;/b&gt; · &lt;b&gt;空翻计数&lt;/b&gt; · &lt;b&gt;坐骑位掩码（按层级排位）&lt;/b&gt; · &lt;b&gt;角色特效位掩码&lt;/b&gt; · 道具 · 硬直&lt;br&gt;· &lt;b&gt;动画与特效控件数组&lt;/b&gt;：开局分帧预建所有合法坐骑组合动作与角色特效的全序列帧叠放，建完调主控「汇报建池完成」&lt;br&gt;★ 不存速度、不参与受力积分与落地姿势判定&lt;br&gt;&lt;br&gt;&lt;b&gt;【内部关键逻辑（每帧更新）】&lt;/b&gt;&lt;br&gt;① 调环境主控「只读查询环境黑板」取冻结开关、是否着地、脚下坡度（零 GC）；冻结则早退&lt;br&gt;② 旋转规则：&lt;b&gt;在天上 且「是否按下」为真 → 累加旋转&lt;/b&gt;（每满 1 圈空翻计数 +1）；在地上 → 贴合坡度并&lt;b&gt;清零空翻计数&lt;/b&gt;&lt;br&gt;③ 更新角色碰撞箱 4 顶点；写角色自身旋转角（1 字段/帧）；独立角色动画模块按坐骑/特效位掩码切序列帧显隐&lt;br&gt;&lt;br&gt;&lt;b&gt;【对外暴露接口（供跨脚本同步调用）】&lt;/b&gt;&lt;br&gt;+ &lt;b&gt;接收玩家输入（布尔：按下或松开）&lt;/b&gt;：改黑板「是否按下」（硬直期按下减硬直）&lt;br&gt;+ &lt;b&gt;只读查询角色黑板（）&lt;/b&gt;：高频返旋转角/4 顶点/坐骑位掩码（零 GC）&lt;br&gt;+ &lt;b&gt;增减坐骑（坐骑位, 开关）&lt;/b&gt; / &lt;b&gt;增减角色特效（特效位, 开关）&lt;/b&gt;&lt;br&gt;+ &lt;b&gt;接收落地结果（结果类型）&lt;/b&gt; / &lt;b&gt;接收实体交互事件（事件类型, 附加数据）&lt;/b&gt;" vertex="1">
-                    <mxGeometry height="340" width="660" x="1110" y="519" as="geometry"/>
+                    <mxGeometry x="1210" y="519" width="660" height="340" as="geometry"/>
                 </mxCell>
                 <mxCell id="nsChunk" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#82b366;dashed=1;verticalAlign=top;align=left;fontSize=12;fontStyle=1;fontColor=#4d7a38;spacingTop=6;spacingLeft=10;" value="命名空间：地形块容器 ×4（TerrainChunk1~4 · FrontRoot 子节点 · 宽 = 1 屏 · 不开遮罩 · 仅管静态实体）" vertex="1">
-                    <mxGeometry height="476" width="900" x="60" y="1092" as="geometry"/>
+                    <mxGeometry x="60" y="1109" width="900" height="493" as="geometry"/>
                 </mxCell>
-                <mxCell id="clsChunk" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;脚本类：地形块管理（TerrainChunk.lua · 同映射 4 个独立沙箱）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;【私有数据（全部为直属控件数组，绝不套中间子容器）】&lt;/b&gt;&lt;br&gt;· &lt;b&gt;列矩形控件数组&lt;/b&gt;（800 列/块，顶边锚点向下拉长 5000px，存世界绝对高度）&lt;br&gt;· &lt;b&gt;静态实体、不可见碰撞箱与一次性特效控件数组&lt;/b&gt;（全直属块容器下，自动跳过 isDynamic 动态坐骑）&lt;br&gt;· 分帧回填状态机（当前回填阶段与游标）&lt;br&gt;· &lt;b&gt;本段地形摘要（自己的变量：上一段在屏时分帧预计算下一段）+ 本次回填的待显形清单（按世界 x 排序，含已预留名额数）&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;b&gt;【内部关键逻辑（建池与回填均分帧，稳态关闭逐帧更新 = 0 开销）】&lt;/b&gt;&lt;br&gt;① 启动期：分帧建满列/静态实体/碰撞箱/特效控件数组 → 首次回填 → 调主控「汇报建池完成」→ 关更新&lt;br&gt;② &lt;b&gt;回绕帧先「决策一次」（只登记，一个控件不动）&lt;/b&gt;：取本段摘要 → 批量查名额 → 各品种一次自产（概率 + 附加条件 + 位置，可为 0）⇒ 得到待显形清单并&lt;b&gt;预留名额&lt;/b&gt;&lt;br&gt;③ &lt;b&gt;自适应低负载分帧回填（4 块充裕缓冲）&lt;/b&gt;：按角色速度与镜头缩放动态算每帧填 &lt;b&gt;12~80 根&lt;/b&gt;（平时仅 12 根=24px 宽，进屏过半前必填满）+ 按世界 x &lt;b&gt;兑现清单里的实体显形&lt;/b&gt;（查地表高度 → 移动控件 → 渲染 → 核销预留）→ 关更新&lt;br&gt;④ &lt;b&gt;SAT 碰撞与支撑力计算&lt;/b&gt;：按块在 FrontRoot 中的位置筛出与角色 4 顶点水平重合的地面与静态实体碰撞箱做 SAT 碰撞检测；算地面支撑力方向（若正碰撞跳台则持续改写为板面法线）&lt;br&gt;&lt;br&gt;&lt;b&gt;【对外暴露接口】&lt;/b&gt;&lt;br&gt;+ &lt;b&gt;开始分帧回填（本块世界左缘位置）&lt;/b&gt;：建池未完先暂存，建满自动补填；回绕帧随即「决策一次」（只登记清单 + 预留名额）&lt;br&gt;+ &lt;b&gt;向上请求：批量查名额 / 批量占名额 / 批量还名额&lt;/b&gt;：显形占一份、离场还一份&lt;br&gt;+ &lt;b&gt;SAT 碰撞检测（角色碰撞箱 4 顶点）→ 是否着地, 当前支撑力方向&lt;/b&gt;：命中静态实体调管理器「碰撞」&lt;br&gt;+ &lt;b&gt;播放块内特效（特效种类, 播放位置）&lt;/b&gt;：供实体管理器回调，取 1 个特效移过去播完自动隐藏" vertex="1">
-                    <mxGeometry height="409" width="860" x="80" y="1140" as="geometry"/>
+                <mxCell id="clsChunk" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;脚本类：地形块管理（TerrainChunk.lua · 同映射 4 个独立沙箱）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;【私有数据（全部为直属控件数组，绝不套中间子容器）】&lt;/b&gt;&lt;br&gt;· &lt;b&gt;列矩形控件数组&lt;/b&gt;（800 列/块，顶边锚点向下拉长 5000px，存世界绝对高度）&lt;br&gt;· &lt;b&gt;静态实体、不可见碰撞箱与一次性特效控件数组&lt;/b&gt;（全直属块容器下，自动跳过 isDynamic 动态坐骑）&lt;br&gt;· 分帧回填状态机（当前回填阶段与游标）&lt;br&gt;· &lt;b&gt;本段地形摘要（自己的变量：上一段在屏时分帧预计算下一段）+ 本次回填的待显形清单（按世界 x 排序，含已预留名额数）&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;b&gt;【内部关键逻辑（建池与回填均分帧，稳态关闭逐帧更新 = 0 开销）】&lt;/b&gt;&lt;br&gt;① 启动期：分帧建满列/静态实体/碰撞箱/特效控件数组 → 首次回填 → 调主控「汇报建池完成」→ 关更新&lt;br&gt;② &lt;b&gt;回绕帧先「决策一次」（只登记，一个控件不动）&lt;/b&gt;：取本段摘要 → 批量查名额 → 各品种一次自产（概率 + 附加条件 + 位置，可为 0）⇒ 得到待显形清单并&lt;b&gt;预留名额&lt;/b&gt;&lt;br&gt;③ &lt;b&gt;自适应低负载分帧回填（4 块充裕缓冲）&lt;/b&gt;：按「本块左缘离视野右缘的余量（含半块安全余量）+ 角色当前速度」反推每帧至少铺几列，夹在 &lt;b&gt;12~80 列/帧&lt;/b&gt;（平时就是最低档 12 列=24px 宽，已/即将进屏直接顶到 80）→ 按世界 x &lt;b&gt;兑现清单里的实体显形&lt;/b&gt;（查地表高度 → 移动控件 → 渲染 → 核销预留）→ 关更新&lt;br&gt;④ &lt;b&gt;SAT 碰撞与支撑力计算&lt;/b&gt;：按块在 FrontRoot 中的位置筛出与角色 4 顶点水平重合的地面与静态实体碰撞箱做 SAT 碰撞检测；算地面支撑力方向（若正碰撞跳台则持续改写为板面法线）&lt;br&gt;&lt;br&gt;&lt;b&gt;【对外暴露接口】&lt;/b&gt;&lt;br&gt;+ &lt;b&gt;开始分帧回填（本块世界左缘位置）&lt;/b&gt;：建池未完先暂存，建满自动补填；回绕帧随即「决策一次」（只登记清单 + 预留名额）&lt;br&gt;+ &lt;b&gt;向上请求：批量查名额 / 批量占名额 / 批量还名额&lt;/b&gt;：显形占一份、离场还一份&lt;br&gt;+ &lt;b&gt;SAT 碰撞检测（角色碰撞箱 4 顶点）→ 是否着地, 当前支撑力方向&lt;/b&gt;：命中静态实体调管理器「碰撞」&lt;br&gt;+ &lt;b&gt;播放块内特效（特效种类, 播放位置）&lt;/b&gt;：供实体管理器回调，取 1 个特效移过去播完自动隐藏" vertex="1">
+                    <mxGeometry x="80" y="1157" width="860" height="426" as="geometry"/>
                 </mxCell>
                 <mxCell id="nsMgr" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#d79b00;dashed=1;verticalAlign=top;align=left;fontSize=12;fontStyle=1;fontColor=#9c6f00;spacingTop=6;spacingLeft=10;" value="命名空间：实体管理器空容器 ×N（静态实体/跳台/特效 → 块消费 ｜ 动态坐骑 isDynamic → FrontRoot 消费）" vertex="1">
-                    <mxGeometry height="390" width="700" x="1090" y="1092" as="geometry"/>
+                    <mxGeometry x="1190" y="1109" width="700" height="390" as="geometry"/>
                 </mxCell>
                 <mxCell id="clsMgr" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;脚本类：某类实体 / 一次性特效管理器（如石头 / 碎石特效 / 跳台 / 野生坐骑）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;【静态配置】&lt;/b&gt;&lt;br&gt;· 实体种类标识 · 模板编号 / &lt;b&gt;指向序列帧配置 Lua（美术专填各帧）&lt;/b&gt; · &lt;b&gt;是否带不可见碰撞箱&lt;/b&gt; · 单块最大数量（= 池位数；一次性特效 = 1） · &lt;b&gt;全局数量上限与投放概率&lt;/b&gt; · 调试开关&lt;br&gt;&lt;br&gt;&lt;b&gt;【初始化动作】&lt;/b&gt;&lt;br&gt;· 向上调 FrontRoot 的「登记实体管理器（&lt;b&gt;自身脚本句柄 + 静态配置&lt;/b&gt;）」（不注册函数）&lt;br&gt;· 新增实体或特效 = 加一个管理器脚本，不动地形块一行代码&lt;br&gt;&lt;br&gt;&lt;b&gt;【固定约定名的三个全局接口（仅实现不同）】&lt;/b&gt;&lt;br&gt;+ &lt;b&gt;产出（本块水平起止范围, 本块地形摘要, 本次名额）→ 摆放清单&lt;/b&gt;（长度 = 本次要几个，可 0 = 本段地形不出现；生成概率 + 附加条件（如木屋要够缓的平地）+ 位置&lt;b&gt;全在这一调用里完成&lt;/b&gt;；一次性特效返空；有碰撞需求附带不可见碰撞箱尺寸/偏移）&lt;br&gt;+ &lt;b&gt;渲染（复用控件组, 碰撞箱控件, 单条数据）&lt;/b&gt;：按需切预建序列帧显隐，&lt;b&gt;碰撞箱随实体同步移动旋转&lt;/b&gt;&lt;br&gt;+ &lt;b&gt;碰撞（所在块句柄, 命中控件, 碰撞箱, 数据）&lt;/b&gt;：一次性实体隐藏自身与碰撞箱并移出待命 → 回调块「播放特效」→ 调角色接口；&lt;b&gt;跳台则持续改写支撑力方向为板面法线&lt;/b&gt;" vertex="1">
-                    <mxGeometry height="323" width="660" x="1110" y="1140" as="geometry"/>
+                    <mxGeometry x="1210" y="1157" width="660" height="323" as="geometry"/>
                 </mxCell>
                 <mxCell id="nsExt" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;dashed=1;verticalAlign=top;align=left;fontSize=12;fontStyle=1;fontColor=#555555;spacingTop=6;spacingLeft=10;" value="命名空间：外部只读消费者与系统外接口（不侵入主循环）" vertex="1">
-                    <mxGeometry height="287" width="800" x="1920" y="472" as="geometry"/>
+                    <mxGeometry x="2120" y="472" width="800" height="287" as="geometry"/>
                 </mxCell>
                 <mxCell id="clsExt" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;被动层：雪崩层 / 阴影层 / 局内界面 / 成就 / 特效&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;· 远景/中景背景直接由游戏内 &lt;b&gt;3D 场景（走 GPU）&lt;/b&gt;实现，不占 UI 渲染层&lt;br&gt;· 按需调「只读查询环境黑板（状态 / 数量）」拿冻结开关、双段计时器、位置、速度、离地高度&lt;br&gt;· 按需调「只读查询角色黑板」拿空翻计数、坐骑、道具&lt;br&gt;· 阴影层直接调用公共「地形高度数学库」&lt;br&gt;· 按需调「提取瞬变事件」消费撞击、空翻加分等一次性事件&lt;br&gt;&lt;br&gt;&lt;b&gt;系统外（服务端节点图）极薄边界&lt;/b&gt;：&lt;br&gt;· 外部 → 渲染层：开始一局 / 设置环境冻结 / 复活 / 退出&lt;br&gt;· 渲染层 → 外部：本局结束结算包（低频，绝不逐帧同步）" vertex="1">
-                    <mxGeometry height="220" width="760" x="1940" y="519" as="geometry"/>
+                    <mxGeometry x="2140" y="519" width="760" height="220" as="geometry"/>
                 </mxCell>
-                <mxCell id="roRules" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;平台底数与待验证清单（已实测 vs 待复测）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;已实测结论（2026-12-09）&lt;/b&gt;：&lt;br&gt;· 每帧写入：4 块×2 + 镜头×4 + 活跃坐骑×3 + 角色旋转 ≈ &lt;b&gt;19~28 字段/帧&lt;/b&gt;；块稳态 0 写&lt;br&gt;· 分帧回填：自适应 12~80 根/帧（平时 12 根=24px 宽），模拟器稳跑 59.9 FPS、零 &amp;gt;40ms 毛刺；地形缓存采用二分查找+滑动窗口环形缓存（内存封顶不涨）&lt;br&gt;· 动态坐骑直挂 FrontRoot：免费继承镜头缩放/上移，与角色共用 stepBody，穿过所有固定实体&lt;br&gt;· 只注册脚本句柄 + 静态配置，按固定函数名调用 ⇒ 不依赖跨脚本传函数，真机零风险&lt;br&gt;&lt;br&gt;&lt;b&gt;待验证 / 待调参&lt;/b&gt;：&lt;br&gt;① 真机 require 加载「仅建映射、未挂控件」的纯数学模块（不行则挂任意空容器兜底）&lt;br&gt;② 真机「子脚本向上调父脚本」与 4 块 3200 列真机建池耗时复测&lt;br&gt;③ 动态坐骑实测（野生企鹅贴坡前跑、穿固定实体、追上拾取、出左屏入池）&lt;br&gt;④ 激活数量记账与显形是否始终成对（被骑不减、剥离才 −1、回绕丢弃归还）&lt;br&gt;⑤ 全局上限 + 生成概率的初始数值（要成对调）" vertex="1">
-                    <mxGeometry height="244" width="2500" x="60" y="1679" as="geometry"/>
+                <mxCell id="roRules" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;平台底数与待验证清单（已实测 vs 待复测）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;b&gt;已实测结论（2026-12-09）&lt;/b&gt;：&lt;br&gt;· 每帧写入：4 块×2 + 镜头×4 + 活跃坐骑×3 + 角色旋转 ≈ &lt;b&gt;19~28 字段/帧&lt;/b&gt;；块稳态 0 写&lt;br&gt;· 分帧回填：自适应 12~80 列/帧（平时 12 列=24px 宽，余量不足自动提速）；离线速度矩阵实测到 8000px/s 仍 &lt;b&gt;0 露白帧&lt;/b&gt;;地形缓存采用二分查找+滑动窗口环形缓存（内存封顶不涨）&lt;br&gt;· 动态坐骑直挂 FrontRoot：免费继承镜头缩放/上移，与角色共用 stepBody，穿过所有固定实体&lt;br&gt;· 只注册脚本句柄 + 静态配置，按固定函数名调用 ⇒ 不依赖跨脚本传函数，真机零风险&lt;br&gt;&lt;br&gt;&lt;b&gt;待验证 / 待调参&lt;/b&gt;：&lt;br&gt;① 真机 require 加载「仅建映射、未挂控件」的纯数学模块（不行则挂任意空容器兜底）&lt;br&gt;② 真机「子脚本向上调父脚本」与 4 块 3200 列真机建池耗时复测&lt;br&gt;③ 动态坐骑实测（野生企鹅贴坡前跑、穿固定实体、追上拾取、出左屏入池）&lt;br&gt;④ 激活数量记账与显形是否始终成对（被骑不减、剥离才 −1、回绕丢弃归还）&lt;br&gt;⑤ 全局上限 + 生成概率的初始数值（要成对调）" vertex="1">
+                    <mxGeometry x="60" y="1713" width="2500" height="244" as="geometry"/>
                 </mxCell>
-                <mxCell id="eInFront" edge="1" parent="1" source="clsInput" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0.28;exitY=1;entryX=0.28;entryY=0;" target="clsFront" value="同步调用：接收玩家输入（布尔：按下或松开）">
+                <mxCell id="eInFront" edge="1" parent="1" source="clsInput" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0.28;exitY=1;entryX=0.28;entryY=0;" target="clsFront" value="同步调用：接收玩家输入（按下/松开）">
                     <mxGeometry relative="1" as="geometry">
                         <Array as="points">
                             <mxPoint x="312" y="417"/>
                         </Array>
                     </mxGeometry>
                 </mxCell>
-                <mxCell id="eInChar" edge="1" parent="1" source="clsInput" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0.72;exitY=1;entryX=0.5;entryY=0;" target="clsChar" value="同步调用：接收玩家输入（布尔：按下或松开）">
+                <mxCell id="eInChar" edge="1" parent="1" source="clsInput" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0.72;exitY=1;entryX=0.5;entryY=0;" target="clsChar" value="同步调用：接收玩家输入（按下/松开）">
                     <mxGeometry relative="1" as="geometry">
                         <Array as="points">
                             <mxPoint x="708" y="417"/>
-                            <mxPoint x="1440" y="417"/>
+                            <mxPoint x="1540" y="417"/>
                         </Array>
                     </mxGeometry>
                 </mxCell>
                 <mxCell id="eFrontReadChar" edge="1" parent="1" source="clsFront" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#D79B00;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=1;exitY=0.2;entryX=0;entryY=0.2;" target="clsChar" value="落地/按需只读：旋转角/坐骑">
-                    <mxGeometry relative="1" as="geometry"/>
+                    <mxGeometry relative="1" as="geometry">
+                    </mxGeometry>
                 </mxCell>
                 <mxCell id="eFrontLandChar" edge="1" parent="1" source="clsFront" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=1;exitY=0.42;entryX=0;entryY=0.42;" target="clsChar" value="落地瞬间：接收落地结果">
-                    <mxGeometry relative="1" as="geometry"/>
+                    <mxGeometry relative="1" as="geometry">
+                    </mxGeometry>
                 </mxCell>
-                <mxCell id="eCharReadFront" edge="1" parent="1" source="clsChar" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#9673A6;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0;exitY=0.72;entryX=1;entryY=0.72;" target="clsFront" value="每帧只读冻结/着地/坡度&lt;br&gt;按需施加加速度">
-                    <mxGeometry relative="1" as="geometry"/>
+                <mxCell id="eCharReadFront" edge="1" parent="1" source="clsChar" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#9673A6;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0;exitY=0.72;entryX=1;entryY=0.72;" target="clsFront" value="每帧只读：冻结/着地/坡度">
+                    <mxGeometry relative="1" as="geometry">
+                    </mxGeometry>
                 </mxCell>
-                <mxCell id="eFrontFitChunk" edge="1" parent="1" source="clsFront" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0.3;exitY=1;entryX=0.3;entryY=0;" target="clsChunk" value="写 x/y · 越界回绕（Fit → 该块同帧决策）· 调 SAT 取支撑力">
+                <mxCell id="eFrontFitChunk" edge="1" parent="1" source="clsFront" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0.3;exitY=1;entryX=0.3;entryY=0;" target="clsChunk" value="越界回绕：Fit → 同帧决策 · 调 SAT">
                     <mxGeometry relative="1" as="geometry">
                         <Array as="points">
-                            <mxPoint x="330" y="1037"/>
+                            <mxPoint x="330" y="1054"/>
                         </Array>
                     </mxGeometry>
                 </mxCell>
-                <mxCell id="eChunkReadReg" edge="1" parent="1" source="clsChunk" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#82b366;strokeWidth=2;dashed=1;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=open;endFill=0;exitX=0.62;exitY=0;entryX=0.62;entryY=1;" target="clsFront" value="向上：查注册表 / 汇报建池完成 / 批量查名额 · 占名额 · 还名额">
+                <mxCell id="eChunkReadReg" edge="1" parent="1" source="clsChunk" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#82b366;strokeWidth=2;dashed=1;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=open;endFill=0;exitX=0.62;exitY=0;entryX=0.62;entryY=1;" target="clsFront" value="向上：查注册表 / 建池 / 名额">
                     <mxGeometry relative="1" as="geometry">
                         <Array as="points">
-                            <mxPoint x="618" y="1037"/>
+                            <mxPoint x="618" y="1054"/>
                         </Array>
                     </mxGeometry>
                 </mxCell>
-                <mxCell id="eMgrRegFront" edge="1" parent="1" source="clsMgr" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#82b366;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0;exitY=0.18;entryX=1;entryY=1;" target="clsFront" value="初始化登记：脚本句柄 + 静态配置（含上限 / 概率）">
+                <mxCell id="eMgrRegFront" edge="1" parent="1" source="clsMgr" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#82b366;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0;exitY=0.18;entryX=1;entryY=1;" target="clsFront" value="初始化登记：脚本句柄 + 静态配置">
                     <mxGeometry relative="1" as="geometry">
                         <Array as="points">
-                            <mxPoint x="990" y="1163"/>
-                            <mxPoint x="990" y="934"/>
+                            <mxPoint x="1075" y="1180"/>
+                            <mxPoint x="1075" y="934"/>
                             <mxPoint x="960" y="934"/>
                         </Array>
                     </mxGeometry>
                 </mxCell>
                 <mxCell id="eChunkCallMgr" edge="1" parent="1" source="clsChunk" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#D79B00;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=1;exitY=0.35;entryX=0;entryY=0.35;" target="clsMgr" value="固定名调：产出 / 渲染 / 碰撞">
-                    <mxGeometry relative="1" as="geometry"/>
+                    <mxGeometry relative="1" as="geometry">
+                    </mxGeometry>
                 </mxCell>
                 <mxCell id="eMgrPlayFx" edge="1" parent="1" source="clsMgr" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0;exitY=0.7;entryX=1;entryY=0.7;" target="clsChunk" value="回调：播放块内特效（种类, 位置）">
-                    <mxGeometry relative="1" as="geometry"/>
+                    <mxGeometry relative="1" as="geometry">
+                    </mxGeometry>
                 </mxCell>
                 <mxCell id="eMgrHitChar" edge="1" parent="1" source="clsMgr" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0.5;exitY=0;entryX=0.5;entryY=1;" target="clsChar" value="命中时调：接收实体交互事件">
                     <mxGeometry relative="1" as="geometry">
                         <Array as="points">
-                            <mxPoint x="1440" y="934"/>
+                            <mxPoint x="1540" y="934"/>
                         </Array>
                     </mxGeometry>
                 </mxCell>
-                <mxCell id="eExtRead" edge="1" parent="1" source="clsExt" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#9673A6;strokeWidth=1.5;dashed=1;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=open;endFill=0;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="clsChar" value="按需只读各黑板&lt;br&gt;&amp;amp; 瞬变事件">
-                    <mxGeometry relative="1" as="geometry"/>
+                <mxCell id="eExtRead" edge="1" parent="1" source="clsExt" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#9673A6;strokeWidth=1.5;dashed=1;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=open;endFill=0;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="clsChar" value="按需只读各黑板 + 瞬变事件">
+                    <mxGeometry relative="1" as="geometry">
+                    </mxGeometry>
                 </mxCell>
             </root>
         </mxGraphModel>

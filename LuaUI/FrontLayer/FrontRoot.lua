@@ -799,9 +799,10 @@ function QueryEnvState()
 end
 
 -- 只读查询当前视野与速度（供地形块按速度与镜头缩放自适应计算每帧回填列数）
+-- 返回：环境是否冻结, 角色当前水平速度, 视野左缘世界 x, 视野右缘世界 x, 当前缩放
 function QueryFitBudget()
     local viewLeft, viewRight = getViewBounds()
-    return frozen, playerBody.vx, viewRight, camScale
+    return frozen, playerBody.vx, viewLeft, viewRight, camScale
 end
 
 function SetEnvFrozen(flag)

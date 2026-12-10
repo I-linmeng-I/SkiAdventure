@@ -114,12 +114,13 @@ local function startPrep(x0)
     script:EnableUpdate(true)
 end
 
--- 按固定函数名调用管理器脚本（未挂 / 报错一律当没有，不打断整块）
+-- 按固定函数名调用管理器 / 主控脚本（未挂 / 报错一律当没有，不打断整块）
+-- ⚠️ 必须把**全部返回值**透出去：主控的有些查询是"一次回好几个值"的，只透第一个会让后面全变 nil
 local function callScript(s, name, ...)
     if s == nil then return nil end
-    local ok, r = pcall(s.Invoke, s, name, ...)
+    local ok, a, b, c, d, e = pcall(s.Invoke, s, name, ...)
     if not ok then return nil end
-    return r
+    return a, b, c, d, e
 end
 
 -- 注册表条目归一化：FrontRoot 登记格式 { id, handle, config }，同时兼容平铺写法
@@ -445,9 +446,57 @@ local function finishFit()
     fitStage = nil
 end
 
-local function fitColumns()
+-- ===== 本帧回填列数：自适应 =====
+-- 思路（大白话）：这块还没进屏，就算它还有多少秒才进屏、我还剩多少列没铺，
+-- 两者一除就是"每帧至少要铺几列"，再夹在最低档（12 列 = 24px 宽，防单帧毛刺）与最高档（80 列）之间。
+-- 冻结束期（玩家看不到画面）直接用启动档全速铺，尽快就绪。
+local lastBatch = 0
+
+local function computeFitBatch(dt)
+    local front = getParent()
+    local frozen, vx, viewLeft, viewRight, camScale = callScript(front, 'QueryFitBudget')
+    if frozen == nil then return T.fitColBatch end -- 主控还没就绪 ⇒ 用兜底档
+    if frozen then return T.fitBootBatch end
+
+    local colsLeft = colCount - fitCursor
+    if colsLeft <= 0 then return T.fitMinBatch end
+
+    -- 本块左缘离"视野右缘"还有多远：正 = 还在屏幕右侧之外（有时间慢慢铺）；<= 0 = 已经/即将进屏，全速
+    -- 再多留半块安全余量（fitLeadRatio）：目标是"这块露出来一半之前就铺完"
+    local gap = fitX0 - (viewRight or 0) + chunkW * (T.fitLeadRatio or 0.5)
+    if gap <= 0 then return T.fitMaxBatch end
+
+    local speed = vx or 0
+    if speed < 1 then speed = 1 end
+    local step = dt or 0.0167
+    if step < 1e-4 then step = 1e-4 end
+    local frames = (gap / speed) / step -- 还有多少帧才轮到它露出来
+    if frames < 1 then frames = 1 end
+
+    local batch = math.ceil(colsLeft / frames)
+    if batch < T.fitMinBatch then batch = T.fitMinBatch end
+    if batch > T.fitMaxBatch then batch = T.fitMaxBatch end
+    return batch
+end
+
+local function fitColumns(dt)
+    local batch = computeFitBatch(dt)
+    if batch ~= lastBatch then
+        local front = getParent()
+        local _, vx, _, viewRight, camScale = callScript(front, 'QueryFitBudget')
+        local gap = (fitX0 - (viewRight or 0)) + chunkW * (T.fitLeadRatio or 0.5)
+        if lastBatch == 0 then
+            print(string.format('[CHUNK:%s] 回填档位 每帧 %d 列（vx=%.0f 缩放=%.2f 余量=%.0fpx）', script.object.name,
+                batch, vx or 0, camScale or 1, gap))
+        else
+            print(string.format('[CHUNK:%s] 回填变速 %d -> %d 列/帧（vx=%.0f 缩放=%.2f 余量=%.0fpx）',
+                script.object.name, lastBatch, batch, vx or 0, camScale or 1, gap))
+        end
+        lastBatch = batch
+    end
+
     local n = 0
-    while fitCursor < colCount and n < T.fitColBatch do
+    while fitCursor < colCount and n < batch do
         fitCursor = fitCursor + 1
         colPool[fitCursor].anchoredPositionY = HeightAt(fitX0 + (fitCursor - 0.5) * colW)
         n = n + 1
@@ -478,6 +527,7 @@ local function beginFit(x0)
     nextSummary = nil
     fitX0 = x0
     fitCursor = 0
+    lastBatch = 0 -- 新一段回填：档位重新起算（首帧会把档位打出来）
     -- ③ 决策一次：名额闸门 → 投放决策 → 位置生成 ⇒ 待显形清单（只登记，不显形、不动控件）
     local t0 = os.clock()
     decideEntities()
@@ -629,6 +679,7 @@ function OnInit()
     pending, pendingCursor, poolUsed = {}, 1, {}
     liveList = {}
     prepStage, prepAcc, prepCursor, nextSummary = nil, nil, 0, nil
+    lastBatch = 0
 
     script:EnableUpdate(true)
 end
@@ -657,7 +708,7 @@ function OnUpdate(dt)
         end
     end
 
-    if fitStage == 'cols' then fitColumns() end
+    if fitStage == 'cols' then fitColumns(dt) end
     if prepStage == 'summary' then stepPrep() end
 
     -- 稳态：无回填、无预计算、无特效在播 ⇒ 关更新（Fit / PlayChunkEffect 会重新打开）
