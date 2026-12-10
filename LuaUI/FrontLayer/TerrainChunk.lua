@@ -35,8 +35,15 @@ local ready = false
 local pendingX0 = nil
 local fitStage = nil -- nil | 'cols' | 'ents'
 local fitX0, fitCursor = 0, 0
-local slopeSum, slopeN, maxSlopeDeg, maxSlopeX = 0, 0, 0, 0
 local summary = nil
+local pending = {}        -- 本次回填的待显形清单（按世界 x 排序）：{ pool, slot, item, worldX }
+local pendingCursor = 1   -- 下一个待兑现的清单项下标
+local poolUsed = {}       -- mgrId -> 本次用到的最大池位（收尾时隐藏多余槽位）
+local liveList = {}       -- 本块当前"已显形且已记入数量黑板"的实体（回绕丢弃时逐个归还）
+local prepStage = nil     -- nil | 'summary'：上一段还在屏幕上时，分帧预计算下一段地形摘要
+local prepAcc = nil       -- 预计算累加器
+local prepCursor = 0      -- 预计算进度（列下标）
+local nextSummary = nil   -- 预计算好、等下一次回绕直接用
 local activeEntities = {} -- 已显形且带碰撞箱的实体条目
 local effects = {}        -- 一次性特效倒计时 { ctrl, t }
 local parentScript = nil
@@ -48,12 +55,72 @@ local function getParent()
     return parentScript
 end
 
--- 按固定函数名调用管理器脚本（未挂 / 报错一律当没有，不打断整块）
+-- ===== 本块地形摘要（不进黑板：自己算、自己存自己的变量里）=====
+-- 采样点与真正铺列时完全一致（同列宽、同列中心），保证"决策时看的地形"就是"实际铺出来的地形"
+local FLAT_DEG = 14 -- 坡度 <= 14° 视为缓地，累进"平坦段列表"（给木屋 / 营地等实体选址用）
+local CHUNK_N = #W.Terrain.chunks -- 回绕一圈的块数（块的下一段区间 = 本段起点 + CHUNK_N × 一块宽）
+
+local function newSummary(x0)
+    return { x0 = x0, x1 = x0 + chunkW, avgSlopeDeg = 0, maxSlopeDeg = 0, maxSlopeX = x0, flat = {}, sum = 0, n = 0 }
+end
+
+local function sampleInto(s, i0, i1)
+    for i = i0, i1 do
+        local wx = s.x0 + (i - 0.5) * colW
+        local deg = SlopeDegAt(wx)
+        s.sum = s.sum + deg
+        s.n = s.n + 1
+        if deg > s.maxSlopeDeg then
+            s.maxSlopeDeg = deg
+            s.maxSlopeX = wx
+        end
+        if deg <= FLAT_DEG then
+            local last = s.flat[#s.flat]
+            if last ~= nil and (wx - last[2]) <= colW * 1.5 then
+                last[2] = wx
+            else
+                s.flat[#s.flat + 1] = { wx, wx }
+            end
+        end
+    end
+    return s
+end
+
+local function finalizeSummary(s)
+    s.avgSlopeDeg = s.sum / math.max(s.n, 1)
+    return s
+end
+
+-- 空闲帧：继续预计算"下一段"的摘要（每帧一小批，摊掉一次性压力）
+local function stepPrep()
+    if prepStage ~= 'summary' then return end
+    local n = 0
+    while prepCursor < colCount and n < T.fitColBatch do
+        prepCursor = prepCursor + 1
+        sampleInto(prepAcc, prepCursor, prepCursor)
+        n = n + 1
+    end
+    if prepCursor < colCount then return end
+    nextSummary = finalizeSummary(prepAcc)
+    prepStage = nil
+    print(string.format('[CHUNK:%s] 下一段摘要就绪 x0=%.0f 均值=%.1f° 最陡=%.1f°', script.object.name, nextSummary.x0,
+        nextSummary.avgSlopeDeg, nextSummary.maxSlopeDeg))
+end
+
+local function startPrep(x0)
+    prepAcc = newSummary(x0)
+    prepCursor = 0
+    prepStage = 'summary'
+    script:EnableUpdate(true)
+end
+
+-- 按固定函数名调用管理器 / 主控脚本（未挂 / 报错一律当没有，不打断整块）
+-- ⚠️ 必须把**全部返回值**透出去：主控的有些查询是"一次回好几个值"的，只透第一个会让后面全变 nil
 local function callScript(s, name, ...)
     if s == nil then return nil end
-    local ok, r = pcall(s.Invoke, s, name, ...)
+    local ok, a, b, c, d, e = pcall(s.Invoke, s, name, ...)
     if not ok then return nil end
-    return r
+    return a, b, c, d, e
 end
 
 -- 注册表条目归一化：FrontRoot 登记格式 { id, handle, config }，同时兼容平铺写法
@@ -219,6 +286,8 @@ local function placeEntity(p, slot, item)
     callScript(p.mgrHandle, 'Render', ctrl, coll, item, localX, localY, slopeDeg)
 
     if p.hasCollider then
+        local live = { pool = p, id = p.mgrId, slot = slot, released = false }
+        liveList[#liveList + 1] = live
         activeEntities[#activeEntities + 1] = {
             mgrId = p.mgrId,
             mgrHandle = p.mgrHandle,
@@ -233,61 +302,240 @@ local function placeEntity(p, slot, item)
             rotDeg = rotDeg,
             isRamp = p.isRamp,
             oneShot = p.oneShot,
+            live = live,
         }
+    else
+        liveList[#liveList + 1] = { pool = p, id = p.mgrId, slot = slot, released = false }
     end
     return true
 end
 
-local function fitColumns()
-    local n = 0
-    while fitCursor < colCount and n < T.fitColBatch do
-        fitCursor = fitCursor + 1
-        local wx = fitX0 + (fitCursor - 0.5) * colW
-        colPool[fitCursor].anchoredPositionY = HeightAt(wx)
-        local deg = SlopeDegAt(wx)
-        slopeSum = slopeSum + deg
-        slopeN = slopeN + 1
-        if deg > maxSlopeDeg then
-            maxSlopeDeg = deg
-            maxSlopeX = wx
-        end
-        n = n + 1
-    end
-    if fitCursor < colCount then return end
-
-    summary.avgSlopeDeg = slopeSum / math.max(slopeN, 1)
-    summary.maxSlopeDeg = maxSlopeDeg
-    summary.maxSlopeX = maxSlopeX
-    fitStage = 'ents'
+-- ===== 数量黑板：占 / 还名额（环境容器统一记账）=====
+local function claimOne(id)
+    return callScript(getParent(), 'ClaimEntity', id)
 end
 
-local function fitEntities()
-    activeEntities = {}
+local function releaseOne(id)
+    callScript(getParent(), 'ReleaseEntity', id)
+end
+
+-- 某控件是不是块内一次性特效正在播的那一个（回填收尾时别抢它的显隐）
+local function playingControl(ctrl)
+    if ctrl == nil then return false end
+    for i = 1, #effects do
+        if effects[i].ctrl == ctrl then return true end
+    end
+    return false
+end
+
+-- 回绕帧的"决策一次"：批量查名额 → 逐品种一次自产（要不要、要几个、摆在哪）→ 批量占名额
+-- 只登记"哪种实体 / 第几个池位 / 世界 x"，一个控件都不动；名额在这个决策帧就地预留
+local function decideEntities()
+    pending, pendingCursor, poolUsed = {}, 1, {}
+    local front = getParent()
+
+    -- ① 批量查：一次问清所有品种还剩几个名额（写口都在环境容器，回一张"品种标识 → 剩余"的表）
+    local quotas = callScript(front, 'QueryQuotas')
+    if type(quotas) ~= 'table' then quotas = {} end
+
+    -- ② 逐品种自产：每个品种一次调用，概率、附加检测、位置全在这一调用里完成
+    local wants, produced = {}, {}
     for k = 1, #entityPoolList do
         local p = entityPoolList[k]
-        local list = callScript(p.mgrHandle, 'Generate', fitX0, fitX0 + chunkW, summary)
-        local used = 0
-        if type(list) == 'table' then
-            for i = 1, #list do
-                local item = list[i]
-                if type(item) == 'table' and item.worldX ~= nil and used < p.max then
-                    if placeEntity(p, used + 1, item) then used = used + 1 end
+        if not p.isFx then
+            local left = quotas[p.mgrId]
+            if left == nil then left = 1e9 end
+            if left > p.max then left = p.max end -- 同时受"本块池位数"约束
+            if left > 0 then
+                local list = callScript(p.mgrHandle, 'Produce', fitX0, fitX0 + chunkW, summary, left)
+                if type(list) == 'table' and #list > 0 then
+                    local n = #list
+                    if n > left then n = left end
+                    wants[#wants + 1] = { id = p.mgrId, n = n }
+                    produced[#produced + 1] = { pool = p, items = list, n = n }
                 end
             end
         end
-        for i = used + 1, p.max do -- 多余池控件全部隐藏
-            if p.visual[i] ~= nil then p.visual[i]:SetVisible(false) end
-            if p.collider[i] ~= nil then p.collider[i]:SetVisible(false) end
+    end
+
+    -- ③ 批量占：一次把"想放清单"报给环境容器，拿回"实际给到"的数量（超上限的在这里被裁掉）
+    local granted = callScript(front, 'ReserveCounts', wants)
+    if type(granted) ~= 'table' then granted = {} end
+
+    for i = 1, #produced do
+        local g = granted[i] or 0
+        if g > produced[i].n then g = produced[i].n end
+        local items = produced[i].items
+        for j = 1, g do
+            local item = items[j]
+            if type(item) == 'table' and item.worldX ~= nil then
+                pending[#pending + 1] = { pool = produced[i].pool, slot = j, item = item, worldX = item.worldX }
+            end
+        end
+    end
+    table.sort(pending, function(a, b) return a.worldX < b.worldX end)
+end
+
+-- 按世界 x 兑现：把落进"本帧已铺好的地形区间"的清单项逐个摆放显形
+local function materializeUpTo(worldRight)
+    while pendingCursor <= #pending and pending[pendingCursor].worldX <= worldRight do
+        local it = pending[pendingCursor]
+        pendingCursor = pendingCursor + 1
+        if placeEntity(it.pool, it.slot, it.item) then
+            if it.slot > (poolUsed[it.pool.mgrId] or 0) then poolUsed[it.pool.mgrId] = it.slot end
+        else
+            releaseOne(it.pool.mgrId) -- 越界没摆成 ⇒ 退还预留的名额
+        end
+    end
+end
+
+-- 释放本块当前在场的所有实体（回绕丢弃上一轮时调用：先隐藏归还，再决策新的一段）
+-- 归还走批量口（同品种合并成一条），一块几十份也只一次跨脚本调用
+local function releaseLive()
+    local counts, indexOf = {}, {}
+    for i = 1, #liveList do
+        local live = liveList[i]
+        if not live.released then
+            live.released = true
+            local idx = indexOf[live.id]
+            if idx == nil then
+                idx = #counts + 1
+                indexOf[live.id] = idx
+                counts[idx] = { id = live.id, n = 0 }
+            end
+            counts[idx].n = counts[idx].n + 1
+        end
+        local p = live.pool
+        if p.visual[live.slot] ~= nil then p.visual[live.slot]:SetVisible(false) end
+        if p.collider[live.slot] ~= nil then p.collider[live.slot]:SetVisible(false) end
+    end
+    if #counts > 0 then callScript(getParent(), 'ReleaseCounts', counts) end
+    liveList = {}
+    activeEntities = {}
+end
+
+-- 收尾：清单里没兑现的（越界等）退还预留名额；每类实体多余槽位隐藏
+local function finishFit()
+    local front = getParent()
+    local counts, indexOf = {}, {}
+    while pendingCursor <= #pending do
+        local id = pending[pendingCursor].pool.mgrId
+        pendingCursor = pendingCursor + 1
+        local idx = indexOf[id]
+        if idx == nil then
+            idx = #counts + 1
+            indexOf[id] = idx
+            counts[idx] = { id = id, n = 0 }
+        end
+        counts[idx].n = counts[idx].n + 1
+    end
+    if #counts > 0 then callScript(front, 'ReleaseCounts', counts) end
+    pending = {}
+    for k = 1, #entityPoolList do
+        local p = entityPoolList[k]
+        local used = poolUsed[p.mgrId] or 0
+        for i = used + 1, p.max do
+            if p.isFx and playingControl(p.visual[i]) then
+                -- 块内一次性特效正在播，别抢它的显隐
+            else
+                if p.visual[i] ~= nil then p.visual[i]:SetVisible(false) end
+                if p.collider[i] ~= nil then p.collider[i]:SetVisible(false) end
+            end
         end
     end
     fitStage = nil
 end
 
+-- ===== 本帧回填列数：自适应 =====
+-- 思路（大白话）：这块还没进屏，就算它还有多少秒才进屏、我还剩多少列没铺，
+-- 两者一除就是"每帧至少要铺几列"，再夹在最低档（12 列 = 24px 宽，防单帧毛刺）与最高档（80 列）之间。
+-- 冻结束期（玩家看不到画面）直接用启动档全速铺，尽快就绪。
+local lastBatch = 0
+
+local function computeFitBatch(dt)
+    local front = getParent()
+    local frozen, vx, viewLeft, viewRight, camScale = callScript(front, 'QueryFitBudget')
+    if frozen == nil then return T.fitColBatch end -- 主控还没就绪 ⇒ 用兜底档
+    if frozen then return T.fitBootBatch end
+
+    local colsLeft = colCount - fitCursor
+    if colsLeft <= 0 then return T.fitMinBatch end
+
+    -- 本块左缘离"视野右缘"还有多远：正 = 还在屏幕右侧之外（有时间慢慢铺）；<= 0 = 已经/即将进屏，全速
+    -- 再多留半块安全余量（fitLeadRatio）：目标是"这块露出来一半之前就铺完"
+    local gap = fitX0 - (viewRight or 0) + chunkW * (T.fitLeadRatio or 0.5)
+    if gap <= 0 then return T.fitMaxBatch end
+
+    local speed = vx or 0
+    if speed < 1 then speed = 1 end
+    local step = dt or 0.0167
+    if step < 1e-4 then step = 1e-4 end
+    local frames = (gap / speed) / step -- 还有多少帧才轮到它露出来
+    if frames < 1 then frames = 1 end
+
+    local batch = math.ceil(colsLeft / frames)
+    if batch < T.fitMinBatch then batch = T.fitMinBatch end
+    if batch > T.fitMaxBatch then batch = T.fitMaxBatch end
+    return batch
+end
+
+local function fitColumns(dt)
+    local batch = computeFitBatch(dt)
+    if batch ~= lastBatch then
+        local front = getParent()
+        local _, vx, _, viewRight, camScale = callScript(front, 'QueryFitBudget')
+        local gap = (fitX0 - (viewRight or 0)) + chunkW * (T.fitLeadRatio or 0.5)
+        if lastBatch == 0 then
+            print(string.format('[CHUNK:%s] 回填档位 每帧 %d 列（vx=%.0f 缩放=%.2f 余量=%.0fpx）', script.object.name,
+                batch, vx or 0, camScale or 1, gap))
+        else
+            print(string.format('[CHUNK:%s] 回填变速 %d -> %d 列/帧（vx=%.0f 缩放=%.2f 余量=%.0fpx）',
+                script.object.name, lastBatch, batch, vx or 0, camScale or 1, gap))
+        end
+        lastBatch = batch
+    end
+
+    local n = 0
+    while fitCursor < colCount and n < batch do
+        fitCursor = fitCursor + 1
+        colPool[fitCursor].anchoredPositionY = HeightAt(fitX0 + (fitCursor - 0.5) * colW)
+        n = n + 1
+    end
+
+    -- 同一帧里：本帧铺好的这部分地形上，凡清单里有实体落在这个 x 区间就当场兑现显形
+    -- （先列后实体 ⇒ 地形与实体同批出现，不会出现"地形出了、实体隔几帧才蹦出来"）
+    local before = pendingCursor
+    materializeUpTo(fitX0 + fitCursor * colW)
+    if pendingCursor > before then
+        print(string.format('[CHUNK:%s] 同帧兑现：本帧列 %d~%d（x %.0f~%.0f）内实体 %d 项',
+            script.object.name, fitCursor - n + 1, fitCursor, fitX0, fitX0 + fitCursor * colW, pendingCursor - before))
+    end
+    if fitCursor < colCount then return end
+    finishFit()
+end
+
 local function beginFit(x0)
+    -- ① 先把上一轮的实体全部隐藏并归还名额（先回收再生成：避免自己上一轮的残留占着名额）
+    releaseLive()
+    prepStage = nil -- 上一段的预计算若还没跑完（正常不会）就丢弃重来
+    -- ② 取本段摘要：上一段在屏时分帧预计算好的直接用；没有（首填）就当场一次性算
+    if nextSummary ~= nil and nextSummary.x0 == x0 then
+        summary = nextSummary
+    else
+        summary = finalizeSummary(sampleInto(newSummary(x0), 1, colCount))
+    end
+    nextSummary = nil
     fitX0 = x0
     fitCursor = 0
-    slopeSum, slopeN, maxSlopeDeg, maxSlopeX = 0, 0, 0, 0
-    summary = { x0 = x0, x1 = x0 + chunkW, avgSlopeDeg = 0, maxSlopeDeg = 0, maxSlopeX = x0 }
+    lastBatch = 0 -- 新一段回填：档位重新起算（首帧会把档位打出来）
+    -- ③ 决策一次：名额闸门 → 投放决策 → 位置生成 ⇒ 待显形清单（只登记，不显形、不动控件）
+    local t0 = os.clock()
+    decideEntities()
+    local costMs = (os.clock() - t0) * 1000
+    print(string.format('[CHUNK:%s] 回绕决策 x0=%.0f 品种=%d 清单=%d 项 耗时=%.2fms', script.object.name, x0,
+        #entityPoolList, #pending, costMs))
+    -- ④ 立刻开始预计算"再下一段"的摘要，摊到后面的空闲帧
+    startPrep(x0 + CHUNK_N * chunkW)
     fitStage = 'cols'
     script:EnableUpdate(true)
 end
@@ -302,6 +550,7 @@ local function updateEffects(dt)
         fx.t = fx.t - dt
         if fx.t <= 0 then
             if fx.ctrl ~= nil then fx.ctrl:SetVisible(false) end
+            if fx.id ~= nil then releaseOne(fx.id) end -- 特效播完 = 离场，还一份
             table.remove(effects, i)
         end
     end
@@ -369,6 +618,10 @@ function CheckSAT(p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y, playerWorldX, extraY, 
                     e.active = false
                     if e.ctrl ~= nil then e.ctrl:SetVisible(false) end
                     if e.collider ~= nil then e.collider:SetVisible(false) end
+                    if e.live ~= nil and not e.live.released then
+                        e.live.released = true -- 撞掉 = 离场，还一份名额
+                        releaseOne(e.mgrId)
+                    end
                     callScript(e.mgrHandle, 'OnCollide', script.object, e.ctrl, e.collider, e.data, e.cx, e.cy)
                 end
             end
@@ -400,7 +653,10 @@ function PlayChunkEffect(fxId, localX, localY)
             break
         end
     end
-    if not found then effects[#effects + 1] = { ctrl = ctrl, t = t } end
+    if not found then
+        effects[#effects + 1] = { ctrl = ctrl, t = t, id = p.mgrId }
+        claimOne(p.mgrId) -- 特效显形也记一份（上限表里没列它的上限 ⇒ 不受限）
+    end
     script:EnableUpdate(true)
 end
 
@@ -420,6 +676,10 @@ function OnInit()
     ready, pendingX0, fitStage = false, nil, nil
     activeEntities, effects = {}, {}
     summary = nil
+    pending, pendingCursor, poolUsed = {}, 1, {}
+    liveList = {}
+    prepStage, prepAcc, prepCursor, nextSummary = nil, nil, 0, nil
+    lastBatch = 0
 
     script:EnableUpdate(true)
 end
@@ -449,8 +709,8 @@ function OnUpdate(dt)
     end
 
     if fitStage == 'cols' then fitColumns(dt) end
-    if fitStage == 'ents' then fitEntities() end
+    if prepStage == 'summary' then stepPrep() end
 
-    -- 稳态：无回填、无特效在播 ⇒ 关更新（Fit / PlayChunkEffect 会重新打开）
-    if fitStage == nil and #effects == 0 then script:EnableUpdate(false) end
+    -- 稳态：无回填、无预计算、无特效在播 ⇒ 关更新（Fit / PlayChunkEffect 会重新打开）
+    if fitStage == nil and prepStage == nil and #effects == 0 then script:EnableUpdate(false) end
 end

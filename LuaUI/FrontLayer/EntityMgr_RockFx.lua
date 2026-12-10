@@ -1,5 +1,5 @@
 -- 碎石一次性特效管理器（挂在 FrontRoot/Mgr_RockFx 空容器上）
--- 契约见 TerrainChunk.lua：Generate / Render 必须是裸全局函数。
+-- 契约见 TerrainChunk.lua：Produce / Render 必须是裸全局函数。
 -- 无碰撞箱，只由石头 OnCollide 调 TerrainChunk.PlayChunkEffect 复用池内第 1 个控件播放。
 
 local W = require('WorldConfig')
@@ -28,8 +28,8 @@ function OnInit()
     front:Invoke('RegisterEntityManager', selfHandle, CONFIG)
 end
 
--- 不随地形生成，只由碰撞回调触发
-function Generate(x0, x1, summary)
+-- 不随地形生成，只由碰撞回调触发（产出恒为空表）
+function Produce(x0, x1, summary, quota)
     return {}
 end
 

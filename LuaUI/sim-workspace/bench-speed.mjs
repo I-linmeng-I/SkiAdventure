@@ -5,8 +5,8 @@ const chunkW = 1600,
   chunkN = 4
 const playerAnchorX = -0.25,
   charX = chunkW * playerAnchorX
-const minB = 12,
-  maxB = 80,
+const minB = 10,
+  maxB = 120,
   leadRatio = 0.5
 
 function simSpeed(vx, camScale, fps) {
@@ -35,13 +35,15 @@ function simSpeed(vx, camScale, fps) {
       }
       if (c.fitting) {
         const remain = colCount - c.cursor
-        const deadlineX = c.x0 + chunkW * leadRatio
-        const dist = deadlineX - viewRight
+        // 与 TerrainChunk.lua 的 computeFitBatch 完全一致：
+        //   余量 = 本块左缘离视野右缘的距离 + 半块安全余量（leadRatio）；
+        //   余量 <= 0 ⇒ 已经/即将进屏，全速最高档；否则 每帧列数 = 剩余列数 / 还能用多少帧，夹在最低/最高档
+        const gap = c.x0 - viewRight + chunkW * leadRatio
         let batch
-        if (dist <= 0) batch = Math.min(remain, maxB)
+        if (gap <= 0) batch = maxB
         else {
-          const framesAvail = Math.max(1, dist / vx / dt - 2)
-          batch = Math.ceil((remain / framesAvail) * 1.2)
+          const framesAvail = Math.max(1, gap / vx / dt)
+          batch = Math.ceil(remain / framesAvail)
           batch = Math.max(minB, Math.min(maxB, batch))
         }
         if (batch > maxBatchUsed) maxBatchUsed = batch
