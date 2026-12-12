@@ -24,10 +24,15 @@ M.Terrain = {
   fitMaxBatch = 120,     -- 最高每帧回填列数（余量不足 / 已进屏时的追赶档上限）
   fitBootBatch = 80,     -- 启动期冻结状态首填批量（冻结期玩家看不到毛刺，尽快就绪）
   fitLeadRatio = 0.5,    -- 目标提前量：屏幕右缘进入本块前（或本块露出过半前）即已完成大半，留出 0.5 块安全余量
-  failWarn = 120,        -- 连续建控失败告警阈值
   chunks = { 'TerrainChunk1', 'TerrainChunk2', 'TerrainChunk3', 'TerrainChunk4' },
   playerAnchorX = -0.25, -- 玩家在画布水平锚点（左偏 25%，右侧留 75% 前瞻视野）
   surfaceOffset = 0,     -- 玩家脚下地表相对画布中心的垂直偏移
+  -- 视野判定的左右额外余量（世界 px）：算出的可视边界再往外扩这么多，块才判"出屏"。
+  -- 左边管回绕：拉远镜头时可视左缘一帧最多左移约 16px（卡顿一帧 50ms 时约 48px），
+  -- 余量必须大于这个数，否则最左那块会被判晚了、左边缘闪一帧空白。现取 120 = 2.5 倍余量。
+  -- 右边管前瞻：让块和野生坐骑在进屏前就准备好，别等露头才补。
+  viewMarginLeft = 120,
+  viewMarginRight = 120,
 }
 
 -- ===== 镜头随离地高度缩放与上移（作用在 FrontRoot 容器自身）=====
@@ -40,23 +45,27 @@ M.Camera = {
   zoomInLerp = 3.2,  -- 下落回拉插值速率（柔和不突兀）
 }
 
--- ===== 物理与手感参数（所有加速度统一走环境主控受力积分）=====
+-- ===== 物理与手感参数（速度向量 + 限幅转向 + 唯一惩罚函数，见 技术文档/角色运动与碰撞.md）=====
+-- 速度只存一个向量 (vx, vy)：加速度只改它的长度不改方向，重力只改竖直分量。
+-- 没有最低速度、没有速度阻尼、没有硬直计时、没有二值摔倒判定。
 M.Physics = {
-  gravity = -1650,        -- 重力加速度（px/s²，向下为负）
-  baseAccelX = 110,       -- 固有前进水平加速度（px/s²）
-  baseMinSpeedX = 320,    -- 最低巡航水平速度（px/s）
-  baseMaxSpeedX = 620,    -- 无坐骑最高水平速度（px/s）
-  slopeBoost = 420,       -- 陡坡重力沿切线额外推进系数
-  groundDrag = 0.35,      -- 地面速度阻尼系数
-  airDrag = 0.04,         -- 空中阻力系数
+  initVx = 360,           -- 开局初速（px/s）：一局开始时角色的水平速度
+  gravity = -1650,        -- 重力加速度（px/s²，向下为负）：只改速度的竖直分量
+  baseAccelX = 110,       -- 固有前进加速度（px/s²）：沿当前速度方向加长
+  baseMaxSpeedX = 620,    -- 无坐骑最高速度（px/s）：到上限即停，不再施加加速度
+  slopeBoost = 420,       -- 陡坡助推（px/s²）：按下坡倾角沿切线折算成额外前进加速度
+  turnDegPerSec = 540,    -- 每秒最大转角（度/���）：限幅转向步长上限，偏差大就转得久
+  alignTolDeg = 6,        -- 「已对齐」角度门槛（度）：夹角小于它才算转正、才恢复加速
+  overSpeedFallRate = 900, -- 超速回落速率（px/s 每秒）：超过上限时按此速率降回上限
+  landingInheritScale = 1, -- 落地继承补正：把空中速度长度转成坡向速度的倍率
+  penaltyOnLand = 1,      -- 落地惩罚幅度：强度 = (1-对齐度) × 该值；1 = 头着地直接归零
+  penaltyOnRock = 0.55,   -- 撞石头固定惩罚强度：等效对齐度 0.45（姿态惩罚只属于落地）
+  rockBounceVx = 40,      -- 撞石头被坐骑挡伤瞬间的前冲速度（px/s）
+  rockBounceVy = 260,     -- 撞石头被坐骑挡伤瞬间的上弹速度（px/s）
+  wildSpeedRatio = 0.9,   -- 野生坐骑最高速度 = 角色基础最高速度 × 该系数
   jumpImpulseVy = 760,    -- 起跳瞬间等效速度增量（通过临时加速度 / dt 施加）
   jumpCooldown = 0.14,    -- 跳跃防连触冷却（秒）
   flipSpeedDeg = 460,     -- 空中按住时的后空翻角速度（度/秒，逆时针）
-  crashAngleDeg = 105,    -- 落地时相对地表法线偏差超过此角度判摔倒（度）
-  crashStunSec = 1.15,    -- 摔倒硬直基础时长（秒）
-  crashTapReduce = 0.32,  -- 硬直期每次按下减少的硬直时长（秒）
-  crashSpeedScale = 0.45, -- 摔倒瞬间水平速度衰减倍率
-  flipBonusVx = 140,      -- 成功空翻落地奖励的水平加速增量（px/s）
   groundEnterTol = 10,    -- 进入着地的滞回容差（px）
   groundLeaveTol = 22,    -- 离开着地的滞回容差（px）
   rampNormalBoost = 520,  -- 跳台板面额外向上推升加速度（px/s²）
@@ -73,10 +82,12 @@ M.Mounts = {
     bit = 8, -- 位掩码 1<<3
     level = 4,
     name = '企鹅',
+    action = 'char_penguin', -- 骑乘时播的动作名（对应 CharAnim.lua 的 actions 键）
     rideAccelX = 180,    -- 角色骑乘企鹅时提供的额外固有前进加速度（px/s²）
     rideMaxSpeedX = 780, -- 角色骑乘企鹅时的最高水平速度（px/s）
     accelX = 180,        -- 兼容旧键名（等同 rideAccelX）
     maxSpeedX = 780,     -- 兼容旧键名（等同 rideMaxSpeedX）
+    canBlockDamage = true, -- 能否替角色挡一次碰撞伤害（撞石头时优先消耗它）；新增坐骑默认 true
     boxW = 92,           -- 骑企鹅时的角色碰撞箱宽（px）
     boxH = 68,           -- 骑企鹅时的角色碰撞箱高（px）
     bgColor = { 46, 125, 198, 255 },
@@ -86,6 +97,7 @@ M.Mounts = {
 
 -- 角色基础外观与碰撞箱尺寸
 M.Character = {
+  action = 'char', -- 常态动作名（对应 CharAnim.lua 的 actions 键）
   boxW = 72,
   boxH = 56,
   bgColor = { 250, 250, 250, 255 },
@@ -111,6 +123,8 @@ M.Entities = {
     width = 170,
     height = 34,
     tiltUpDeg = 24, -- 相对地表的上扬倾角（度）
+    seed = 11,      -- 坐标哈希盐：改它 = 换一批跳台位置（石头避让会自动跟随，不用同步改）
+    safeX = 300,    -- 出生点前多少 px 内不生成跳台（避免开局撞台）
     bgColor = { 245, 178, 42, 255 },
     fontColor = { 40, 28, 10, 255 },
   },
@@ -122,6 +136,11 @@ M.Entities = {
     minSpacing = 410,
     width = 64,
     height = 50,
+    seed = 21,          -- 坐标哈希盐：改它 = 换一批石头位置
+    safeX = 420,        -- 出生点前多少 px 内不生成石头
+    rampGuard = 140,    -- 石头与跳台的额外避让间距（px）：跳台半宽 + 石头半宽 + 该值 = 安全区
+    rampNudge = 40,     -- 被跳台挤开后向右顺延的兜底偏移（px）
+    sinkRatio = 0.45,   -- 垂直摆放比例：0.5 = 中心贴地表，越小埋得越深
     bgColor = { 120, 128, 138, 255 },
     fontColor = { 255, 255, 255, 255 },
   },
@@ -136,13 +155,13 @@ M.Entities = {
     firstSpawnX = 620, -- 开局第一只野生企鹅刷出位置（方便开局即可追上骑乘）
     width = 66,
     height = 54,
-    wild = {            -- 地图上未被骑乘时的自主运动参数（比玩家慢，便于追上骑乘）
+    wild = {            -- 地图上未被骑乘时的自主运动参数：与角色完全同一套模型，只是加速度更小
+      initExtraY = 0,   -- 刷出时的离地高度（px）：0 = 贴地刷出
       initVx = 170,     -- 刷出初速（px/s）
       accelX = 55,      -- 野生巡航固有加速度（px/s²）
-      minSpeedX = 150,  -- 野生最低巡航速（px/s）
-      maxSpeedX = 240,  -- 野生最高巡航速（px/s）
       slopeBoost = 160, -- 野生下坡切线加速系数
       gravity = -1650,  -- 重力（飞行坐骑可设 0）
+      -- 最高速度不在这里配：运行期取 Physics.baseMaxSpeedX * Physics.wildSpeedRatio
     },
     bgColor = { 52, 152, 219, 255 },
     fontColor = { 255, 255, 255, 255 },
@@ -173,7 +192,8 @@ M.Entities = {
 
 -- ===== 调试开关 =====
 M.Debug = {
-  countVerbose = false, -- true = 每次占用/归还名额都打一行日志（压测时刷屏，平时关）
+  countVerbose = false,     -- true = 每次占用/归还名额都打一行日志（压测时刷屏，平时关）
+  countLogInterval = 2,     -- 计数快照日志间隔（秒）
 }
 
 -- 预期建池报齐数量（4 个地形块 + 1 个角色本体）
@@ -249,6 +269,23 @@ end
 -- 确定性坐标哈希（纯函数，全模块复用）
 function M.Hash(x, salt)
   return frac(math.sin(x * 12.9898 + (salt or 1) * 78.233) * 43758.5453)
+end
+
+-- 某段地形上跳台的 X 坐标清单（纯函数）。
+-- 跳台管理器自产、石头管理器避让都调用这一份 ⇒ 位置计算只有一处，不会漂移。
+function M.RampSlots(x0, x1)
+  local E = M.Entities.Ramp
+  local out = {}
+  if M.Hash(x0, E.seed + 5) > E.spawnChance then return out end
+  local count = 1 + math.floor(M.Hash(x0, E.seed + 6) * E.maxPerChunk)
+  local halfW = E.width * 0.5
+  local x = math.max(x0, E.safeX) + halfW + M.Hash(x0, E.seed + 1) * E.minSpacing * 0.5
+  for _ = 1, count do
+    if x > x1 - halfW then break end
+    out[#out + 1] = x
+    x = x + E.minSpacing
+  end
+  return out
 end
 
 local function pickProto(r, prevName)
@@ -406,12 +443,26 @@ end
 
 -- 根据坐骑位掩码取最靠前（最低位）坐骑配置
 function M.GetBottomMount(mountMask)
-  if not mountMask or mountMask == 0 then return nil end
+  if mountMask == 0 then return nil end
   -- 按 level 从小到大顺序检查
   if (mountMask % (M.Mounts.Penguin.bit * 2)) >= M.Mounts.Penguin.bit then
     return M.Mounts.Penguin
   end
   return nil
+end
+
+-- 根据坐骑位掩码取最靠前（最低位）能挡伤的坐骑配置（撞石头时优先消耗它）
+-- 由配置的 canBlockDamage 决定，新增坐骑不用改这里的代码。
+function M.GetBlockingMount(mountMask)
+  if mountMask == 0 then return nil end
+  local best, bestLevel = nil, 1e9
+  for _, m in pairs(M.Mounts) do
+    if m.canBlockDamage and m.level and m.level < bestLevel
+      and (mountMask % (m.bit * 2)) >= m.bit then
+      best, bestLevel = m, m.level
+    end
+  end
+  return best
 end
 
 -- ===== 共用 2D SAT 碰撞数学工具（TerrainChunk 与 FrontRoot 共用，零重复）=====
@@ -447,7 +498,7 @@ end
 
 -- 构建旋转矩形 OBB 的 4 顶点平铺表（逆时针为正，y 向上）
 function M.BuildOBB(cx, cy, halfW, halfH, rotDeg)
-  local rad = math.rad(rotDeg or 0)
+  local rad = math.rad(rotDeg)
   local co, si = math.cos(rad), math.sin(rad)
   return {
     cx - halfW * co + halfH * si, cy - halfW * si - halfH * co,

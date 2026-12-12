@@ -26,19 +26,13 @@ local CONFIG = {
 }
 
 function OnInit()
-    local parentCtl = script.object.parent
-    local front = parentCtl and parentCtl:GetScripts()[1]
-    if front == nil then
-        print('[PENGUIN] 未找到 FrontRoot 脚本，企鹅不生效')
-        return
-    end
-    local selfHandle = script.object:GetScripts()[1] or script
+    local front = script.object.parent:GetScripts()[1]
+    local selfHandle = script.object:GetScripts()[1]
     front:Invoke('RegisterEntityManager', selfHandle, CONFIG)
 end
 
 -- 天蓝底白字占位（由 FrontRoot 动态池激活时调用）
 function Render(ctrl, collider, item, localX, localY, slopeDeg)
-    if ctrl == nil then return end
     local bg, fg = E.bgColor, E.fontColor
     ctrl.text = '企鹅'
     ctrl.fontSize = 20
@@ -51,9 +45,6 @@ end
 
 -- 捡企鹅：通知角色换上坐骑（rootObj = FrontRoot 控件）
 function OnCollide(rootObj, ctrl, collider, data, cx, cy)
-    local charCtl = rootObj and rootObj:GetChild('Character')
-    local ch = charCtl and charCtl:GetScripts()[1]
-    if ch ~= nil then
-        ch:Invoke('OnEntityInteract', 'pickup_penguin', data)
-    end
+    local ch = rootObj:GetChild('Character'):GetScriptByPath('FrontLayer/Character')
+    ch:Invoke('OnEntityInteract', 'pickup_penguin', data)
 end

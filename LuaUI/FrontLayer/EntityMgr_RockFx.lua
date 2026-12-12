@@ -18,13 +18,8 @@ local CONFIG = {
 }
 
 function OnInit()
-    local parentCtl = script.object.parent
-    local front = parentCtl and parentCtl:GetScripts()[1]
-    if front == nil then
-        print('[ROCKFX] 未找到 FrontRoot 脚本，碎石特效不生效')
-        return
-    end
-    local selfHandle = script.object:GetScripts()[1] or script
+    local front = script.object.parent:GetScripts()[1]
+    local selfHandle = script.object:GetScripts()[1]
     front:Invoke('RegisterEntityManager', selfHandle, CONFIG)
 end
 
@@ -35,7 +30,6 @@ end
 
 -- 亮橙底白字占位
 function Render(ctrl, collider, item, localX, localY, slopeDeg)
-    if ctrl == nil then return end
     local bg, fg = E.bgColor, E.fontColor
     ctrl.text = '碎石!'
     ctrl.fontSize = 22
@@ -44,5 +38,5 @@ function Render(ctrl, collider, item, localX, localY, slopeDeg)
     ctrl.horizontalAlignment = Enum.TextHorizontalAlignment.Middle
     ctrl.verticalAlignment = Enum.TextVerticalAlignment.Middle
     ctrl:SetVisible(true)
-    print(string.format('[ROCKFX] 播放碎石特效 local=(%.0f,%.0f) dur=%.2fs', localX or 0, localY or 0, E.duration))
+    print(string.format('[ROCKFX] 播放碎石特效 local=(%.0f,%.0f) dur=%.2fs', localX, localY, E.duration))
 end
