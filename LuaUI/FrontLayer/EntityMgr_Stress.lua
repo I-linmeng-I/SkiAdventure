@@ -10,11 +10,11 @@ local SEED = 61
 
 -- 从容器名推出本实例的种类标识与哈希盐，保证同一次运行里每份实例行为独立且可复现
 local function idFromName(name)
-    local n = tonumber(string.match(tostring(name or ''), '(%d+)$')) or 1
+    local n = tonumber(string.match(name, '(%d+)$'))
     return 'stress' .. n, n
 end
 
-local myId, myIndex = nil, 1
+local myId, myIndex
 local cfgCache = nil
 
 local function config()
@@ -38,19 +38,14 @@ end
 
 function OnInit()
     local c = config()
-    local parentCtl = script.object.parent
-    local front = parentCtl and parentCtl:GetScripts()[1]
-    if front == nil then
-        print('[STRESS] 未找到 FrontRoot 脚本，' .. c.id .. ' 不生效')
-        return
-    end
-    local selfHandle = script.object:GetScripts()[1] or script
+    local front = script.object.parent:GetScripts()[1]
+    local selfHandle = script.object:GetScripts()[1]
     front:Invoke('RegisterEntityManager', selfHandle, c)
 end
 
 -- 产出（自产清单）：一次调用里完成"要不要出、摆在哪"（本品种每块最多 1 个）
 function Produce(x0, x1, summary, quota)
-    if quota == nil or quota <= 0 then return {} end
+    if quota <= 0 then return {} end
     local c = config()
     local salt = SEED + myIndex * 7
     if W.Hash(x0, salt) > c.spawnChance then return {} end
@@ -60,9 +55,8 @@ function Produce(x0, x1, summary, quota)
 end
 
 function Render(ctrl, collider, item, localX, localY, slopeDeg)
-    if ctrl == nil then return end
     local bg, fg = E.bgColor, E.fontColor
-    ctrl.text = tostring(myId or 'S')
+    ctrl.text = tostring(myId)
     ctrl.fontSize = 14
     ctrl.bgColor = Color.FromRGBA(bg[1], bg[2], bg[3], bg[4])
     ctrl.fontColor = Color.FromRGBA(fg[1], fg[2], fg[3], fg[4])

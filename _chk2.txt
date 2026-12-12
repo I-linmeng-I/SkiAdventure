@@ -1,0 +1,10 @@
+﻿40: local readyNames = {}
+41: local readyCount = 0
+71: local gFrozen = true             -- 本帧冻结状态（开局冻结，建池报齐后由 ReportPoolReady 解冻）
+876: function ReportPoolReady(name)
+877:     if readyNames[name] then return end
+878:     readyNames[name] = true
+879:     readyCount = readyCount + 1
+880:     print(string.format('[FRONT] 建池汇报 %s (%d/%d)', tostring(name), readyCount, WC.ReadyTargetCount))
+881:     if readyCount >= WC.ReadyTargetCount then
+884:         print(string.format('[FRONT] 建池报齐(%d/%d)，自动解冻开始滑行', readyCount, WC.ReadyTargetCount))

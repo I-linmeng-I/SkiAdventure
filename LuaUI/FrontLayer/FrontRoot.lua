@@ -2,6 +2,7 @@
 -- 环境黑板 + 角色/动态坐骑共用物理步进 stepBody + 高空镜头缩放/上移 + 4 块滚动/回绕 + 动态坐骑直挂对象池。
 -- 环境黑板只在内部修改，对外仅暴露只读查询（零表分配多返回值）。
 -- ⚠️ 对外函数必须是裸全局函数 —— Invoke 按函数名查找，写成 local 找不到。
+-- ⚠️ 冻结与局内计时**不归本脚本持有**，真相在上一层 WorldRoot 的 GlobalRoot.lua，这里只是每帧同步的镜像。
 
 local WC = require('WorldConfig')
 local P = WC.Physics
@@ -14,20 +15,18 @@ local SurfaceNormalAt = WC.SurfaceNormalAt
 local SatHit = WC.SatHit
 local BuildOBB = WC.BuildOBB
 local CHUNK_N = #T.chunks
-local INIT_VX = 360 -- 开局初速（px/s）
 
 -- ===== 环境黑板（仅内部修改）=====
-local frozen = true            -- 开局冻结，4 块 + 角色建池报齐后解冻
-local timerMin, timerMs = 0, 0 -- 全局双段计时器
 local playerBody = {           -- 角色运动体（与动态坐骑共用 stepBody）
     worldX = 0,
     extraY = 0,
-    vx = INIT_VX,
+    vx = P.initVx,
     vy = 0,
     grounded = true,
     onRamp = false,
     supportNx = 0,
     supportNy = 1,
+    forceDeg = 0,              -- 合力方向（开局与角色 rotDeg=0 同源；stepBody 每帧覆写）
     ignoreStatic = false,
 }
 local scroll = 0               -- 画布中心世界 x
@@ -66,6 +65,28 @@ local jumpCd = 0
 local charHandle = nil
 local lastCharPoly = nil -- 角色本帧 4 顶点 OBB（供动态坐骑 SAT 复用）
 
+-- ===== 全局状态镜像（冻结 / 局内计时）=====
+-- 所有权在上一层容器 WorldRoot 的 GlobalRoot.lua：暂停与时间会被无数系统依赖或修改，不能关在环境容器里。
+-- 这里只做"每帧同步一次 + 对外转发"，冻结与计时的真相不在本脚本。
+local globalHandle = nil
+local gFrozen = true             -- 本帧冻结状态（开局冻结，建池报齐后由 ReportPoolReady 解冻）
+local gTimerMin, gTimerMs = 0, 0 -- 本帧局内计时
+
+-- 上层全局脚本句柄：父容器上挂着 GlobalRoot，父脚本 OnInit 早于子脚本 ⇒ 取一次即可
+local function getGlobal()
+    if globalHandle == nil then globalHandle = script.object.parent:GetScriptByPath('GlobalLayer/GlobalRoot') end
+    return globalHandle
+end
+
+local function callGlobal(name, ...)
+    return getGlobal():Invoke(name, ...)
+end
+
+-- 每帧开头同步一次：本帧所有判定与查询都读这份镜像，避免每处都跨脚本取值
+local function syncGlobal()
+    gFrozen, gTimerMin, gTimerMs = callGlobal('QueryGlobalState')
+end
+
 -- 取包含世界 x 的当前活跃地形块
 local function findChunk(px)
     for i = 1, #chunks do
@@ -74,13 +95,9 @@ local function findChunk(px)
     end
 end
 
--- 惰性获取角色脚本句柄（父脚本 OnInit 早于子脚本 ⇒ 取到即缓存）
+-- 惰性获取角色脚本句柄（同一容器上还有 PixelPlayer，所以必须按路径取，不能取 GetScripts()[1]）
 local function getCharacter()
-    if charHandle ~= nil then return charHandle end
-    local ok, ctl = pcall(script.object.GetChild, script.object, 'Character')
-    if not ok or ctl == nil then return nil end
-    local ok2, handles = pcall(ctl.GetScripts, ctl)
-    if ok2 and handles ~= nil and handles[1] ~= nil then charHandle = handles[1] end
+    if charHandle == nil then charHandle = script.object:GetChild('Character'):GetScriptByPath('FrontLayer/Character') end
     return charHandle
 end
 
@@ -89,8 +106,8 @@ local function getViewBounds()
     local charX = chunkW * T.playerAnchorX
     local frontX = charX * (1 - camScale)
     local inv = 1 / math.max(camScale, 0.25)
-    local viewLeft = scroll + (-chunkW * 0.5 - frontX) * inv - 60
-    local viewRight = scroll + (chunkW * 0.5 - frontX) * inv + 120
+    local viewLeft = scroll + (-chunkW * 0.5 - frontX) * inv - T.viewMarginLeft
+    local viewRight = scroll + (chunkW * 0.5 - frontX) * inv + T.viewMarginRight
     return viewLeft, viewRight, frontX
 end
 
@@ -125,34 +142,99 @@ local function placeChunks()
         local c = chunks[i]
         c.ctl.anchoredPositionX = c.x0 + chunkW * 0.5 - scroll
         c.ctl.anchoredPositionY = y
-        if c.fit == nil then
-            local ok, handles = pcall(c.ctl.GetScripts, c.ctl)
-            if ok and handles ~= nil then c.fit = handles[1] end
-        end
+        if c.fit == nil then c.fit = c.ctl:GetScriptByPath('FrontLayer/TerrainChunk') end
         if c.fitted then
             if c.x0 + chunkW < viewLeft then
                 c.x0 = c.x0 + span
                 c.fitted = false
                 print(string.format('[FRONT] 回绕 -> x0=%d (scale=%.2f)', math.floor(c.x0), camScale))
             end
-        elseif c.fit ~= nil and pcall(c.fit.Invoke, c.fit, 'Fit', c.x0) then
+        else
+            c.fit:Invoke('Fit', c.x0)
             c.fitted = true
         end
     end
 end
 
+-- ===== 转向 / 对齐度 / 唯一惩罚函数（角色与野生坐骑共用同一套，见 技术文档/角色运动与碰撞.md）=====
+-- 铁律：全部减速只走 applyPenalty 一条路径；加速度只改速度长度、不改方向。
+
+local function normDeg(d)
+    d = d % 360
+    if d > 180 then d = d - 360 end
+    return d
+end
+
+-- 限幅转向：单帧最多转 step 度，不越过目标（偏差不足一个步长时直接到位）
+local function turnToward(curDeg, targetDeg, step)
+    local diff = normDeg(targetDeg - curDeg)
+    if diff > step then diff = step elseif diff < -step then diff = -step end
+    return normDeg(curDeg + diff)
+end
+
+-- 对齐度 0~1：朝向与合力方向夹角 0° → 1，180° → 0（点积线性映射，不判「是否头着地」）
+local function alignOf(curDeg, forceDeg)
+    return math.cos(math.rad(normDeg(curDeg - forceDeg))) * 0.5 + 0.5
+end
+
+-- 合力方向（只有环境主控能算）：跳台取板面切线 / 贴地取坡向 / 空中取当前运动方向
+local function forceDegOf(body, hitGround, hitRamp, satNx, satNy, px)
+    if hitRamp then
+        local tx, ty = satNy, -satNx
+        if tx < 0.05 then tx, ty = 1, 0 end
+        return math.deg(math.atan(ty, tx))
+    end
+    if hitGround then
+        return -SlopeDegAt(px)
+    end
+    if body.vx * body.vx + body.vy * body.vy > 1 then
+        return math.deg(math.atan(body.vy, body.vx))
+    end
+    return body.forceDeg
+end
+
+-- 唯一的碰撞惩罚：按强度等比缩短速度向量（方向不变），强度 1 → 归零
+local function applyPenalty(body, strength)
+    if strength <= 0 then return end
+    local k = 1 - strength
+    if k < 0 then k = 0 end
+    body.vx, body.vy = body.vx * k, body.vy * k
+end
+
+-- 固有加速度：沿当前速度方向只改长度；到上限即停；最低 0；超速按回落速率降回上限
+local function pushSpeed(body, accel, maxSpeed, dt)
+    local sp = math.sqrt(body.vx * body.vx + body.vy * body.vy)
+    local ux, uy = 1, 0
+    if sp > 1e-6 then ux, uy = body.vx / sp, body.vy / sp end
+
+    if accel ~= 0 and not (accel > 0 and sp >= maxSpeed) then
+        local ns = sp + accel * dt
+        if ns < 0 then ns = 0 end -- 最低速度 0：不做反向加速
+        body.vx, body.vy = ux * ns, uy * ns
+        sp = ns
+    end
+
+    if sp > maxSpeed then -- 超速（坐骑失效 / 落地继承）：按回落速率慢慢降回
+        local ns = sp - P.overSpeedFallRate * dt
+        if ns < maxSpeed then ns = maxSpeed end
+        body.vx, body.vy = ux * ns, uy * ns
+    end
+end
+
 -- ===== 统一物理步进函数（角色与所有动态野生坐骑共用）=====
--- body: { worldX, extraY, vx, vy, grounded, onRamp, supportNx, supportNy, ignoreStatic }
--- motion: { accelX, minSpeedX, maxSpeedX, slopeBoost, gravity, sumAx, sumAy, dvx, dvy }
+-- body: { worldX, extraY, vx, vy, grounded, onRamp, supportNx, supportNy, forceDeg, ignoreStatic }
+-- motion: { accelX, maxSpeed, slopeBoost, gravity, sumAx, sumAy, dvx, dvy }
+--   调用方负责「是否已对齐」的门控：未转正就把 accelX / slopeBoost 传 0
 -- contact: { hitGround, hitRamp, satNx, satNy, rampTopOffsetY }（动态坐骑 ignoreStatic=true 时传 nil）
--- 返回 landed（本帧是否刚刚落地）, dx（本帧水平位移）
+-- 返回 landed（本帧是否刚刚落地）, dx（本帧水平位移）, landSpeed（触地瞬间的速度长度）
 local function stepBody(body, dt, motion, contact)
+    local landSpeed = 0
     local prevGrounded, prevOnRamp = body.grounded, body.onRamp
     local px = body.worldX
     local localSlopeDeg = SlopeDegAt(px)
 
     local hitGround, hitRamp, satNx, satNy, rampTopOffsetY
-    if body.ignoreStatic or contact == nil then
+    if body.ignoreStatic then
         -- 动态坐骑：直接穿过所有固定实体，仅受地形重力与地表支撑力
         hitGround = body.extraY <= 0 and body.vy <= 0
         hitRamp = false
@@ -161,18 +243,18 @@ local function stepBody(body, dt, motion, contact)
     else
         hitGround = contact.hitGround
         hitRamp = contact.hitRamp
-        satNx = contact.satNx or 0
-        satNy = contact.satNy or 1
-        rampTopOffsetY = contact.rampTopOffsetY or 0
+        satNx = contact.satNx
+        satNy = contact.satNy
+        rampTopOffsetY = contact.rampTopOffsetY
     end
 
-    local accelX = motion.accelX or 0
+    local accelX = motion.accelX
     if hitGround then
-        accelX = accelX + (motion.slopeBoost or 0) * math.sin(math.rad(localSlopeDeg))
+        accelX = accelX + motion.slopeBoost * math.sin(math.rad(localSlopeDeg))
     end
 
-    body.vx = body.vx + (motion.dvx or 0)
-    body.vy = body.vy + (motion.dvy or 0)
+    body.vx = body.vx + motion.dvx
+    body.vy = body.vy + motion.dvy
 
     local landed = false
     if hitRamp and body.vy <= P.jumpImpulseVy * 0.5 then
@@ -188,7 +270,10 @@ local function stepBody(body, dt, motion, contact)
             print(string.format('[FRONT] 上跳台 x=%.0f vx=%.0f vy=%.0f', px, body.vx, body.vy))
         end
     elseif hitGround and body.vy <= 0 then
-        if not prevGrounded then landed = true end
+        if not prevGrounded then
+            landed = true
+            landSpeed = math.sqrt(body.vx * body.vx + body.vy * body.vy) -- 触地前速度：落地继承用
+        end
         body.extraY, body.vy = 0, 0
         body.grounded, body.onRamp = true, false
         body.supportNx, body.supportNy = SurfaceNormalAt(px)
@@ -199,14 +284,16 @@ local function stepBody(body, dt, motion, contact)
             print(string.format('[FRONT] 离跳台飞出 vx=%.0f vy=%.0f extraY=%.0f', body.vx, body.vy, body.extraY))
         end
         local grav = motion.gravity
-        if grav == nil then grav = P.gravity end
-        body.vy = body.vy + (grav + (motion.sumAy or 0)) * dt
+        body.vy = body.vy + (grav + motion.sumAy) * dt
         body.extraY = body.extraY + body.vy * dt
         body.onRamp = false
         body.supportNx, body.supportNy = 0, 0
         if body.extraY <= 0 and body.vy <= 0 then
+            if not prevGrounded then
+                landed = true
+                landSpeed = math.sqrt(body.vx * body.vx + body.vy * body.vy) -- 触地前速度：落地继承用
+            end
             body.extraY, body.vy = 0, 0
-            if not prevGrounded then landed = true end
             body.grounded = true
             body.supportNx, body.supportNy = SurfaceNormalAt(px)
         else
@@ -214,61 +301,40 @@ local function stepBody(body, dt, motion, contact)
         end
     end
 
-    body.vx = body.vx + (accelX + (motion.sumAx or 0)) * dt
-    local minVx = motion.minSpeedX or 0
-    local maxVx = motion.maxSpeedX or 1e9
-    if body.vx < minVx then body.vx = minVx end
-    if body.vx > maxVx then body.vx = maxVx end
+    -- 固有加速度：只改速度长度不改方向；到上限即停；最低 0；超速按回落速率降回
+    pushSpeed(body, accelX + motion.sumAx, motion.maxSpeed, dt)
+
     local dx = body.vx * dt
     body.worldX = body.worldX + dx
-    return landed, dx
+    body.forceDeg = forceDegOf(body, hitGround, hitRamp, satNx, satNy, px)
+    return landed, dx, landSpeed
 end
 
 -- 角色一帧物理步进（产出本帧世界基准 scroll / groundY / extraY 与角色 OBB）
 local function stepPlayerPhysics(dt)
     local px = playerBody.worldX
 
-    -- ① 角色物理快照：零 GC 多返回值；未就绪用默认矩形兜底
-    local rotDeg, mountMask, stunned = 0, 0, false
-    local p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y
+    -- ① 角色物理快照：零 GC 多返回值
     local ch = getCharacter()
-    if ch then
-        local ok, r, m, s, ax1, ay1, ax2, ay2, ax3, ay3, ax4, ay4 =
-            pcall(ch.Invoke, ch, 'QueryCharacterPhysics')
-        if ok then
-            rotDeg, mountMask, stunned = r, m, s
-            p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y = ax1, ay1, ax2, ay2, ax3, ay3, ax4, ay4
-        end
-    end
-    if p1x == nil then
-        local hw, hh = WC.Character.boxW * 0.5, WC.Character.boxH
-        p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y = -hw, 0, -hw, hh, hw, hh, hw, 0
-    end
+    local rotDeg, mountMask, p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y =
+        ch.Invoke(ch, 'QueryCharacterPhysics')
     lastCharPoly = { p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y }
-    charMountMask = mountMask or 0 -- 骑乘对账用：角色此刻骑着哪几种坐骑
+    charMountMask = mountMask -- 骑乘对账用：角色此刻骑着哪几种坐骑
 
     -- ② 活跃块 SAT：着地 / 跳台 / 支撑力方向 / 跳台面抬升
-    local hitGround, hitRamp, satNx, satNy, rampTopOffsetY
     local c = findChunk(px)
-    if c and c.fit then
-        local ok, g, r, nx, ny, ro = pcall(c.fit.Invoke, c.fit, 'CheckSAT',
-            p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y, px, playerBody.extraY, playerBody.grounded)
-        if ok then hitGround, hitRamp, satNx, satNy, rampTopOffsetY = g, r, nx, ny, ro end
-    end
-    if hitGround == nil then
-        hitGround = playerBody.extraY <= 0
-        hitRamp = false
-        satNx, satNy = SurfaceNormalAt(px)
-        rampTopOffsetY = 0
-    end
+    local hitGround, hitRamp, satNx, satNy, rampTopOffsetY = c.fit:Invoke('CheckSAT',
+        p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y, px, playerBody.extraY, playerBody.grounded)
 
     -- ③ 汇总角色运动参数（使用骑乘加速度 rideAccelX，与野生巡航加速度分离）
+    --    「未对齐合力方向前不加速」：判定只有这一处（比角色朝向与合力方向），角色自己只做限幅转向
     local mount = WC.GetBottomMount(mountMask)
-    local accelX = P.baseAccelX + (mount and (mount.rideAccelX or mount.accelX) or 0)
+    local accelX = 0
     local maxVx = mount and (mount.rideMaxSpeedX or mount.maxSpeedX) or P.baseMaxSpeedX
-    if stunned then
-        accelX = accelX * 0.5
-        maxVx = maxVx * 0.5
+    local forceDeg = forceDegOf(playerBody, hitGround, hitRamp, satNx, satNy, px)
+    local aligned = math.abs(normDeg(rotDeg - forceDeg)) <= P.alignTolDeg
+    if aligned then
+        accelX = P.baseAccelX + (mount and (mount.rideAccelX or mount.accelX) or 0)
     end
 
     local sumAx, sumAy, dvx, dvy = 0, 0, 0, 0
@@ -281,11 +347,10 @@ local function stepPlayerPhysics(dt)
         dvy = dvy + tempImpulses[i].dvy
     end
 
-    local landed, dx = stepBody(playerBody, dt, {
+    local landed, dx, landSpeed = stepBody(playerBody, dt, {
         accelX = accelX,
-        minSpeedX = P.baseMinSpeedX,
-        maxSpeedX = maxVx,
-        slopeBoost = P.slopeBoost,
+        maxSpeed = maxVx,
+        slopeBoost = aligned and P.slopeBoost or 0,
         gravity = P.gravity,
         sumAx = sumAx,
         sumAy = sumAy,
@@ -300,19 +365,18 @@ local function stepPlayerPhysics(dt)
     })
     scroll = scroll + dx
 
-    -- ④ 落地姿势判定（读角色旋转角，与地表倾角比较）
-    if landed and ch then
-        local r = ((rotDeg + 180) % 360) - 180
-        local diff = math.abs(r + slopeDeg)
-        if diff > 180 then diff = 360 - diff end
-        local result = 'normal'
-        if diff > P.crashAngleDeg then
-            result = 'crash'
-            playerBody.vx = playerBody.vx * P.crashSpeedScale
-        end
-        print(string.format('[FRONT] 落地=%s rot=%.0f slope=%.0f diff=%.0f vx=%.0f', result, r, slopeDeg, diff,
-            playerBody.vx))
-        pcall(ch.Invoke, ch, 'OnLandingResult', result)
+    -- ④ 落地：先把速度方向转成坡向（继承空中速度），再按点积对齐度一次性削速
+    --    只有落地这一下继承；之后由 pushSpeed 的超速回落慢慢降回上限
+    if landed then
+        local sp = landSpeed * P.landingInheritScale
+        playerBody.vx = sp
+        playerBody.vy = 0
+        local align = alignOf(rotDeg, forceDeg)
+        local strength = (1 - align) * P.penaltyOnLand
+        applyPenalty(playerBody, strength)
+        print(string.format('[FRONT] 落地 rot=%.0f force=%.0f 对齐度=%.2f 惩罚=%.2f vx=%.0f 继承=%.0f',
+            normDeg(rotDeg), forceDeg, align, strength, playerBody.vx, sp))
+        ch:Invoke('OnLandingResult', 'land')
     end
 
     tempAccels = {}
@@ -324,15 +388,12 @@ end
 local function ensureDynPoolSlots(pool)
     if pool.built then return end
     local cfg = pool.cfg
-    local cap = cfg.maxActive or 4
-    local w, h = cfg.width or 66, cfg.height or 54
+    local cap = cfg.maxActive
+    local w, h = cfg.width, cfg.height
     for i = 1, cap do
-        local okV, vis = pcall(game.InstantiateClientUIControl, TPL.BoxText, script.object)
-        local okC, col = true, nil
-        if cfg.hasCollider ~= false then
-            okC, col = pcall(game.InstantiateClientUIControl, TPL.Collider, script.object)
-        end
-        if not okV or vis == nil or not okC then return end
+        local vis = game.InstantiateClientUIControl(TPL.BoxText, script.object)
+        local col = nil
+        if cfg.hasCollider then col = game.InstantiateClientUIControl(TPL.Collider, script.object) end
         vis:SetActive(true)
         vis.sizeDeltaX = w
         vis.sizeDeltaY = h
@@ -349,7 +410,7 @@ local function ensureDynPoolSlots(pool)
             active = false,
             halfW = w * 0.5,
             halfH = h * 0.5,
-            offsetY = cfg.offsetY or (h * 0.5),
+            offsetY = cfg.offsetY,
             rotDeg = 0,
             cx = 0,
             cy = 0,
@@ -362,6 +423,7 @@ local function ensureDynPoolSlots(pool)
                 onRamp = false,
                 supportNx = 0,
                 supportNy = 1,
+                forceDeg = 0,
                 ignoreStatic = true,
             },
         }
@@ -371,8 +433,8 @@ end
 
 local function recycleDynSlot(pool, slot, reason)
     slot.active = false
-    if slot.visual ~= nil then slot.visual:SetVisible(false) end
-    if slot.collider ~= nil then slot.collider:SetVisible(false) end
+    slot.visual:SetVisible(false)
+    if slot.collider ~= nil then slot.collider:SetVisible(false) end -- 无碰撞箱的品种没有碰撞槽
     if reason == '被骑乘' then
         -- 被角色骑走：同一份坐骑换了个宿主，仍在场 ⇒ 不还名额，只把这份标记成"骑乘态"
         mountRidden[pool.id] = 1
@@ -403,11 +465,11 @@ local function activateDynSlot(pool, spawnX)
     if slot == nil then return false end
 
     local cfg = pool.cfg
-    local wild = cfg.wild or {}
+    local wild = cfg.wild
     local b = slot.body
     b.worldX = spawnX
-    b.extraY = wild.initExtraY or 0
-    b.vx = wild.initVx or 170
+    b.extraY = wild.initExtraY
+    b.vx = wild.initVx
     b.vy = 0
     b.grounded = (b.extraY <= 0)
     b.onRamp = false
@@ -421,22 +483,17 @@ local function activateDynSlot(pool, spawnX)
     local localY = HeightAt(spawnX) + b.extraY + slot.offsetY - groundY - playerBody.extraY + surfaceOffset
     slot.cx, slot.cy, slot.rotDeg = localX, localY, -deg
 
-    if slot.visual ~= nil then
-        slot.visual.anchoredPositionX = localX
-        slot.visual.anchoredPositionY = localY
-        slot.visual.localRotationZ = slot.rotDeg
-        slot.visual:SetVisible(true)
-    end
+    slot.visual.anchoredPositionX = localX
+    slot.visual.anchoredPositionY = localY
+    slot.visual.localRotationZ = slot.rotDeg
+    slot.visual:SetVisible(true)
     if slot.collider ~= nil then
         slot.collider.anchoredPositionX = localX
         slot.collider.anchoredPositionY = localY
         slot.collider.localRotationZ = slot.rotDeg
         slot.collider:SetVisible(true)
     end
-    if pool.handle ~= nil then
-        pcall(pool.handle.Invoke, pool.handle, 'Render', slot.visual, slot.collider, { worldX = spawnX }, localX, localY,
-            deg)
-    end
+    pool.handle:Invoke('Render', slot.visual, slot.collider, { worldX = spawnX }, localX, localY, deg)
     print(string.format('[DYN:%s] 刷出 x=%.0f vx=%.0f', pool.id, spawnX, b.vx))
     return true
 end
@@ -446,7 +503,7 @@ end
 local function reconcileMounts()
     for i = 1, #dynPools do
         local pool = dynPools[i]
-        local bit = pool.cfg and pool.cfg.mountBit
+        local bit = pool.cfg.mountBit
         if bit ~= nil then
             local wearing = math.floor(charMountMask / bit) % 2 == 1
             local has = mountRidden[pool.id] or 0
@@ -469,26 +526,22 @@ local function stepDynamicEntities(dt)
 
     -- 角色 OBB 水平包围（粗筛用，直接复用 FrontRoot 局部坐标）
     local poly = lastCharPoly
-    local charCx, charHalfW = chunkW * T.playerAnchorX, WC.Character.boxW * 0.5
-    if poly ~= nil then
-        local mnX, mxX = poly[1], poly[1]
-        charCx = 0
-        for i = 1, 8, 2 do
-            charCx = charCx + poly[i] * 0.25
-            if poly[i] < mnX then mnX = poly[i] end
-            if poly[i] > mxX then mxX = poly[i] end
-        end
-        charHalfW = (mxX - mnX) * 0.5
+    local charCx, mnX, mxX = 0, poly[1], poly[1]
+    for i = 1, 8, 2 do
+        charCx = charCx + poly[i] * 0.25
+        if poly[i] < mnX then mnX = poly[i] end
+        if poly[i] > mxX then mxX = poly[i] end
     end
+    local charHalfW = (mxX - mnX) * 0.5
 
     for pIdx = 1, #dynPools do
         local pool = dynPools[pIdx]
         ensureDynPoolSlots(pool)
         if pool.built then
             local cfg = pool.cfg
-            local wild = cfg.wild or {}
-            local minSp = cfg.minSpacing or 1050
-            local maxSp = cfg.maxSpacing or 1650
+            local wild = cfg.wild
+            local minSp = cfg.minSpacing
+            local maxSp = cfg.maxSpacing
 
             -- ① 右侧游标刷出（确定性哈希间距）
             while pool.nextSpawnX <= viewRight do
@@ -504,31 +557,51 @@ local function stepDynamicEntities(dt)
             end
 
             -- ② 活跃槽位：共用 stepBody → 贴合本帧地形基准 → 出左屏入池 → 角色 SAT 拾取
-            local motion = {
-                accelX = wild.accelX or 55,
-                minSpeedX = wild.minSpeedX or 150,
-                maxSpeedX = wild.maxSpeedX or 240,
-                slopeBoost = wild.slopeBoost or 160,
+            --    野生坐骑与角色完全同源：限幅转向 + 对齐门槛（未转正不加速），上限取角色基础速 × 系数
+            local wildMaxSp = P.baseMaxSpeedX * P.wildSpeedRatio
+            local wildAccelX = wild.accelX
+            local wildBoost = wild.slopeBoost
+            local turnStep = P.turnDegPerSec * dt
+            local motionGo = {
+                accelX = wildAccelX,
+                maxSpeed = wildMaxSp,
+                slopeBoost = wildBoost,
                 gravity = wild.gravity,
+                sumAx = 0,
+                sumAy = 0,
+                dvx = 0,
+                dvy = 0,
+            }
+            local motionStop = {
+                accelX = 0,
+                maxSpeed = wildMaxSp,
+                slopeBoost = 0,
+                gravity = wild.gravity,
+                sumAx = 0,
+                sumAy = 0,
+                dvx = 0,
+                dvy = 0,
             }
             for sIdx = 1, #pool.slots do
                 local s = pool.slots[sIdx]
                 if s.active then
                     local b = s.body
-                    stepBody(b, dt, motion, nil)
+                    -- 自己的真实朝向：朝合力方向限幅转向，未对齐先不加速
+                    local bHitG = b.extraY <= 0 and b.vy <= 0
+                    local fDeg = forceDegOf(b, bHitG, false, b.supportNx, b.supportNy, b.worldX)
+                    s.rotDeg = turnToward(s.rotDeg, fDeg, turnStep)
+                    local aligned = math.abs(normDeg(fDeg - s.rotDeg)) <= P.alignTolDeg
+                    stepBody(b, dt, aligned and motionGo or motionStop, nil)
                     if b.worldX < viewLeft - s.halfW * 2 then
                         recycleDynSlot(pool, s, '出左屏')
                     else
-                        local deg = SlopeDegAt(b.worldX)
                         local localX = b.worldX - scroll
                         local localY = HeightAt(b.worldX) + b.extraY + s.offsetY + baseY
-                        local rotDeg = -deg
-                        s.cx, s.cy, s.rotDeg = localX, localY, rotDeg
-                        if s.visual ~= nil then
-                            s.visual.anchoredPositionX = localX
-                            s.visual.anchoredPositionY = localY
-                            s.visual.localRotationZ = rotDeg
-                        end
+                        local rotDeg = s.rotDeg -- 渲染直接用自己朝向，不再另算贴坡角
+                        s.cx, s.cy = localX, localY
+                        s.visual.anchoredPositionX = localX
+                        s.visual.anchoredPositionY = localY
+                        s.visual.localRotationZ = rotDeg
                         if s.collider ~= nil then
                             s.collider.anchoredPositionX = localX
                             s.collider.anchoredPositionY = localY
@@ -536,16 +609,14 @@ local function stepDynamicEntities(dt)
                         end
 
                         -- 角色 vs 动态坐骑 SAT 碰撞（零坐标转换，同在 FrontRoot 局部系）
-                        if poly ~= nil and cfg.hasCollider ~= false
+                        if cfg.hasCollider
                             and math.abs(charCx - localX) <= s.halfW + charHalfW then
                             local obb = BuildOBB(localX, localY, s.halfW, s.halfH, rotDeg)
                             if SatHit(poly, obb) then
                                 local hitX = b.worldX
                                 recycleDynSlot(pool, s, '被骑乘')
-                                if pool.handle ~= nil then
-                                    pcall(pool.handle.Invoke, pool.handle, 'OnCollide',
-                                        script.object, s.visual, s.collider, { worldX = hitX }, localX, localY)
-                                end
+                                pool.handle:Invoke('OnCollide',
+                                    script.object, s.visual, s.collider, { worldX = hitX }, localX, localY)
                             end
                         end
                     end
@@ -557,28 +628,21 @@ end
 
 function OnInit()
     script:EnableUpdate(true)
-    local ok, w = pcall(game.GetUICanvasSize)
-    if ok and type(w) == 'number' and w > 0 then chunkW = w end
+    chunkW = game.GetUICanvasSize()
     scroll = 0
     playerBody.worldX = chunkW * T.playerAnchorX
-    local n = 0
     for i = 1, CHUNK_N do
         local ctl = script.object:GetChild(T.chunks[i])
-        if ctl ~= nil then
-            ctl.sizeDeltaX = chunkW
-            n = n + 1
-            -- 起始覆盖画布中心两侧：x0 = -W, 0, W, 2W
-            chunks[n] = { ctl = ctl, fit = nil, x0 = (n - 2) * chunkW, fitted = false }
-        end
-    end
-    if n < CHUNK_N then
-        print(string.format('[FRONT] 只找到 %d/%d 个块容器（检查块容器名字）', n, CHUNK_N))
+        ctl.sizeDeltaX = chunkW
+        -- 起始覆盖画布中心两侧：x0 = -W, 0, W, 2W
+        chunks[i] = { ctl = ctl, fit = nil, x0 = (i - 2) * chunkW, fitted = false }
     end
 end
 
 function OnUpdate(dt)
     playerBody.worldX = scroll + chunkW * T.playerAnchorX
-    if frozen then -- 冻结期间仍要定位 4 块并触发首次 Fit（建池与首填不能等解冻）
+    syncGlobal() -- 冻结与计时取自上层的 GlobalRoot
+    if gFrozen then -- 冻结期间仍要定位 4 块并触发首次 Fit（建池与首填不能等解冻）
         groundY = HeightAt(playerBody.worldX)
         slopeDeg = SlopeDegAt(playerBody.worldX)
         placeChunks()
@@ -586,11 +650,7 @@ function OnUpdate(dt)
     end
 
     dt = math.min(dt, P.maxDt)
-    timerMs = timerMs + dt * 1000
-    if timerMs >= 60000 then
-        timerMin = timerMin + 1
-        timerMs = timerMs - 60000
-    end
+    -- 局内计时由 GlobalRoot 自己推进（时间不归环境容器，见 QueryGlobalState）
     jumpCd = math.max(0, jumpCd - dt)
 
     stepPlayerPhysics(dt)
@@ -605,7 +665,7 @@ function OnUpdate(dt)
     reconcileMounts()
 
     countLogTimer = countLogTimer + dt
-    if countLogTimer >= 2 then
+    if countLogTimer >= WC.Debug.countLogInterval then
         countLogTimer = 0
         DumpEntityCounts()
     end
@@ -623,9 +683,14 @@ function ApplyImpulse(dvx, dvy)
     tempImpulses[#tempImpulses + 1] = { dvx = dvx, dvy = dvy }
 end
 
+-- 撞实体：施加唯一惩罚函数（强度取配置固定值，与朝向无关 —— 撞石头不能用点积，见 §三）
+function ApplyCollisionPenalty()
+    applyPenalty(playerBody, P.penaltyOnRock)
+end
+
 -- 实体管理器登记（重复 id 直接拒绝；isDynamic=true 分流进 FrontRoot 动态对象池）
 function RegisterEntityManager(mgrHandle, config)
-    local id = config and config.id
+    local id = config.id
     for i = 1, #registry do
         if registry[i].id == id then
             print('[FRONT] 实体管理器重复登记：' .. tostring(id))
@@ -635,18 +700,18 @@ function RegisterEntityManager(mgrHandle, config)
     registry[#registry + 1] = { id = id, handle = mgrHandle, config = config }
     -- 数量黑板初始化：该种类从 0 起步；带 globalMax 的受跨块全局上限约束，没带的 = 不限
     entityCount[id] = 0
-    entityCap[id] = config and config.globalMax or nil
-    if config and config.isDynamic == true then
+    entityCap[id] = config.globalMax
+    if config.isDynamic == true then
         dynPools[#dynPools + 1] = {
             id = id,
             handle = mgrHandle,
             cfg = config,
             slots = {},
             built = false,
-            nextSpawnX = config.firstSpawnX or 620,
+            nextSpawnX = config.firstSpawnX,
             spawnIndex = 0,
         }
-        print(string.format('[FRONT] 登记动态实体池：%s (cap=%d)', tostring(id), config.maxActive or 4))
+        print(string.format('[FRONT] 登记动态实体池：%s (cap=%d)', tostring(id), config.maxActive))
     end
 end
 
@@ -703,12 +768,10 @@ end
 -- 返回同顺序的"实际给到"数量表（新建表返回，理由同 QueryQuotas）。
 function ReserveCounts(list)
     local granted = {}
-    if type(list) ~= 'table' then return granted end
     for i = 1, #list do
         local kind = list[i]
-        local want = kind and (kind.n or 0) or 0
-        if want < 0 then want = 0 end
-        local id = kind and kind.id
+        local want = kind.n
+        local id = kind.id
         local cap = entityCap[id]
         local cur = entityCount[id] or 0
         if cap ~= nil and cur + want > cap then want = cap - cur end
@@ -737,10 +800,9 @@ end
 
 -- 还（批量）：传一张 {{id, n}, ...}（n 省略即 1），一次把多品种的名额还掉（回绕丢弃上一轮时用）
 function ReleaseCounts(list)
-    if type(list) ~= 'table' then return end
     for i = 1, #list do
         local kind = list[i]
-        if kind ~= nil then ReleaseEntity(kind.id, kind.n) end
+        ReleaseEntity(kind.id, kind.n)
     end
 end
 
@@ -775,15 +837,17 @@ function ReportPoolReady(name)
     if readyNames[name] then return end
     readyNames[name] = true
     readyCount = readyCount + 1
+    print(string.format('[FRONT] 建池汇报 %s (%d/%d)', tostring(name), readyCount, WC.ReadyTargetCount))
     if readyCount >= WC.ReadyTargetCount then
-        frozen = false
+        callGlobal('SetFrozen', false) -- 解冻的真相在 GlobalRoot，本地只同步镜像
+        gFrozen = false
         print(string.format('[FRONT] 建池报齐(%d/%d)，自动解冻开始滑行', readyCount, WC.ReadyTargetCount))
     end
 end
 
 -- 玩家输入（同步 Invoke 分发）：未冻结 + 在地上 + 冷却结束 → 起跳
 function OnPlayerInput(isPressed)
-    if frozen or not isPressed then return end
+    if gFrozen or not isPressed then return end
     if not playerBody.grounded or jumpCd > 0 then return end
     jumpCd = P.jumpCooldown
     ApplyImpulse(0, P.jumpImpulseVy)
@@ -793,20 +857,23 @@ function OnPlayerInput(isPressed)
 end
 
 -- 只读查询环境黑板（零表分配）
+-- 冻结与计时是全局容器的状态，这里只回本帧镜像（签名与返回值个数保持不变，调用侧无需改动）
 function QueryEnvState()
-    return frozen, playerBody.grounded, slopeDeg, playerBody.vx, playerBody.vy, altitude, playerBody.onRamp, timerMin,
-        timerMs
+    return gFrozen, playerBody.grounded, slopeDeg, playerBody.vx, playerBody.vy, altitude, playerBody.onRamp, gTimerMin,
+        gTimerMs, playerBody.forceDeg
 end
 
 -- 只读查询当前视野与速度（供地形块按速度与镜头缩放自适应计算每帧回填列数）
 -- 返回：环境是否冻结, 角色当前水平速度, 视野左缘世界 x, 视野右缘世界 x, 当前缩放
 function QueryFitBudget()
     local viewLeft, viewRight = getViewBounds()
-    return frozen, playerBody.vx, viewLeft, viewRight, camScale
+    return gFrozen, playerBody.vx, viewLeft, viewRight, camScale
 end
 
+-- 设冻结：同时写全局容器与本帧镜像（真值以全局为准，下帧 syncGlobal 会覆盖本地）
 function SetEnvFrozen(flag)
-    frozen = flag and true or false
+    callGlobal('SetFrozen', flag)
+    gFrozen = flag and true or false
 end
 
 function PushTransientEvent(evtType, payload)
@@ -823,21 +890,23 @@ end
 -- 统一可传参初始化 / 重置一局状态（后续供全局游戏初始化与重开流程直接调用）
 function ResetRunState(params)
     WC.ResetTerrainCache()
-    local p = type(params) == 'table' and params or nil
-    scroll = (p and p.startScroll) or 0
+    local p = params or {}
+    scroll = p.startScroll or 0
     playerBody.worldX = scroll + chunkW * T.playerAnchorX
-    playerBody.vx = (p and p.initVx) or INIT_VX
+    playerBody.vx = p.initVx or P.initVx
     playerBody.vy = 0
     playerBody.extraY = 0
     playerBody.grounded, playerBody.onRamp = true, false
     playerBody.supportNx, playerBody.supportNy = 0, 1
+    playerBody.forceDeg = 0
     altitude = 0
     camScale, camOffsetY = 1, 0
     script.object.localScaleX = 1
     script.object.localScaleY = 1
     script.object.anchoredPositionX = 0
     script.object.anchoredPositionY = 0
-    timerMin, timerMs = 0, 0
+    callGlobal('ResetClock')
+    gTimerMin, gTimerMs = 0, 0
     jumpCd = 0
     tempAccels = {}
     tempImpulses = {}
@@ -856,7 +925,7 @@ function ResetRunState(params)
         for s = 1, #pool.slots do
             recycleDynSlot(pool, pool.slots[s], nil)
         end
-        pool.nextSpawnX = scroll + (pool.cfg.firstSpawnX or 620)
+        pool.nextSpawnX = scroll + pool.cfg.firstSpawnX
         pool.spawnIndex = 0
     end
 end

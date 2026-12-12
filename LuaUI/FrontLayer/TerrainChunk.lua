@@ -29,7 +29,6 @@ local entityPoolList = {} -- 建池 / 回填的遍历顺序
 local jobs = {}           -- 分帧建控任务 { pool, slot, kind = 'v' | 'c' }
 local jobCursor = 0
 local bootPhase = 'cols'  -- cols → fetch → ents → done
-local failStreak = 0
 
 local ready = false
 local pendingX0 = nil
@@ -49,9 +48,7 @@ local effects = {}        -- 一次性特效倒计时 { ctrl, t }
 local parentScript = nil
 
 local function getParent()
-    if parentScript ~= nil then return parentScript end
-    local ok, handles = pcall(script.object.parent.GetScripts, script.object.parent)
-    if ok and handles ~= nil and handles[1] ~= nil then parentScript = handles[1] end
+    if parentScript == nil then parentScript = script.object.parent:GetScriptByPath('FrontLayer/FrontRoot') end
     return parentScript
 end
 
@@ -114,68 +111,48 @@ local function startPrep(x0)
     script:EnableUpdate(true)
 end
 
--- 按固定函数名调用管理器 / 主控脚本（未挂 / 报错一律当没有，不打断整块）
+-- 按固定函数名调用管理器 / 主控脚本
 -- ⚠️ 必须把**全部返回值**透出去：主控的有些查询是"一次回好几个值"的，只透第一个会让后面全变 nil
 local function callScript(s, name, ...)
-    if s == nil then return nil end
-    local ok, a, b, c, d, e = pcall(s.Invoke, s, name, ...)
-    if not ok then return nil end
-    return a, b, c, d, e
+    return s:Invoke(name, ...)
 end
 
--- 注册表条目归一化：FrontRoot 登记格式 { id, handle, config }，同时兼容平铺写法
-local function normalize(e, key)
-    local cfg = e.config or e.cfg or e
-    local id = cfg.id or e.id
-    local isFx = (e.isFx == true) or (cfg.isEffect == true) or id == 'rock_fx'
-    local p = {
-        mgrId = e.mgrId or id or (type(key) == 'string' and key or nil),
-        mgrHandle = e.mgrHandle or e.handle or e.script,
+-- 注册表条目由 FrontRoot.RegisterEntityManager 唯一决定：{ id, handle, config }
+-- config 是各品种管理器 OnInit 里构造的 CONFIG，字段齐全，这里只做形状映射
+local function normalize(e)
+    local cfg = e.config
+    return {
+        mgrId = cfg.id,
+        mgrHandle = e.handle,
         cfg = cfg,
-        max = e.maxPerChunk or cfg.maxPerChunk or 1,
-        w = e.width or cfg.width or 64,
-        h = e.height or cfg.height or 48,
-        isFx = isFx,
-        duration = e.duration or cfg.duration or 0.45,
+        max = cfg.maxPerChunk,
+        w = cfg.width,
+        h = cfg.height,
+        isFx = cfg.isEffect,
+        duration = cfg.duration,
+        hasCollider = cfg.hasCollider,
+        oneShot = cfg.oneShot,
+        isRamp = cfg.isRamp,
+        visual = {},
+        collider = {},
     }
-    p.hasCollider = e.hasCollider
-    if p.hasCollider == nil then p.hasCollider = cfg.hasCollider end
-    if p.hasCollider == nil then p.hasCollider = not isFx end
-    p.oneShot = e.oneShot
-    if p.oneShot == nil then p.oneShot = cfg.oneShot end
-    if p.oneShot == nil then p.oneShot = (id == 'rock' or id == 'penguin') end
-    p.isRamp = e.isRamp
-    if p.isRamp == nil then p.isRamp = cfg.isRamp end
-    if p.isRamp == nil then p.isRamp = (id == 'ramp') end
-    p.visual, p.collider = {}, {}
-    return p
 end
 
 local function fetchRegistry()
     entityPools, entityPoolList, jobs, jobCursor = {}, {}, {}, 0
     local reg = callScript(getParent(), 'GetEntityRegistry')
-    if type(reg) ~= 'table' then
-        print('[TERRAIN] 未取到实体注册表：只填地形')
-        return
-    end
-    for key, e in pairs(reg) do
-        if type(e) == 'table' then
-            local cfg = e.config or e.cfg or e
-            -- 动态实体（如野生坐骑）直挂 FrontRoot 对象池，地形块只管静态实体与块内特效
-            if cfg.isDynamic ~= true then
-                local p = normalize(e, key)
-                if p.mgrId ~= nil and p.max > 0 then
-                    entityPools[p.mgrId] = p
-                    entityPoolList[#entityPoolList + 1] = p
-                    for i = 1, p.max do
-                        jobs[#jobs + 1] = { pool = p, slot = i, kind = 'v' }
-                        if p.hasCollider then jobs[#jobs + 1] = { pool = p, slot = i, kind = 'c' } end
-                    end
-                end
+    for _, e in pairs(reg) do
+        -- 动态实体（如野生坐骑）直挂 FrontRoot 对象池，地形块只管静态实体与块内特效
+        if e.config.isDynamic ~= true then
+            local p = normalize(e)
+            entityPools[p.mgrId] = p
+            entityPoolList[#entityPoolList + 1] = p
+            for i = 1, p.max do
+                jobs[#jobs + 1] = { pool = p, slot = i, kind = 'v' }
+                if p.hasCollider then jobs[#jobs + 1] = { pool = p, slot = i, kind = 'c' } end
             end
         end
     end
-    if #entityPoolList == 0 then print('[TERRAIN] 注册表为空：只填地形') end
 end
 
 local function setupColumn(c, i)
@@ -191,16 +168,7 @@ end
 local function spawnColumns()
     local n = 0
     while colCursor < colCount and n < T.spawnBatch do
-        local ok, c = pcall(game.InstantiateClientUIControl, TPL.Rect, script.object)
-        if not ok or c == nil then
-            failStreak = failStreak + 1
-            if failStreak == T.failWarn then
-                print(string.format('[TERRAIN] 建列连续失败 %d 次（模板 %d，已建 %d/%d）',
-                    failStreak, TPL.Rect, colCursor, colCount))
-            end
-            return false
-        end
-        failStreak = 0
+        local c = game.InstantiateClientUIControl(TPL.Rect, script.object)
         colCursor = colCursor + 1
         colPool[colCursor] = c
         setupColumn(c, colCursor)
@@ -215,16 +183,7 @@ local function spawnEntities()
         local j = jobs[jobCursor + 1]
         local tpl = TPL.BoxText
         if j.kind == 'c' then tpl = TPL.Collider end
-        local ok, c = pcall(game.InstantiateClientUIControl, tpl, script.object)
-        if not ok or c == nil then
-            failStreak = failStreak + 1
-            if failStreak == T.failWarn then
-                print(string.format('[TERRAIN] 建实体控件连续失败 %d 次（模板 %d，已建 %d/%d）',
-                    failStreak, tpl, jobCursor, #jobs))
-            end
-            return false
-        end
-        failStreak = 0
+        local c = game.InstantiateClientUIControl(tpl, script.object)
         jobCursor = jobCursor + 1
         c:SetActive(true)
         c.sizeDeltaX = j.pool.w
@@ -248,41 +207,35 @@ local function placeEntity(p, slot, item)
     local groundY = HeightAt(wx)
     local slopeDeg = SlopeDegAt(wx)
     local localX = wx - (fitX0 + chunkW * 0.5)
-    local localY = groundY + (item.offsetY or 0)
+    local localY = groundY + item.offsetY
 
-    -- 旋转角：逆时针为正；跳台相对地表上扬，其它实体贴地
-    local rotDeg = item.rotDeg
-    if rotDeg == nil then
-        if p.isRamp then
-            rotDeg = (p.cfg.tiltUpDeg or 0) - slopeDeg
-        elseif p.isFx then
-            rotDeg = 0
-        else
-            rotDeg = -slopeDeg
-        end
+    -- 旋转角：逆时针为正；跳台相对地表上扬，特效不转，其它实体贴地
+    local rotDeg = -slopeDeg
+    if p.isRamp then
+        rotDeg = p.cfg.tiltUpDeg - slopeDeg
+    elseif p.isFx then
+        rotDeg = 0
     end
 
-    local halfW = (item.width or p.w) * 0.5
-    local halfH = (item.height or p.h) * 0.5
+    local halfW = p.w * 0.5
+    local halfH = p.h * 0.5
     local ctrl = p.visual[slot]
     local coll = p.collider[slot]
 
-    if ctrl ~= nil then
-        ctrl.sizeDeltaX = halfW * 2
-        ctrl.sizeDeltaY = halfH * 2
-        ctrl.anchoredPositionX = localX
-        ctrl.anchoredPositionY = localY
-        ctrl.localRotationZ = rotDeg
-        ctrl:SetVisible(true)
-    end
-    if coll ~= nil then
-        coll.sizeDeltaX = halfW * 2
-        coll.sizeDeltaY = halfH * 2
-        coll.anchoredPositionX = localX
-        coll.anchoredPositionY = localY
-        coll.localRotationZ = rotDeg
-        coll:SetVisible(true)
-    end
+    ctrl.sizeDeltaX = halfW * 2
+    ctrl.sizeDeltaY = halfH * 2
+    ctrl.anchoredPositionX = localX
+    ctrl.anchoredPositionY = localY
+    ctrl.localRotationZ = rotDeg
+    ctrl:SetVisible(true)
+
+    coll.sizeDeltaX = halfW * 2
+    coll.sizeDeltaY = halfH * 2
+    coll.anchoredPositionX = localX
+    coll.anchoredPositionY = localY
+    coll.localRotationZ = rotDeg
+    coll:SetVisible(true)
+
     callScript(p.mgrHandle, 'Render', ctrl, coll, item, localX, localY, slopeDeg)
 
     if p.hasCollider then
@@ -321,7 +274,6 @@ end
 
 -- 某控件是不是块内一次性特效正在播的那一个（回填收尾时别抢它的显隐）
 local function playingControl(ctrl)
-    if ctrl == nil then return false end
     for i = 1, #effects do
         if effects[i].ctrl == ctrl then return true end
     end
@@ -336,7 +288,6 @@ local function decideEntities()
 
     -- ① 批量查：一次问清所有品种还剩几个名额（写口都在环境容器，回一张"品种标识 → 剩余"的表）
     local quotas = callScript(front, 'QueryQuotas')
-    if type(quotas) ~= 'table' then quotas = {} end
 
     -- ② 逐品种自产：每个品种一次调用，概率、附加检测、位置全在这一调用里完成
     local wants, produced = {}, {}
@@ -344,11 +295,10 @@ local function decideEntities()
         local p = entityPoolList[k]
         if not p.isFx then
             local left = quotas[p.mgrId]
-            if left == nil then left = 1e9 end
             if left > p.max then left = p.max end -- 同时受"本块池位数"约束
             if left > 0 then
                 local list = callScript(p.mgrHandle, 'Produce', fitX0, fitX0 + chunkW, summary, left)
-                if type(list) == 'table' and #list > 0 then
+                if #list > 0 then
                     local n = #list
                     if n > left then n = left end
                     wants[#wants + 1] = { id = p.mgrId, n = n }
@@ -360,17 +310,14 @@ local function decideEntities()
 
     -- ③ 批量占：一次把"想放清单"报给环境容器，拿回"实际给到"的数量（超上限的在这里被裁掉）
     local granted = callScript(front, 'ReserveCounts', wants)
-    if type(granted) ~= 'table' then granted = {} end
 
     for i = 1, #produced do
-        local g = granted[i] or 0
+        local g = granted[i]
         if g > produced[i].n then g = produced[i].n end
         local items = produced[i].items
         for j = 1, g do
             local item = items[j]
-            if type(item) == 'table' and item.worldX ~= nil then
-                pending[#pending + 1] = { pool = produced[i].pool, slot = j, item = item, worldX = item.worldX }
-            end
+            pending[#pending + 1] = { pool = produced[i].pool, slot = j, item = item, worldX = item.worldX }
         end
     end
     table.sort(pending, function(a, b) return a.worldX < b.worldX end)
@@ -406,8 +353,8 @@ local function releaseLive()
             counts[idx].n = counts[idx].n + 1
         end
         local p = live.pool
-        if p.visual[live.slot] ~= nil then p.visual[live.slot]:SetVisible(false) end
-        if p.collider[live.slot] ~= nil then p.collider[live.slot]:SetVisible(false) end
+        p.visual[live.slot]:SetVisible(false)
+        p.collider[live.slot]:SetVisible(false) -- 只有带碰撞箱的品种会登记 live，槽位必然存在
     end
     if #counts > 0 then callScript(getParent(), 'ReleaseCounts', counts) end
     liveList = {}
@@ -438,8 +385,8 @@ local function finishFit()
             if p.isFx and playingControl(p.visual[i]) then
                 -- 块内一次性特效正在播，别抢它的显隐
             else
-                if p.visual[i] ~= nil then p.visual[i]:SetVisible(false) end
-                if p.collider[i] ~= nil then p.collider[i]:SetVisible(false) end
+                p.visual[i]:SetVisible(false)
+                if p.collider[i] ~= nil then p.collider[i]:SetVisible(false) end -- 无碰撞箱品种（特效）没有碰撞槽
             end
         end
     end
@@ -448,14 +395,13 @@ end
 
 -- ===== 本帧回填列数：自适应 =====
 -- 思路（大白话）：这块还没进屏，就算它还有多少秒才进屏、我还剩多少列没铺，
--- 两者一除就是"每帧至少要铺几列"，再夹在最低档（12 列 = 24px 宽，防单帧毛刺）与最高档（80 列）之间。
+-- 两者一除就是"每帧至少要铺几列"，再夹在最低档（10 列 = 20px 宽，防单帧毛刺）与最高档（120 列）之间。
 -- 冻结束期（玩家看不到画面）直接用启动档全速铺，尽快就绪。
 local lastBatch = 0
 
 local function computeFitBatch(dt)
     local front = getParent()
-    local frozen, vx, viewLeft, viewRight, camScale = callScript(front, 'QueryFitBudget')
-    if frozen == nil then return T.fitColBatch end -- 主控还没就绪 ⇒ 用兜底档
+    local frozen, vx, _, viewRight, camScale = callScript(front, 'QueryFitBudget')
     if frozen then return T.fitBootBatch end
 
     local colsLeft = colCount - fitCursor
@@ -463,12 +409,12 @@ local function computeFitBatch(dt)
 
     -- 本块左缘离"视野右缘"还有多远：正 = 还在屏幕右侧之外（有时间慢慢铺）；<= 0 = 已经/即将进屏，全速
     -- 再多留半块安全余量（fitLeadRatio）：目标是"这块露出来一半之前就铺完"
-    local gap = fitX0 - (viewRight or 0) + chunkW * (T.fitLeadRatio or 0.5)
+    local gap = fitX0 - viewRight + chunkW * T.fitLeadRatio
     if gap <= 0 then return T.fitMaxBatch end
 
-    local speed = vx or 0
+    local speed = vx
     if speed < 1 then speed = 1 end
-    local step = dt or 0.0167
+    local step = dt
     if step < 1e-4 then step = 1e-4 end
     local frames = (gap / speed) / step -- 还有多少帧才轮到它露出来
     if frames < 1 then frames = 1 end
@@ -484,13 +430,13 @@ local function fitColumns(dt)
     if batch ~= lastBatch then
         local front = getParent()
         local _, vx, _, viewRight, camScale = callScript(front, 'QueryFitBudget')
-        local gap = (fitX0 - (viewRight or 0)) + chunkW * (T.fitLeadRatio or 0.5)
+        local gap = (fitX0 - viewRight) + chunkW * T.fitLeadRatio
         if lastBatch == 0 then
             print(string.format('[CHUNK:%s] 回填档位 每帧 %d 列（vx=%.0f 缩放=%.2f 余量=%.0fpx）', script.object.name,
-                batch, vx or 0, camScale or 1, gap))
+                batch, vx, camScale, gap))
         else
             print(string.format('[CHUNK:%s] 回填变速 %d -> %d 列/帧（vx=%.0f 缩放=%.2f 余量=%.0fpx）',
-                script.object.name, lastBatch, batch, vx or 0, camScale or 1, gap))
+                script.object.name, lastBatch, batch, vx, camScale, gap))
         end
         lastBatch = batch
     end
@@ -549,8 +495,8 @@ local function updateEffects(dt)
         local fx = effects[i]
         fx.t = fx.t - dt
         if fx.t <= 0 then
-            if fx.ctrl ~= nil then fx.ctrl:SetVisible(false) end
-            if fx.id ~= nil then releaseOne(fx.id) end -- 特效播完 = 离场，还一份
+            fx.ctrl:SetVisible(false)
+            releaseOne(fx.id) -- 特效播完 = 离场，还一份
             table.remove(effects, i)
         end
     end
@@ -616,9 +562,9 @@ function CheckSAT(p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y, playerWorldX, extraY, 
                 elseif e.oneShot then
                     -- 一次性实体：先失效再回调 ⇒ 天然防重复触发
                     e.active = false
-                    if e.ctrl ~= nil then e.ctrl:SetVisible(false) end
-                    if e.collider ~= nil then e.collider:SetVisible(false) end
-                    if e.live ~= nil and not e.live.released then
+                    e.ctrl:SetVisible(false)
+                    e.collider:SetVisible(false)
+                    if not e.live.released then
                         e.live.released = true -- 撞掉 = 离场，还一份名额
                         releaseOne(e.mgrId)
                     end
@@ -634,9 +580,7 @@ end
 -- 块内一次性特效：复用该管理器池的第 1 个控件，播完自动隐藏
 function PlayChunkEffect(fxId, localX, localY)
     local p = entityPools[fxId]
-    if p == nil then return end
     local ctrl = p.visual[1]
-    if ctrl == nil then return end
 
     ctrl.anchoredPositionX = localX
     ctrl.anchoredPositionY = localY
@@ -663,8 +607,7 @@ end
 -- ===== 生命周期 =====
 
 function OnInit()
-    local ok, w = pcall(game.GetUICanvasSize)
-    if ok and type(w) == 'number' and w > 0 then chunkW = w end
+    chunkW = game.GetUICanvasSize()
 
     colW, colLen = T.colWidth, T.colLen
     left = -chunkW * 0.5
@@ -672,7 +615,7 @@ function OnInit()
     colPool, colCursor = {}, 0
 
     entityPools, entityPoolList, jobs, jobCursor = {}, {}, {}, 0
-    bootPhase, failStreak = 'cols', 0
+    bootPhase = 'cols'
     ready, pendingX0, fitStage = false, nil, nil
     activeEntities, effects = {}, {}
     summary = nil

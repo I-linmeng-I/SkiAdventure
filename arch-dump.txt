@@ -1,0 +1,143 @@
+﻿pages=5
+=== PAGE: 总览 ===
+  V|0||nogeo|parent=
+  V|1||nogeo|parent=0
+  V|ovTitle|SkiAdventure 模块总览 —— 模块划分与依赖关系（细节见各分页）|40,20 900x30|parent=1
+  V|ovTask| TaskSystem（任务处理实体 · 推进泵） &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;栈操作（task / step / arg1..4 / index）· 输入采样 · 定时器 · 路由分发 +  taskProcess ：唤醒令牌，值即结果码（Process / Finish / WaitPlayer / WaitSeconds） 清单管「流程位置」，栈外变量管「世界状态」 |80,80 480x100|parent=1
+  V|ovCatFrame|任务分类实体 —— 纯函数 step 执行器（无初始化 · 无 enabled 早退）｜注册在 VariableManager.TaskExecutors，由 GameInit 创建，与 TaskSystem 生命周期解耦|20,320 540x170|parent=1
+  V|ovCat1| ① 游戏流程任务实体（槽位 0） &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;+ cmd（int，分发入口） 挂：关卡 / 流程类任务 step 函数 |40,360 245x110|parent=1
+  V|ovCat2| ② 玩家操作任务实体（槽位 1） &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;+ cmd（int，分发入口） 挂：玩家输入 / 交互类任务 step 函数 |295,360 245x110|parent=1
+  V|ovMgr| GameSystemManager（机制层） &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;+ prefabID 表（位号 → 元件 ID）· pending 计数器 · caller 四操作：创建 / 暂停 / 恢复 / 卸载 卸载 = 滚动替换（先建后销）· 回执 = Countdown Latch |600,240 500x170|parent=1
+  V|ovView| 表现层接口（★全空壳） &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;动态 UI 上线后只改这里，任务代码一行不动 客户端无计时器 · 跨端信号 ≥100ms → 不做精确同步 |20,530 540x130|parent=1
+  V|ovReg| VariableManager（登记表） &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;+ GameSystemManager：管理器引用 +  TaskExecutors ：槽位 → 执行器实体 职责只有一条：知道每个系统在哪 |600,530 230x130|parent=1
+  V|ovSys| 各系统实体（被管理） &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;常驻 / 临时两类 初始化图 + 卸载图 + enabled 早退 |870,530 230x130|parent=1
+  E|ovE1|ovTask->ovCat1|cmd = 任务 ID（triggerEvent=true）
+  E|ovE8|ovReg->ovCat1|查表取执行器
+  E|ovE2|ovCat2->ovTask|回写 taskProcess（结果码）
+  E|ovE3|ovTask->ovMgr|调用创建 / 卸载服务
+  E|ovE4|ovMgr->ovReg|写 entity_list（登记 / 替换）
+  E|ovE5|ovMgr->ovSys|createPrefab / removeEntity
+  E|ovE6|ovSys->ovMgr|回执：计数器减一，归零才触发
+  E|ovE7|ovTask->ovView|表现请求
+  V|ovInit| GameInit（全局冷启动 · 编辑器摆放） &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;① createPrefab(管理器)　② 写命令等回执（SystemDone） ③ 创建两个执行器 → 写 VariableManager.TaskExecutors → 压 GlobalInit 任务 → 唤醒泵 |20,200 540x100|parent=1
+  V|ovLegend|图例：实线箭头 = 直接调用 / 事件触发　｜　虚线箭头 = 跨实体变量分发 / 回写　｜　实线方框 = 实体（上为实体名，下为变量 + / 组件 #） 分页：总览（本页）→ 流程框架 → 系统管理器 → 渲染层·编排。细节以各分页为准。|20,710 1080x80|parent=1
+  E|ovE9|ovInit->ovReg|创建执行器 + 压栈
+=== PAGE: 流程框架 ===
+  V|0||nogeo|parent=
+  V|1||nogeo|parent=0
+  V|title|SkiAdventure 流程框架 —— 任务清单（线性流程控制）+ 推进泵 + 按任务分类实体拆分|40, 900x30|parent=1
+  V|frameSched|任务处理实体（调度器 · 推进泵）—— 输入采样 / 路由分发 / 定时器 / 栈操作，全是它的内部职责（入口图 TaskProcessor.ts + 副作用函数 TaskFunction.ts）|20,30 460x950|parent=1
+  V|sched| 任务处理实体（调度器） &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;+ task[]　打包 int（高 24 位任务号 · 低 8 位分类槽位） + step[]　每项「最后完成的步骤号」（新任务 -1） + arg1[] ~ arg4[]　每项的任务参数 + index　当前执行项下标（栈顶，每次唤醒重算 长度-1） +  taskProcess 　唤醒令牌（值即 TaskProcessType 结果码）  泵持有全部状态；执行器是纯函数实体  |60,70 380x170|parent=1
+  V|g4| 输入采样 &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt; 触发 ：玩家输入事件  效果 ：只写输入标志变量，并调 gstsServerTaskProcess 唤醒泵；不执行任何业务逻辑  对应 WaitPlayer  |60,270 380x110|parent=1
+  V|g6| 定时器到点 &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt; 触发 ：whenTimerIsTriggered（须判 evt.timerName == &#39;TaskPause&#39;）  效果 ：调 gstsServerTaskProcess(Process, 0) 唤醒泵推进下一步  对应 WaitSeconds；startTimer 序列是绝对时间点，非「每 N 秒」  |60,410 380x110|parent=1
+  V|g1| 推进泵（唯一推进入口 · 入口图 + 副作用函数） &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt; 触发 ：taskProcess 变量变化 —— 执行器回写 / 压栈后首推 / 定时器到点，三条路都先写此变量  效果 ：值 == Finish → 出栈 ×6；index = 长度-1；index ≥ 0 → step+1 → cmd = task[index]（整包任务 ID）→ 该分类执行器  停住 = 不写令牌（WaitPlayer 无 case / WaitSeconds 只起定时器）  |60,550 380x140|parent=1
+  V|g2| 压栈 = 插入新流程 &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt; 触发 ：任何地方调 TaskFunction.gstsServerAddTask  效果 ：task / step / arg1..4 各 append（step 初值 -1）→ 栈顶即新任务  压栈不写令牌，调用方自己调 gstsServerTaskProcess(Process) 唤醒泵  |60,720 380x100|parent=1
+  V|g3| 出栈 = 当前流程跑完 &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt; 触发 ：令牌值 == Finish  效果 ：六列表 removeValueFromList 末尾项 → index = 长度-1 →  继续推进 新栈顶（同一唤醒内走到底） |60,850 380x100|parent=1
+  V|worldTbl| 世界状态表（清单外） &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;@ 关卡计时 @ 总分 @ 金币 @ 复活次数 |560,70 280x130|parent=1
+  V|msgTbl| 任务通信表（清单外） &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;@ 输入标志 @ 任务结果 @ 返回值（任务实体 → 泵）  任务间通信唯一通道  |560,240 280x130|parent=1
+  V|frameTask|任务分类实体（step 执行器）—— 目前定两个分类；注册在 VariableManager.TaskExecutors，由 GameInit 创建；纯函数实体，与 TaskSystem 生命周期解耦|540,420 530x690|parent=1
+  V|taskFlow| ① 游戏流程任务实体（槽位 0） &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;+ cmd（int，分发入口）  挂：关卡/流程类任务的 step 函数  |570,460 470x130|parent=1
+  V|g9| step 执行器（唯一入口） &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt; 触发 ：whenCustomVariableChanges(cmd) ——  无初始化图、无 enabled 早退   效果 ：cmd ≠ 自己的任务号 → 立即早退；相等 → 按 index 回读 step / arg1..4 → 执行 step 函数 → 写泵的 taskProcess（结果码）  纯函数实体：只挂 step 函数，无任何额外职责  |570,620 470x130|parent=1
+  V|taskPlayer| ② 玩家操作任务实体（槽位 1） &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;+ cmd（int，分发入口）  挂：玩家输入/交互类任务的 step 函数  |570,790 470x130|parent=1
+  V|g10| step 执行器（同 ① 模式 · 槽位 1） &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;触发 / 效果与 ① 完全同构，只是挂载的 step 函数不同 |570,950 470x130|parent=1
+  V|frameUI|待动态 UI 上线（正式服未上线，先留空）|20,1160 1050x170|parent=1
+  V|presentEnt| 表现层接口 ★全空壳 &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;动态 UI 上线后只改这里，任务代码一行不动 |60,1190 440x100|parent=1
+  V|g5| 表现请求处理 &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt; 触发 ：收到表现请求  效果 ：占位实现（空）。客户端 Lua 无计时器、跨端信号 ≥100ms → 不做精确同步 |560,1190 490x100|parent=1
+  V|note| 结果码协议（TaskProcessType，写入 taskProcess 令牌）  0 = Process：本步完成，立即推进下一个 step　｜　1 = Finish：任务结束，出栈，继续新栈顶 2 = WaitPlayer：等玩家操作，事件发生后续跑　｜　3 = WaitSeconds：等 N 秒（秒数由执行器算好传入） 2 / 3 机制同构（停住 + 等事件唤醒），区别只在唤醒源； 停住 = 不写令牌    分发机制（路线 A 集中式 + 变量分发）  泵持有全部状态（task / step / arg / index），任务实体是无状态执行器 → 每执行一个 step，「泵 ↔ 任务实体」往返一次 分发只写 1 个变量  cmd ，且 整包传任务 ID  → 执行器两跳内早退，不必寻址 TaskSystem 比对 task[index] 参数（step / arg1..4）仍由执行器按 index 自己回读；选变量分发而非信号：信号是广播，每次触发所有图，调试极痛苦   职责边界（用户 2026-09-25 纠正）  输入采样、路由分发、定时器、栈操作 ——  全部是任务处理实体的内部职责 ，不单独建实体 用户口径：「保证单一职责是对的，但 不要无限派发 啊。这些都是任务处理器的活。」 拆分的目的只是避免「单实体挂图过多 + 单图节点过多」， 不是按职责建实体    框架铁律  1. 只有 index 指向的那一项被推进 —— 其余任务不推进、不评估、不响应输入 2. 任务之间禁止直接调用，只能压栈（直接调 = 编译期环，编译失败） 3. 任务间通信只走清单外全局变量 4. 表现层是接口不是实现，现在全空壳 5. step 函数不直接调泵，只调 gstsServerTaskProcess 回写结果码；泵由令牌事件唤醒 6.  step 是「流程节点」，不是「帧逻辑」  —— 每步要跨实体往返，逐帧逻辑放独立实体 / 表现层   实现坑（务必照做）  ·   ：分发命令 / 回写返回值 / 输入唤醒 ——  三处都必须显式传 triggerEvent=true ，漏传则对方静默不触发、无报错 ·   ：whenCustomVariableChanges 须用 asType(&#39;int&#39;) 钉型，不消费则无法监听；命令号统一 int ·  同值也触发 ：显式传 triggerEvent=true 的写，值不变也触发事件 → 分发/回写 不需要 翻转值或哨兵技巧 ·  事件不丢 ：createPrefab 同步返回即图已就绪（2026-09-27 实证，见设计讨论 §八）→ 分发命令直接发，无需等 init 回执 ·  挂图上限 ：单 prefab 挂图过多会概率性闪退（实例：挂 9 张图开局闪退）→ 图多时用「延迟创建」+「非核心图迁单位状态节点图」 ·  连推上限：未实现 。连推靠「回写令牌 → 入口图重入」；若写变量同步触发，则为嵌套重入（深度 = 连续 Process 步数）→ 待实测 ·  startTimer 序列是绝对时间点 （[1,3,5,7] = 第 1/3/5/7 秒，非「每 N 秒」）；序列不合法则定时器不运行   图例 ：实线框 = 实体　虚线框 = 节点图　点线框 = 全局表　｜　蓝色箭头 = 事件唤醒（直接调用）　 橙红箭头 = 跨实体变量分发 / 回写 　虚线箭头 = 信号　点线箭头 = 变量依赖  执行顺序 ：LIFO —— 新压入的先跑完，出栈后才轮到原先那一项继续|40,1360 1010x420|parent=1
+  E|eOwn1|sched->g4|
+  E|eOwn2|sched->g6|
+  E|eOwn3|sched->g1|
+  E|eOwn4|g1->g2|
+  E|eOwn5|g1->g3|
+  E|eOwn6|taskFlow->g9|
+  E|eOwn7|taskPlayer->g10|
+  E|eOwn8|presentEnt->g5|
+  E|eDep1|g1->worldTbl|读写世界状态
+  E|eDep2|g1->msgTbl|读写通信表
+  E|eDep3|g4->msgTbl|写输入标志
+  E|eWake|g4->g1|唤醒泵（返回 2 等玩家）
+  E|eWake2|g6->g1|唤醒泵（返回 3 等秒）
+  E|eDisp1|g1->taskFlow|cmd = 整包任务 ID（含低 8 位槽位）
+  E|eRet|g9->g1|回写 taskProcess（结果码）
+  E|eDisp2|sched->taskPlayer|② 低 8 位=1 → 玩家操作执行器（结构同 ①，省略连线）
+  E|ePres|g1->g5|表现请求（信号）
+=== PAGE: 系统管理器 ===
+  V|0||nogeo|parent=
+  V|1||nogeo|parent=0
+  V|smTitle|GameSystemManager —— 单例系统生命周期管理（机制与策略分离 · 滚动替换 · Countdown Latch 异步回执）|40, 900x30|parent=1
+  V|smA| 调用方 —— TaskSystem / 任务 step（策略层） &lt;hr size=&quot;1&quot;/&gt; 触发 ：某任务内决定创建 / 卸载某个系统  效果 ：先写 Manager 的  caller （entity，不触发） &amp;nbsp;&amp;nbsp;→ 再写命令  mask （triggerEvent=true）→ step 返回 2/3 停住 ⚠️ 掩码须 排除 TaskSystem 自己那一位 （防自杀式重建）|40,180 460x125|parent=1
+  V|smB| GameSystemManager 收到命令（入口图） &lt;hr size=&quot;1&quot;/&gt; 触发 ：mask 变量变化（whenCustomVariableChanges，asType(&#39;int&#39;) 钉型）  效果 ： pending = 掩码命中位数 （int） &amp;nbsp;&amp;nbsp;命令变量 消费后立即清空  + 空值早退  不持有系统状态 —— 状态在 VariableManager |40,345 460x150|parent=1
+  V|smC| if 链逐位下发（并行） &lt;hr size=&quot;1&quot;/&gt; 触发 ：pending 已赋值  效果 ：按掩码位 逐个 if 判定 ，向命中的系统各写一条命令 &amp;nbsp;&amp;nbsp;总延迟 ≈  max（各系统） ，不是 sum  if 链是为可读性，不是平台限制 |40,535 460x140|parent=1
+  V|smD| 各系统实体执行操作 &lt;hr size=&quot;1&quot;/&gt; 触发 ：收到自己那一位的命令  效果 ：创建 → createPrefab +  非空校验 （可能静默返回 entity(0)） &amp;nbsp;&amp;nbsp;卸载 → 先 enabled=false 停用，再清跨实体副作用 ⚠️ 每实体 只挂 2 张图 （9 张概率性闪退）|40,715 460x150|parent=1
+  V|smE| 回执：计数器减一（Countdown Latch） &lt;hr size=&quot;1&quot;/&gt; 触发 ：该系统操作完成  效果 ：读 Manager 的  pending → 减一写回 → 判 ==0  &amp;nbsp;&amp;nbsp; 归零那次才 triggerEvent=true ，其余普通写（完全静默）  读→减→判→写在单次图执行内完成（服务器单线程，并发不丢减） |40,905 460x150|parent=1
+  V|smF| 归零 → 唤醒调用方 &lt;hr size=&quot;1&quot;/&gt; 触发 ：pending == 0  效果 ：写 caller 的  sysOpDone （triggerEvent=true）→ 泵被唤醒，推进下一个 step needReturn=false（bit0=0）→ 不写 sysOpDone，fire-and-forget 到此结束|40,1095 460x125|parent=1
+  V|smG| 被管理系统实体（对象层 · entity_list 里的 entity） &lt;hr size=&quot;1&quot;/&gt;+  初始化图 （创建时跑）　+  卸载图 （清跨实体副作用） +  enabled 变量 ：所有事件处理器入口都要早退 卸载契约  Y ：卸载图只清理， 移除由服务方执行  简单系统（无跨实体副作用）卸载图可为空|540,180 280x170|parent=1
+  V|smSeq| 生命周期时序 &lt;hr size=&quot;1&quot;/&gt;① 调用方写 caller + mask → step 停住 ② Manager：pending = 命中位数 → if 链并行下发 ③ 各系统完成 → 计数器减一 → 归零才触发 ④ Manager 写 sysOpDone → 泵唤醒推进 ⑤ 全部完成 / fire-and-forget → 结束|540,380 280x200|parent=1
+  V|smR| 判据 / 陷阱 &lt;hr size=&quot;1&quot;/&gt;· 创建后仍是 entity(0) → createPrefab 静默失败 · 泵不推进 → sysOpDone 漏了 triggerEvent · 计数器不归零 → 某个系统没回执 · 系统行为幽灵 → 卸载前忘了 enabled=false · 掩码误含自己那一位 → 自杀式重建 · 命令变量不清空 → 下次空值误触发|540,610 280x230|parent=1
+  V|smH| 登记表 —— VariableManager（Service Locator） &lt;hr size=&quot;1&quot;/&gt;+  entity_list ：所有单例实体，跨系统查找都走它 + 编辑器 预填 N 个 entity(0) （否则运行期越界） + entity(0) 天然充当「未创建」哨兵 + constant.ts 记录列表编号，顶层折叠为零节点  它自己无法登记在自己列表里（鸡生蛋）→ 编辑器摆放 + GUID 绑定 |850,180 320x170|parent=1
+  V|smQ| 规模与开销 &lt;hr size=&quot;1&quot;/&gt;· 每实体 2 张图（远低于 9 张闪退阈值） · 一次批量操作只产生  1 次事件 （归零那次） · 创建延迟 = createPrefab 图加载（ ~4s ） · 暂停/恢复无需回执（纯 enabled 写，同步完成） · 卸载比暂停干净：销毁自动回收定时器，但付 ~4s → 高频（商店开关）用暂停/恢复，低频（新一局）才卸载|850,380 320x220|parent=1
+  V|unloadFlow| 卸载流程（滚动替换 / 蓝绿部署 —— 先建后销） &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;1.  停用旧实体 （enabled=false）← 防新旧并存期「幽灵行为」 2. 清理跨实体副作用（别实体的变量 / 全局计时器 / UI 布局） 3. 创建新实体（createPrefab）+  非空校验  4.  等新实体初始化回执 （异步握手） 5. 列表赋新值（modifyValueInList） 6. 销毁旧实体（removeEntity，无表现无掉落） 7. 向调用方回执（写 caller 的 sysOpDone，见下方回执时序）   ✅ 第 6 步意外收益：旧实体销毁 → 它自持的定时器自动消失    顺序为什么关键  先销后建 → 有空窗期、列表 entity 值悬空  先建后销 → 无空窗期、列表 entity 值始终有效  |40,1300 560x380|parent=1
+  V|fourOps| 四操作 = OTP 完整生命周期 API &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;创建 = start_link + init/1（启用 + 按需初始化） 暂停 = sys:suspend/1（保留状态） 恢复 = sys:resume/1 卸载 = terminate_child + restart_child（清理 + 重置）   ⚠️ 暂停 vs 卸载（反直觉）  暂停：事件 丢弃不排队 ；定时器 仍在跑 ；状态保留 卸载：实体销毁 → 事件天然不接收；定时器 自动消失 ；状态清零 →  「卸载」比「暂停」更干净 （销毁自动回收一切） → 但卸载要付  的图加载延迟（~4s） →  高频场景（商店开关）用暂停/恢复，低频场景（新一局）才用卸载  |620,1300 560x380|parent=1
+  V|ackFlow| 异步回执时序（fork-join 发散-汇聚 · Countdown Latch，2026-09-26 定稿） &lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;① 调用方写 Manager 的  caller （entity 值，triggerEvent=false）→ 再写命令  mask （triggerEvent=true）→ step 返回 2/3 停住 ② Manager：pending = 掩码命中位数 → if 链逐位向各系统发命令（并行，总延迟 ≈ max）| ③ 各系统完成操作 → 读 Manager 计数器 →  减一写回  → 判 ==0： 归零那次才 triggerEvent=true ，其余普通写（完全静默） ④ 归零事件 → Manager 写 caller 的  sysOpDone （triggerEvent=true）→ 泵被唤醒，推进下一个 step ⑤ needReturn=false（bit0=0）→ 不写 sysOpDone，到此结束（fire-and-forget）   为什么计数器递减是最优解 ：递减必不同值 → 天然规避  同值不触发；每轮批量只产生 1 次事件（翻转值要 N 变量 N 监听；reqId 同轮同值还要再编码）  原子性 ：读→减→判→写在单次图执行内一口气完成（服务器单线程串行处理事件），并发回执不丢减 |40,1710 1140x300|parent=1
+  V|smNote| 系统分类轴（关键）  常驻系统（全程存在，如 TaskSystem / 存档 / UI 框架）→ 开局批量创建，由 掩码 控制 临时系统（用时才需，如商店 / 结算面板）→ 用时创建、用完卸载，由 生命周期自治 控制 新增系统先回答「常驻还是临时」，直接决定走掩码还是自治   mask 位分配（2026-09-26 定稿，固化到 constant.ts，分配后不可改号）  bit0 =  needReturn （1 = 完成后写调用方变量；0 = fire-and-forget）｜ bit1~30 = 系统位（上限 30）｜ bit31 避开（int32 符号位） 待定：四种操作（创建/暂停/恢复/卸载）是各走各的命令变量入口，还是另设操作类型变量   实现坑（务必照做）  ·  caller 须单独传 ：whenCustomVariableChanges 负载无「写入者」信息 → 调用方先写 caller（entity，不触发）再写命令 mask（触发） ·  卸载回执先于 removeEntity ：清理副作用 → 写 ack → removeEntity(self)（销毁后图没了写不了变量） ·  暂停/恢复不需回执 ：纯 enabled 写同步完成；回执只有创建/卸载真正需要 ·  缓冲队列不做 ：调用方（任务栈泵）单游标串行，发起后停住等回执才推进；fire-and-forget 仅限无并发窗口场景 ·   ：跨实体命令必须显式传 triggerEvent=true，漏传静默失败无报错 ·   ：whenCustomVariableChanges 须 asType(&#39;int&#39;) 钉型，该 print 不可删 ·   ：命令变量消费后立即清空 + 空值早退；sysOpDone 消费后也要清空 ·   ：entity_list 必须在编辑器预填 N 个 entity(0) ·   ：createPrefab 可能静默失败（entity(0) 幻影）→ 必须非空校验 ·  事件不丢 ：createPrefab 返回即图已就绪（2026-09-27 实证）→ 新实体可直收命令；回执仍靠状态机 ·   ：单 prefab 挂图过多概率性闪退（实例 9 张）→ 每系统控制在 2 张 · 掩码须 排除 TaskSystem 自己那一位 （防自杀式重建）   图例 ：实线框 = 实体　虚线框 = 节点图　｜　蓝色箭头 = 调用 / 事件　 橙红箭头 = 跨实体变量分发 |40,2040 1140x500|parent=1
+  E|smX1|smA->smB|写 caller（不触发）→ 写 mask（触发）
+  E|smX2|smB->smC|pending = 掩码命中位数
+  E|smX3|smC->smD|位命令（并行，总延迟 ≈ max）
+  E|smX4|smD->smE|完成 → 读 pending 减一写回
+  E|smX5|smE->smF|判 ==0 才 triggerEvent=true
+  E|smX6|smD->smG|createPrefab / removeEntity · 登记 entity_list
+  E|smX7|smG->smE|回执：完成 → 计数器减一
+  E|smX8|smF->smA|泵唤醒 → 推进下一个 step
+  E|smX9|smH->smG|entity 值登记
+=== PAGE: 渲染层·编排 ===
+  V|0||nogeo|parent=
+  V|1||nogeo|parent=0
+  V|roTitle|渲染层 · 编排（容器 = 命名空间 / 脚本 = 类 / 接口 = 白话契约 / 连线 = 调用与数据流）|60,30 2860x46|parent=1
+  V|roNote|硬前提：① FrontRoot 承担高空镜头缩放/上移（水平补偿保持角色屏幕 X 恒定），所有容器不开遮罩　② 角色固定局部 (charX,0)，动态坐骑直挂 FrontRoot 与角色共用物理步进　③ 各黑板私有、对外只读多返回值（零 GC），仅数量黑板开「查 / 占 / 还名额」三对（单个 + 批量）口子　④ 地形高度抽为独立纯数学库　⑤ 回绕帧只做实体决策（只登记不显形），显形随分帧回填按世界 x 兑现　⑥ 地形摘要不进黑板，由地形块自己变量在空闲帧预计算下一段|60,88 2860x46|parent=1
+  V|nsInput|命名空间：输入层容器（全屏透明光标事件区 · 置于暂停按钮之下 · 顶层屏蔽原生透传）|60,160 900x185|parent=1
+  V|clsInput| 脚本类：玩家输入分发器 &lt;hr size=&quot;1&quot;/&gt; 监听来源 ：全屏触摸/鼠标按下与松开 · 键盘空格/手柄跳跃按下与松开  内部逻辑 ：多端输入源计数防冲突（0→1 触发按下，归 0 触发松开）→ 零延迟同步分发，绝不走服务端信号  向外调用 ：同步调用环境主控与角色的「接收玩家输入（布尔：按下或松开）」|80,207 860x118|parent=1
+  V|nsMath|公共配置与纯数学库：独立 Lua 模块（仅建脚本映射、不挂容器，全模块直接加载）|1190,160 820x202|parent=1
+  V|clsMath| 公共配置与地形数学库（WorldConfig.lua · 迁移原 Constant.lua） &lt;hr size=&quot;1&quot;/&gt; 策划/美术常量区 ：模板索引 · 原型段参数 · 物理与镜头参数 ·  动物双加速度配置（骑乘加速度 rideAccelX vs 地图野生加速度 wild.accelX）  · 实体上限 +  地形数学 ：查询地表高度 / 坡度 / 法线（严格单调下坡 + 坐标哈希确定性） +  共用 SAT 工具 ： SatHit(polyA, polyB)  与 BuildOBB（地形块静态实体与 FrontRoot 动态坐骑共用一份，零重复）|1210,207 780x135|parent=1
+  V|nsFront|命名空间：环境主控容器 FrontRoot（镜头缩放/上移载体 · 持有环境黑板、统一物理步进、动态坐骑池与实体注册表）|60,472 900x527|parent=1
+  V|clsFront| 脚本类：环境与编排主控（FrontRoot.lua） &lt;hr size=&quot;1&quot;/&gt; 【私有数据（仅内部修改）】  ·  环境黑板①（状态） ： 冻结开关（开局默认真）  ·  双段计时器（分钟 + 毫秒）  ·  角色运动体状态（vx/vy/extraY/支撑法线）  · 世界水平位置 · 地表高度/坡度 ·  是否着地（含防抖）  · 离地高度 · 镜头缩放/上移 ·  环境黑板②（数量） ：每种实体 当前激活份数 （含角色骑着的坐骑）+ 每种实体 跨块全局上限 （没列 = 不限） ·  动态坐骑对象池（直挂 FrontRoot 下） ：视觉/碰撞箱池 + 活跃坐骑运动体数组 + 确定性刷出游标 · 本帧临时受力数组（帧末清空） · 建池就绪计数（4 块+角色） · 实体注册表（静态/动态分流） · 4 块调度表   【内部关键逻辑（每帧同步驱动，零帧序错位）】  0. 冻结开关为真 → 仍定位 4 块促建池/首填，不累加计时、不跑物理 ①  统一物理步进 stepBody(playerBody, dt) ：调活跃块 SAT 取着地与 支撑法线  → 汇总固有/坐骑/坡度/临时受力积分 → 产出本帧地形基准（scroll/groundY/extraY）→ 落地判姿势通知角色 ②  镜头缩放与上移 ：按离地高度插值 FrontRoot scale(1→0.56) 与 offsetY(0→+155)，水平补偿 charX*(1-scale) ③  动态坐骑同函数步进 ：游标右侧刷出 → 活跃坐骑各跑 stepBody(ignoreStatic=true，直接穿过固定实体) → 按本帧地形基准写 x/y/rotZ → 出左屏隐藏入池 → 与角色 4 顶点 SAT 拾取 ④ 写 4 块 x/y（8 字段），按缩放动态左边界触发回绕：该块同帧做「实体决策」（批量查名额 → 各品种一次自产 → 批量占名额，只登记），显形随分帧回填按世界 x 兑现   【对外暴露接口（供跨脚本同步调用）】  +  接收玩家输入（按下/松开）  /  施加加速度 / 冲量  /  汇报建池完成（） （5/5 报齐自动解冻） +  只读查询环境黑板（）  /  登记实体管理器（句柄, 配置含 isDynamic）  /  只读查询注册表（）  +  查 / 占 / 还名额（各含单个与批量） ：数量黑板唯一的外部写口，批量口回新建表（模拟器拷贝 / 真机引用语义一致） +  只读查询视野与速度（） ：给地形块算「每帧回填几列」用的自适应档位 +  提取瞬变事件（）  /  设置环境冻结（布尔）  /  统一初始化与重置（可传参） |80,519 860x460|parent=1
+  V|nsChar|命名空间：角色容器 Character（FrontRoot 子节点 · 局部位置永久固定 (0,0) 不动）|1190,472 700x470|parent=1
+  V|clsChar| 脚本类：角色本体（Character.lua）+ 独立角色动画模块（PixelPlayer.lua） &lt;hr size=&quot;1&quot;/&gt; 【私有数据（仅内部修改）】  ·  角色状态黑板 ： 是否按下（布尔，只给表现层）  ·  当前朝向角  ·  角色碰撞箱 4 顶点（左下/左上/右上/右下，随坐骑尺寸与朝向更新）  ·  空翻计数（纯表现计数，无速度加成）  ·  坐骑位掩码（按层级排位）  ·  角色特效位掩码  · 道具 ·  动画共用像素池 （在子容器 CharVisual 上，由 PixelPlayer.lua 独占）：开局分帧建满、运行期永不增删；建完调主控「汇报建池完成」；规则、上限、成本全在「动画呈现.md」 ★ 不存速度、不参与受力积分与落地惩罚判定；动作数据（画布 / 调色板 / 逐帧矩形）写在数据文件里，逻辑代码不认美术内容   【内部关键逻辑（每帧更新）】  ① 调环境主控「只读查询环境黑板」取冻结开关、是否着地、脚下坡向（零 GC）；冻结则早退 ②  转向限幅 ：朝目标角（着地取支撑面方向 · 空中取运动方向）转，单帧最多一个步长、不越过； 与是否按下无关 ；着地时清零空翻计数 ③ 更新角色碰撞箱 4 顶点；写角色自身朝向角（1 字段/帧）； 动作名变了才同步调一次「切换动作」 ，逐帧像素播放由动画模块自己做   【对外暴露接口（供跨脚本同步调用）】  +  接收玩家输入（布尔：按下或松开） ：改黑板「是否按下」（只服务表现层，不参与朝向） +  只读查询角色黑板（） ：高频返朝向角/4 顶点/坐骑位掩码（零 GC） +  增减坐骑（坐骑位, 开关）  /  增减角色特效（特效位, 开关）  +  碰撞响应（惩罚来源：落地 / 撞石）  /  接收实体交互事件（事件类型, 附加数据） |1210,519 660x400|parent=1
+  V|nsChunk|命名空间：地形块容器 ×4（TerrainChunk1~4 · FrontRoot 子节点 · 宽 = 1 屏 · 不开遮罩 · 仅管静态实体）|60,1109 900x493|parent=1
+  V|clsChunk| 脚本类：地形块管理（TerrainChunk.lua · 同映射 4 个独立沙箱） &lt;hr size=&quot;1&quot;/&gt; 【私有数据（全部为直属控件数组，绝不套中间子容器）】  ·  列矩形控件数组 （800 列/块，顶边锚点向下拉长 5000px，存世界绝对高度） ·  静态实体、不可见碰撞箱与一次性特效控件数组 （全直属块容器下，自动跳过 isDynamic 动态坐骑） · 分帧回填状态机（当前回填阶段与游标） ·  本段地形摘要（自己的变量：上一段在屏时分帧预计算下一段）+ 本次回填的待显形清单（按世界 x 排序，含已预留名额数）    【内部关键逻辑（建池与回填均分帧，稳态关闭逐帧更新 = 0 开销）】  ① 启动期：分帧建满列/静态实体/碰撞箱/特效控件数组 → 首次回填 → 调主控「汇报建池完成」→ 关更新 ②  回绕帧先「决策一次」（只登记，一个控件不动） ：取本段摘要 → 批量查名额 → 各品种一次自产（概率 + 附加条件 + 位置，可为 0）⇒ 得到待显形清单并 预留名额  ③  自适应低负载分帧回填（4 块充裕缓冲） ：按「本块左缘离视野右缘的余量（含半块安全余量）+ 角色当前速度」反推每帧至少铺几列，夹在  10~120 列/帧 （平时就是最低档 10 列=20px 宽，已/即将进屏直接顶到 120）→ 按世界 x  兑现清单里的实体显形 （查地表高度 → 移动控件 → 渲染 → 核销预留）→ 关更新 ④  SAT 碰撞与支撑力计算 ：按块在 FrontRoot 中的位置筛出与角色 4 顶点水平重合的地面与静态实体碰撞箱做 SAT 碰撞检测；算地面支撑力方向（若正碰撞跳台则持续改写为板面法线）   【对外暴露接口】  +  开始分帧回填（本块世界左缘位置） ：建池未完先暂存，建满自动补填；回绕帧随即「决策一次」（只登记清单 + 预留名额） +  向上请求：批量查名额 / 批量占名额 / 批量还名额 ：显形占一份、离场还一份 +  SAT 碰撞检测（角色碰撞箱 4 顶点）→ 是否着地, 当前支撑力方向 ：命中静态实体调管理器「碰撞」 +  播放块内特效（特效种类, 播放位置） ：供实体管理器回调，取 1 个特效移过去播完自动隐藏|80,1157 860x426|parent=1
+  V|nsMgr|命名空间：实体管理器空容器 ×N（静态实体/跳台/特效 → 块消费 ｜ 动态坐骑 isDynamic → FrontRoot 消费）|1190,1109 700x390|parent=1
+  V|clsMgr| 脚本类：某类实体 / 一次性特效管理器（如石头 / 碎石特效 / 跳台 / 野生坐骑） &lt;hr size=&quot;1&quot;/&gt; 【静态配置】  · 实体种类标识 · 模板编号 /  指向序列帧配置 Lua（美术专填各帧）  ·  是否带不可见碰撞箱  · 单块最大数量（= 池位数；一次性特效 = 1） ·  全局数量上限与投放概率  · 调试开关   【初始化动作】  · 向上调 FrontRoot 的「登记实体管理器（ 自身脚本句柄 + 静态配置 ）」（不注册函数） · 新增实体或特效 = 加一个管理器脚本，不动地形块一行代码   【固定约定名的三个全局接口（仅实现不同）】  +  产出（本块水平起止范围, 本块地形摘要, 本次名额）→ 摆放清单 （长度 = 本次要几个，可 0 = 本段地形不出现；生成概率 + 附加条件（如木屋要够缓的平地）+ 位置 全在这一调用里完成 ；一次性特效返空；有碰撞需求附带不可见碰撞箱尺寸/偏移） +  渲染（复用控件组, 碰撞箱控件, 单条数据） ：按需切预建序列帧显隐， 碰撞箱随实体同步移动旋转  +  碰撞（所在块句柄, 命中控件, 碰撞箱, 数据） ：一次性实体隐藏自身与碰撞箱并移出待命 → 回调块「播放特效」→ 调角色接口； 跳台则持续改写支撑力方向为板面法线 |1210,1157 660x323|parent=1
+  V|nsExt|命名空间：外部只读消费者与系统外接口（不侵入主循环）|2120,472 800x287|parent=1
+  V|clsExt| 被动层：雪崩层 / 阴影层 / 局内界面 / 成就 / 特效 &lt;hr size=&quot;1&quot;/&gt;· 远景/中景背景直接由游戏内  3D 场景（走 GPU） 实现，不占 UI 渲染层 · 按需调「只读查询环境黑板（状态 / 数量）」拿冻结开关、双段计时器、位置、速度、离地高度 · 按需调「只读查询角色黑板」拿空翻计数、坐骑、道具 · 阴影层直接调用公共「地形高度数学库」 · 按需调「提取瞬变事件」消费撞击、空翻加分等一次性事件   系统外（服务端节点图）极薄边界 ： · 外部 → 渲染层：开始一局 / 设置环境冻结 / 复活 / 退出 · 渲染层 → 外部：本局结束结算包（低频，绝不逐帧同步）|2140,519 760x220|parent=1
+  V|roRules| 平台底数与待验证清单（已实测 vs 待复测） &lt;hr size=&quot;1&quot;/&gt; 已实测结论（2026-12-09） ： · 每帧写入：4 块×2 + 镜头×4 + 活跃坐骑×3 + 角色朝向 1 ≈  19~28 字段/帧 ；块稳态 0 写 · 动画像素池：每帧最多 256 个矩形 × 3 字段（x / y / 色），成本模型与建池耗时见「动画呈现.md」；池只在加载期建满、运行期零增删 · 分帧回填：自适应 10~120 列/帧（平时 10 列=20px 宽，余量不足自动提速）；离线速度矩阵实测到 8000px/s 仍  0 露白帧 ;地形缓存采用二分查找+滑动窗口环形缓存（内存封顶不涨） · 动态坐骑直挂 FrontRoot：免费继承镜头缩放/上移，与角色共用 stepBody，穿过所有固定实体 · 只注册脚本句柄 + 静态配置，按固定函数名调用 ⇒ 不依赖跨脚本传函数，真机零风险   待验证 / 待调参 ： ① 真机 require 加载「仅建映射、未挂控件」的纯数学模块（不行则挂任意空容器兜底） ② 真机「子脚本向上调父脚本」与 4 块 3200 列真机建池耗时复测 ③ 动态坐骑实测（野生企鹅贴坡前跑、穿固定实体、追上拾取、出左屏入池） ④ 激活数量记账与显形是否始终成对（被骑不减、剥离才 −1、回绕丢弃归还） ⑤ 全局上限 + 生成概率的初始数值（要成对调）|60,1713 2500x244|parent=1
+  E|eInFront|clsInput->clsFront|同步调用：接收玩家输入（按下/松开）
+  E|eInChar|clsInput->clsChar|同步调用：接收玩家输入（按下/松开）
+  E|eFrontReadChar|clsFront->clsChar|落地/按需只读：朝向角/坐骑
+  E|eFrontLandChar|clsFront->clsChar|落地瞬间：接收落地结果
+  E|eCharReadFront|clsChar->clsFront|每帧只读：冻结/着地/坡度
+  E|eFrontFitChunk|clsFront->clsChunk|越界回绕：Fit → 同帧决策 · 调 SAT
+  E|eChunkReadReg|clsChunk->clsFront|向上：查注册表 / 建池 / 名额
+  E|eMgrRegFront|clsMgr->clsFront|初始化登记：脚本句柄 + 静态配置
+  E|eChunkCallMgr|clsChunk->clsMgr|固定名调：产出 / 渲染 / 碰撞
+  E|eMgrPlayFx|clsMgr->clsChunk|回调：播放块内特效（种类, 位置）
+  E|eMgrHitChar|clsMgr->clsChar|命中时调：接收实体交互事件
+  E|eExtRead|clsExt->clsChar|按需只读各黑板 + 瞬变事件
+=== PAGE: 运动与碰撞 ===
+  V|0||nogeo|parent=
+  V|1||nogeo|parent=0
+  V|mcTitle|角色运动与碰撞（转向每帧限幅 · 速度整体用向量 · 碰撞唯一惩罚函数）|40,30 1160x46|parent=1
+  V|mcNote|硬前提：① 速度只存一个速度向量（水平 + 垂直分量），不拆成「大小 + 方向」——空中重力先减后加、竖直分量会变号　② 转向朝「合力方向」每帧限幅、不越过，未转正不加速　③ 所有速度惩罚只走唯一函数、以反向速度分量实现（头着地＝归零）　④ 只有落地这一下继承空中速度，且先把速度方向转成坡向再惩罚|40,88 1160x46|parent=1
+  V|mcFront| 脚本类：环境与编排主控（FrontRoot.lua） &lt;hr size=&quot;1&quot;/&gt; 【私有数据】  · 角色速度向量（水平分量 + 垂直分量，唯一的速度真相） · 本帧地形基准（世界水平位置 / 地表高度 / 离地高度）· 当前支撑面方向 · 是否着地（含防抖） · 镜头缩放与上移 · 本帧临时受力数组 · 动态坐骑池 · 4 块调度  【每帧关键逻辑】  ① 调活跃地形块 SAT → 取「是否着地 / 当前支撑面方向」 ② 算本帧 合力方向角 （贴地取坡面或板面方向 · 空中取运动方向）→ 供角色转向 ③ 速度向量：未到上限才叠固有加速度，再加坡度助推 + 重力（空中先减后加）+ 临时受力 → 积分推进 ④  落地边沿 （上帧离地、本帧触地，每帧至多一次）：先把速度方向转成坡向 → 调角色施加惩罚 ⑤ 角色还没转到合力方向 →  本帧不叠固有加速度 （判定集中在此）  【对外接口】 ：只读查询环境（含合力方向角）· 施加冲量 / 加速度 · 登记实体管理器 · 名额查 / 占 / 还|40,200 380x300|parent=1
+  V|mcChar| 脚本类：角色本体（Character.lua） &lt;hr size=&quot;1&quot;/&gt; 【私有数据】  · 角色状态黑板：是否按下 ·  当前朝向角  · 碰撞箱 4 顶点 · 空翻计数 · 坐骑位 / 特效位掩码 · 道具 ★★  不再有「硬直剩余时长」 ：撞石恢复完全由「转向慢慢转回」体现  【每帧关键逻辑】  ① 读环境只读接口：冻结 / 是否着地 /  合力方向角 ；冻结则早退 ②  转向限幅 ：朝目标角转，单帧最多 shift（按每秒折算，如 1800°/秒 ⇒ 60 帧下每帧 30°），不越过 ③ 更新碰撞箱 4 顶点；写自身朝向角 ④ 动作名变了才同步调一次「切换动作（动作名）」→ 逐帧像素播放由动画模块自己做  【唯一速度惩罚函数】 （所有减速都调它） · 强度来源只有两个： 落地  = 1 − 对齐度（点积算）·  撞石  = 配置固定值（默认相当于对齐度 0.45） · 只做一件事：施加 与速度反向的分量 ，大小 = 强度 × 当前速度长度 ⇒ 强度 1 时速度归零  【对外接口】 ：接收玩家输入 · 只读查询角色黑板 · 增减坐骑 / 特效 ·  碰撞响应（惩罚来源：落地 / 撞石）  ——  不传角度 |470,200 380x300|parent=1
+  V|mcCfg| 公共配置表（WorldConfig.lua） &lt;hr size=&quot;1&quot;/&gt;·  每生物 ：固有加速度 + 最大速度（坐骑那组＝骑上后赋予角色的最大速度；野生坐骑固定取角色基础最大速度的 90%） ·  转向 ：每秒最大转角 ·  速度 ：超速回落速率 · 落地继承补正系数 ·  惩罚 ：惩罚幅度系数（默认让头着地＝归零）|900,200 300x210|parent=1
+  V|mcRules| 硬前提与边界 &lt;hr size=&quot;1&quot;/&gt;· 速度只存 一个速度向量 ，不拆成大小 + 方向（空中重力先减后加、竖直分量变号） · 速度 最低为 0 （不往回走） · 未转正不加速；转正才重新加速 · 落地 先转速度方向为坡向、再惩罚 ，顺序写死 · 只有落地这一下继承空中速度（滞空越久越快） · 加速度只改速度长度，不改方向|900,450 300x300|parent=1
+  V|mcChunk| 脚本类：地形块（TerrainChunk.lua） &lt;hr size=&quot;1&quot;/&gt;本页只涉其一条： 播放块内特效（种类, 位置）  —— 被石头管理器回调，复用池内 1 个控件、播完自动隐藏|40,580 380x170|parent=1
+  V|mcRock| 脚本类：石头管理器（EntityMgr_Rock.lua） &lt;hr size=&quot;1&quot;/&gt;命中时：隐藏石头 + 归还场上名额 → 回调地形块「播放块内特效」→ 调角色 「碰撞响应（惩罚来源＝撞石）」 |470,580 380x170|parent=1
+  V|mcSeq| 每帧时序（都在环境主控 OnUpdate 内同步完成） &lt;hr size=&quot;1&quot;/&gt;① 地形块 SAT → 是否着地 / 支撑面方向 ② 算合力方向角 → 角色 ③ 角色按限幅朝合力方向转（未转正则环境不加速） ④ 速度向量积分（未到上限才叠固有加速度 + 坡度助推 + 重力 + 临时受力）→ 推进世界水平位置与离地高度 ⑤ 落地边沿 → 先转速度方向为坡向 → 调角色施加惩罚 ⑥ 更新环境黑板 · 写 4 块位置 · 回绕做实体决策 · 动态坐骑步进|40,800 1160x240|parent=1
+  V|mcFlow| 两条碰撞流程 &lt;hr size=&quot;1&quot;/&gt; 落地 ：上帧离地 + 本帧触地（每帧至多一次）→ 速度方向转成坡向 → 调角色（不传角度，只传惩罚）→ 按 1 − 对齐度一次性削速；完美落地则保留滞空攒下的速度  撞石 ：块内 SAT 命中 → 隐藏石头 + 还名额 + 播特效 → 调角色（惩罚来源＝撞石，不传角度）→ 按配置固定强度削速 → 之后每帧朝合力方向慢慢转回、转正前不加速|40,1080 1160x200|parent=1
+  E|eMcFrontChar|mcFront->mcChar|每帧：给「合力方向角」（贴地取坡面/板面 · 空中取运动方向）
+  E|eMcLandChar|mcFront->mcChar|落地：先把速度方向转成坡向 → 传「是否惩罚＝是」
+  E|eMcCharRead|mcChar->mcFront|每帧只读：冻结 / 是否着地 / 合力方向角
+  E|eMcRockChar|mcRock->mcChar|撞石：传「惩罚来源＝撞石」（不传角度）
+  E|eMcRockChunk|mcRock->mcChunk|回调：播放块内碎石特效
+  E|eMcFrontCfg|mcFront->mcCfg|读：固有加速度 / 最大速度 / 超速回落速率
+  E|eMcCharCfg|mcChar->mcCfg|读：转向每秒上限 / 惩罚幅度系数

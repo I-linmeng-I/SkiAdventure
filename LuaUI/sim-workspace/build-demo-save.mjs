@@ -120,6 +120,8 @@ function containerNode(
 // ===== 脚本清单（guid 号段：节点 1073741900-1915，脚本 1073741904-1907 + 1073741920-1926）=====
 const SCRIPTS = [
   { guid: 1073741920, path: 'WorldConfig.lua', controlId: '' }, // 纯配置模块：不挂控件，只供 require
+  { guid: 1073741928, path: 'CharAnim.lua', controlId: '' }, // 动画数据模块：只供 PixelPlayer require
+  { guid: 1073741929, path: 'FrontLayer/PixelPlayer.lua', controlId: 'n20' },
   { guid: 1073741904, path: 'FrontLayer/FrontRoot.lua', controlId: 'n12' },
   { guid: 1073741905, path: 'FrontLayer/TerrainChunk.lua', controlId: 'n13' },
   { guid: 1073741906, path: 'FrontLayer/TerrainChunk.lua', controlId: 'n14' },
@@ -130,7 +132,9 @@ const SCRIPTS = [
   { guid: 1073741923, path: 'FrontLayer/EntityMgr_Rock.lua', controlId: 'n22' },
   { guid: 1073741924, path: 'FrontLayer/EntityMgr_Penguin.lua', controlId: 'n23' },
   { guid: 1073741925, path: 'FrontLayer/EntityMgr_RockFx.lua', controlId: 'n24' },
-  { guid: 1073741926, path: 'FrontLayer/InputDispatcher.lua', controlId: 'n25' }
+  { guid: 1073741926, path: 'FrontLayer/InputDispatcher.lua', controlId: 'n25' },
+  // 全局状态容器：挂在 n1（WorldRoot 层）上，是 FrontRoot 的父容器的脚本
+  { guid: 1073741930, path: 'GlobalLayer/GlobalRoot.lua', controlId: 'n1' }
 ]
 
 const mounts = new Map() // controlId -> [scriptGuid]
@@ -155,6 +159,8 @@ for (const script of SCRIPTS) {
 const mountOf = (id) => mounts.get(id) || []
 
 // ===== 服务端控件树 =====
+// Character 与 PixelPlayer 共用同一个容器（一个容器可以挂多个脚本）：
+// 池位直接是它的子控件，旋转由它代劳，不必为动画多建一层容器。
 const FRONT_CHILDREN = [
   containerNode('n13', 'TerrainChunk1', 1073741901, { scriptMappingIds: mountOf('n13') }),
   containerNode('n14', 'TerrainChunk2', 1073741902, { scriptMappingIds: mountOf('n14') }),
@@ -243,6 +249,7 @@ const serverRoot = save.assets.server.root
 const serverContainer = serverRoot.children.find((node) => node.id === 'n1')
 if (!serverContainer) throw new Error('基底存档缺少 server 容器节点 n1')
 serverContainer.children = [frontRoot, inputLayer]
+serverContainer.scriptMappingIds = [...(serverContainer.scriptMappingIds || []), ...mountOf('n1')]
 
 const clientRoot = save.assets.client.root
 const columnRect = clientRoot.children.find((node) => node.id === 'n16')

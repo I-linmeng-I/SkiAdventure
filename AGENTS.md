@@ -20,7 +20,7 @@ This template bootstraps a Genshin-TS project. Maintain it with user workflow an
 > **现有模块**：`任务栈` / `系统管理器` / `启动引导` / `表现层` —— 前三个两份同名；
 > 表现层是 `设计讨论/表现层.md` ↔ `架构/表现层-渲染框架.md`（名字不同，别找错）。
 >
-> 项目专属内容在仓库 `技术文档/`（`地形渲染.md` + `渲染编排.md` + `架构.drawio`），**不写进 memo**。
+> 项目专属内容在仓库 `技术文档/`，**不写进 memo** —— 具体该读哪份见 `## Layout` 的 `技术文档/` 条目。
 > 通用语法与常用命令见 `README.md`（**不在本仓库维护，见 `https://gsts.moe`**）。
 
 ## Efficiency Rules (CRITICAL)
@@ -37,7 +37,17 @@ This template bootstraps a Genshin-TS project. Maintain it with user workflow an
   `GameSystemManager/` 管理器 · `TaskProcessSystem/` 任务栈 · `resources/` 编译器导出的资源表）
 - `gsts.config.ts`: compile config (entries/outDir/inject)
 - `dist/`: build outputs (generated)
-- `技术文档/`: 项目专属文档（`地形渲染.md` + `渲染编排.md` + `架构.drawio`）
+- `技术文档/`: 项目专属文档，**不写进 memo**。**动手前按主题只读那一份**（不登记在这里的文件 = 没人读得到）：
+
+  | 文件 | 什么时候读 |
+  | --- | --- |
+  | `角色运动与碰撞.md` | **转向 / 速度模型 / 碰撞惩罚 / 坐骑挡伤的唯一权威**。改角色移动、野生坐骑、落地、撞石头**必读** |
+  | `角色状态黑板.md` | 三块黑板的字段与归属、跨脚本只读 `Invoke` 契约、每帧数据流 |
+  | `渲染编排.md` | 层级、坐标系、地形块几何与列数、判定层、对象池、实体管理器注册 |
+  | `动画呈现.md` | **角色像素序列帧动画的唯一权威**：数据格式、共用池、逐帧两条规则、缺数据黑屏契约、给美术的交付规范；改动画、加动作、接美术交付**必读** |
+  | `地形渲染.md` | 地形高度函数与常量表 |
+  | `测试目标与验收清单.md` · `边界与压力测试报告.md` · `性能分析报告.md` | 验收口径、压力测试结论、性能实测数据（调参前看） |
+  | `架构.drawio` | 整体架构图 |
 - `LuaUI/`: 客户端 Lua（规则见「客户端 Lua」节）
 - `README.md`: 项目结构、命令与验证顺序
 - `.agents/skills/`: 技能链接（Windows junction，指向本地技能库，不复制文件）
@@ -73,6 +83,14 @@ This template bootstraps a Genshin-TS project. Maintain it with user workflow an
 
 ## Hard Rules
 
+- **不做运行期兜底（跨项目铁律，详见 memo `gsts-code-style.md`）**：游戏发出去没有技术支持通道，
+  玩家看到 bug 只会退款 ⇒ 运行期的数据校验、降级播放、兜底值、错误日志**收益恒为 0**。
+  - 数据缺失/非法 → **什么都不做**，让 bug 以最朴素的样子暴露（角色不动、图案缺块）；
+    **禁止**主动「黑屏」、播默认动作、用默认值 —— 那只是替 bug 化妆。
+  - 时序不确定 → **把时序定死**，然后删掉试探代码；**禁止**用 `pcall` + `if x == nil then return` 代替顺序设计。
+  - 同一逻辑写两遍（如「内联一份以防 `require` 不可用」）→ **先验证，再只留一份**。
+  - 唯一例外：平台 API 在部分控件类型/版本不存在（删了会崩且非时序问题）⇒ 可保留探测，
+    但必须在注释里写清**怎么验**。
 - **提问只答不改**：用户询问「为什么 / 会不会 / 能不能 / 怎么回事 / 帮我解释」时，
   只给解释或方案，**不改任何文件、不顺手修一处**；明确说「改 / 修 / 实现 / 落盘」才动手。
 - 改 `memo/` 文档前先读 `memo/doc-structure.md`（写法、来源标记、失效条目怎么搬）。
