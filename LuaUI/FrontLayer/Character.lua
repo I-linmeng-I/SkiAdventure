@@ -7,7 +7,6 @@ local WC = require('WorldConfig')
 local P = WC.Physics
 local T = WC.Terrain
 local CH = WC.Character
-local PG = WC.Mounts.Penguin -- 拾取企鹅用它的位（bit 由坐骑表声明）
 
 local VISUAL_PATH = 'FrontLayer/PixelPlayer' -- 同容器上的动画脚本（相对 external_lua_file，不带扩展名）
 
@@ -163,6 +162,15 @@ function OnLandingResult(resultType)
     flipCount, flipAccum = 0, 0
 end
 
+-- 获得坐骑的唯一入口：登记位掩码 → 按这只坐骑的配置给一脚冲刺 → 通知环境主控
+-- 速度只归环境主控改，角色只发请求；冲刺力度来自坐骑配置，逻辑里不出现数字
+local function acquireMount(bit)
+    local m = WC.GetMountByBit(bit)
+    mountMask = bitApply(mountMask, bit, true)
+    print(string.format('[CHAR] 骑上%s → 冲刺加速 +%.0f px/s', m.name, m.dashImpulseVx))
+    callFront('ApplyImpulse', m.dashImpulseVx, 0)
+end
+
 function OnEntityInteract(evtType, payload)
     if evtType == 'hit_rock' then
         -- 先看有没有能挡伤的坐骑（配置标记，默认都能挡）：挡伤不进惩罚函数，不摔倒
@@ -176,9 +184,7 @@ function OnEntityInteract(evtType, payload)
             print(string.format('[CHAR] 撞石头 → 施加固定惩罚 %.2f', P.penaltyOnRock))
             callFront('ApplyCollisionPenalty')
         end
-    elseif evtType == 'pickup_penguin' then
-        mountMask = bitApply(mountMask, PG.bit, true)
-        print('[CHAR] 拾取企鹅坐骑！')
-        callFront('ApplyImpulse', 100, 0)
+    elseif evtType == 'pickup_mount' then
+        acquireMount(payload)
     end
 end

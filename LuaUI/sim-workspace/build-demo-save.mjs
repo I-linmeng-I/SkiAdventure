@@ -249,7 +249,10 @@ const serverRoot = save.assets.server.root
 const serverContainer = serverRoot.children.find((node) => node.id === 'n1')
 if (!serverContainer) throw new Error('基底存档缺少 server 容器节点 n1')
 serverContainer.children = [frontRoot, inputLayer]
-serverContainer.scriptMappingIds = [...(serverContainer.scriptMappingIds || []), ...mountOf('n1')]
+// 去重：本脚本是在基底存档上原地累加，重复执行不能把同一脚本映射 ID 追加多次
+serverContainer.scriptMappingIds = [
+  ...new Set([...(serverContainer.scriptMappingIds || []), ...mountOf('n1')])
+]
 
 const clientRoot = save.assets.client.root
 const columnRect = clientRoot.children.find((node) => node.id === 'n16')
