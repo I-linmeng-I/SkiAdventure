@@ -34,6 +34,13 @@ foreach ($f in $files) {
     $sources[$rel] = [System.IO.File]::ReadAllText($f.FullName)
 }
 
+# 测试台的控件模板索引与真机编辑器不是同一套：存档里的「碰撞箱」是 1073741854，
+# 真机（仓库里的 WorldConfig.lua）写的是 1073741865。存档内的副本必须换回测试台的索引，
+# 否则 InstantiateClientUIControl 返回 nil，实体池一个都建不出来（地形列还在，因为矩形索引两边相同）。
+if ($sources.ContainsKey('WorldConfig.lua')) {
+    $sources['WorldConfig.lua'] = $sources['WorldConfig.lua'].Replace('Collider = 1073741865', 'Collider = 1073741854')
+}
+
 $snap = (PostJson "$base/editor/api/load-archive" @{ sessionId = $sid; path = $SavePath }).value.snapshot
 $rev = $snap.version
 $changed = 0

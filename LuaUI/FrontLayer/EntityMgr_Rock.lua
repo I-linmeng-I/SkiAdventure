@@ -19,6 +19,7 @@ local CONFIG = {
     width = E.width,
     height = E.height,
     minSpacing = E.minSpacing,
+    batch = 1, -- 生成批次：回绕首帧算第一批
 }
 
 function OnInit()
