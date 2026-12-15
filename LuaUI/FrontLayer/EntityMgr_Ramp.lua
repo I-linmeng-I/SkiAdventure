@@ -38,4 +38,3 @@ function Produce(x0, x1, summary, quota)
     end
     return out
 end
-

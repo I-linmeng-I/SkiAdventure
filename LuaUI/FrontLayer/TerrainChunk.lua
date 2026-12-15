@@ -58,7 +58,7 @@ end
 
 -- ===== 本块地形摘要（不进黑板：自己算、自己存自己的变量里）=====
 -- 采样点与真正铺列时完全一致（同列宽、同列中心），保证"决策时看的地形"就是"实际铺出来的地形"
-local FLAT_DEG = 14 -- 坡度 <= 14° 视为缓地，累进"平坦段列表"（给木屋 / 营地等实体选址用）
+local FLAT_DEG = 14               -- 坡度 <= 14° 视为缓地，累进"平坦段列表"（给木屋 / 营地等实体选址用）
 local CHUNK_N = #W.Terrain.chunks -- 回绕一圈的块数（块的下一段区间 = 本段起点 + CHUNK_N × 一块宽）
 
 local function newSummary(x0)
@@ -164,9 +164,9 @@ end
 
 local function setupColumn(c, i)
     c:SetActive(true)
-    c:SetPivot(0.5, 1)      -- 顶边：anchoredPositionY 就是地表高度
+    c:SetPivot(0.5, 1)        -- 顶边：anchoredPositionY 就是地表高度
     c.sizeDeltaX = colW + 0.5 -- 多 0.5px 防列间缝
-    c.sizeDeltaY = colLen   -- 向下拉固定长度（建池时定死）
+    c.sizeDeltaY = colLen     -- 向下拉固定长度（建池时定死）
     c.anchoredPositionX = left + (i - 0.5) * colW
     c.anchoredPositionY = OFFSCREEN
     c:SetVisible(true)

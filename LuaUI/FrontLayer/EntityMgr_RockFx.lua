@@ -28,4 +28,3 @@ end
 function Produce(x0, x1, summary, quota)
     return {}
 end
-

@@ -49,29 +49,29 @@ M.Camera = {
 -- 速度只存一个向量 (vx, vy)：加速度只改它的长度不改方向，重力只改竖直分量。
 -- 没有最低速度、没有速度阻尼、没有硬直计时、没有二值摔倒判定。
 M.Physics = {
-  initVx = 360,           -- 开局初速（px/s）：一局开始时角色的水平速度
-  gravity = -1650,        -- 重力加速度（px/s²，向下为负）：只改速度的竖直分量
-  baseAccelX = 110,       -- 固有前进加速度（px/s²）：沿当前速度方向加长
-  baseMaxSpeedX = 620,    -- 无坐骑最高速度（px/s）：到上限即停，不再施加加速度
-  slopeBoost = 420,       -- 陡坡助推（px/s²）：按下坡倾角沿切线折算成额外前进加速度
-  turnDegPerSec = 540,    -- 每秒最大转角（度/���）：限幅转向步长上限，偏差大就转得久
-  alignTolDeg = 6,        -- 「已对齐」角度门槛（度）：夹角小于它才算转正、才恢复加速
+  initVx = 360,            -- 开局初速（px/s）：一局开始时角色的水平速度
+  gravity = -1650,         -- 重力加速度（px/s²，向下为负）：只改速度的竖直分量
+  baseAccelX = 110,        -- 固有前进加速度（px/s²）：沿当前速度方向加长
+  baseMaxSpeedX = 620,     -- 无坐骑最高速度（px/s）：到上限即停，不再施加加速度
+  slopeBoost = 420,        -- 陡坡助推（px/s²）：按下坡倾角沿切线折算成额外前进加速度
+  turnDegPerSec = 540,     -- 每秒最大转角（度/���）：限幅转向步长上限，偏差大就转得久
+  alignTolDeg = 6,         -- 「已对齐」角度门槛（度）：夹角小于它才算转正、才恢复加速
   overSpeedFallRate = 900, -- 超速回落速率（px/s 每秒）：超过上限时按此速率降回上限
   landingInheritScale = 1, -- 落地继承补正：把空中速度长度转成坡向速度的倍率
-  penaltyOnLand = 1,      -- 落地惩罚幅度：强度 = (1-对齐度) × 该值；1 = 头着地直接归零
-  penaltyOnRock = 0.55,   -- 撞石头固定惩罚强度：等效对齐度 0.45（姿态惩罚只属于落地）
-  rockBounceVx = 40,      -- 撞石头被坐骑挡伤瞬间的前冲速度（px/s）
-  rockBounceVy = 260,     -- 撞石头被坐骑挡伤瞬间的上弹速度（px/s）
-  wildSpeedRatio = 0.9,   -- 野生坐骑最高速度 = 角色基础最高速度 × 该系数
-  jumpImpulseVy = 760,    -- 起跳瞬间等效速度增量（通过临时加速度 / dt 施加）
-  jumpCooldown = 0.14,    -- 跳跃防连触冷却（秒）
-  flipSpeedDeg = 460,     -- 空中按住时的后空翻角速度（度/秒，逆时针）
-  groundEnterTol = 10,    -- 进入着地的滞回容差（px）
-  groundLeaveTol = 22,    -- 离开着地的滞回容差（px）
-  rampNormalBoost = 520,  -- 跳台板面额外向上推升加速度（px/s²）
-  rampLaunchVx = 110,     -- 滑离跳台末端时附带的小幅前冲速度（px/s）
-  rampLaunchMinVy = 460,  -- 滑离跳台末端时的保底向上起飞速度（px/s）
-  maxDt = 0.05,           -- 单帧最大步长钳制（防止切屏卡顿穿模）
+  penaltyOnLand = 1,       -- 落地惩罚幅度：强度 = (1-对齐度) × 该值；1 = 头着地直接归零
+  penaltyOnRock = 0.55,    -- 撞石头固定惩罚强度：等效对齐度 0.45（姿态惩罚只属于落地）
+  rockBounceVx = 40,       -- 撞石头被坐骑挡伤瞬间的前冲速度（px/s）
+  rockBounceVy = 260,      -- 撞石头被坐骑挡伤瞬间的上弹速度（px/s）
+  wildSpeedRatio = 0.9,    -- 野生坐骑最高速度 = 角色基础最高速度 × 该系数
+  jumpImpulseVy = 760,     -- 起跳瞬间等效速度增量（通过临时加速度 / dt 施加）
+  jumpCooldown = 0.14,     -- 跳跃防连触冷却（秒）
+  flipSpeedDeg = 460,      -- 空中按住时的后空翻角速度（度/秒，逆时针）
+  groundEnterTol = 10,     -- 进入着地的滞回容差（px）
+  groundLeaveTol = 22,     -- 离开着地的滞回容差（px）
+  rampNormalBoost = 520,   -- 跳台板面额外向上推升加速度（px/s²）
+  rampLaunchVx = 110,      -- 滑离跳台末端时附带的小幅前冲速度（px/s）
+  rampLaunchMinVy = 460,   -- 滑离跳台末端时的保底向上起飞速度（px/s）
+  maxDt = 0.05,            -- 单帧最大步长钳制（防止切屏卡顿穿模）
 }
 
 -- ===== 坐骑层级表（位号从低位到高位排死，环境只取最靠前为 1 的最底层坐骑加成）=====
@@ -83,14 +83,14 @@ M.Mounts = {
     level = 4,
     name = '企鹅',
     action = 'char_penguin', -- 骑乘时播的动作名（对应 CharAnim.lua 的 actions 键）
-    rideAccelX = 180,    -- 角色骑乘企鹅时提供的额外固有前进加速度（px/s²）
-    rideMaxSpeedX = 780, -- 角色骑乘企鹅时的最高水平速度（px/s）
-    accelX = 180,        -- 兼容旧键名（等同 rideAccelX）
-    maxSpeedX = 780,     -- 兼容旧键名（等同 rideMaxSpeedX）
-    canBlockDamage = true, -- 能否替角色挡一次碰撞伤害（撞石头时优先消耗它）；新增坐骑默认 true
-    dashImpulseVx = 700, -- 骑上瞬间额外加的水平速度（px/s）：这就是「冲刺」的力度，策划改这一个数即可
-    boxW = 92,           -- 骑企鹅时的角色碰撞箱宽（px）
-    boxH = 68,           -- 骑企鹅时的角色碰撞箱高（px）
+    rideAccelX = 180,        -- 角色骑乘企鹅时提供的额外固有前进加速度（px/s²）
+    rideMaxSpeedX = 780,     -- 角色骑乘企鹅时的最高水平速度（px/s）
+    accelX = 180,            -- 兼容旧键名（等同 rideAccelX）
+    maxSpeedX = 780,         -- 兼容旧键名（等同 rideMaxSpeedX）
+    canBlockDamage = true,   -- 能否替角色挡一次碰撞伤害（撞石头时优先消耗它）；新增坐骑默认 true
+    dashImpulseVx = 700,     -- 骑上瞬间额外加的水平速度（px/s）：这就是「冲刺」的力度，策划改这一个数即可
+    boxW = 92,               -- 骑企鹅时的角色碰撞箱宽（px）
+    boxH = 68,               -- 骑企鹅时的角色碰撞箱高（px）
   },
 }
 
@@ -112,8 +112,8 @@ M.Entities = {
   Ramp = {
     id = 'ramp',
     maxPerChunk = 3,
-    globalMax = 3,       -- 跨全部地形块的全局上限（跳台；没写 = 不限）
-    spawnChance = 1.0,   -- 投放概率：跳台是玩法必需，每块必出
+    globalMax = 3,     -- 跨全部地形块的全局上限（跳台；没写 = 不限）
+    spawnChance = 1.0, -- 投放概率：跳台是玩法必需，每块必出
     minSpacing = 520,
     width = 170,
     height = 34,
@@ -125,17 +125,17 @@ M.Entities = {
   Rock = {
     id = 'rock',
     maxPerChunk = 4,
-    globalMax = 2,       -- 跨全部地形块的全局上限：全场同时最多 2 块石头
-    spawnChance = 0.8,   -- 投放概率：本块有 80% 概率出石头（出几块再由生成函数按间距铺）
+    globalMax = 2,     -- 跨全部地形块的全局上限：全场同时最多 2 块石头
+    spawnChance = 0.8, -- 投放概率：本块有 80% 概率出石头（出几块再由生成函数按间距铺）
     minSpacing = 410,
     width = 64,
     height = 50,
-    seed = 21,          -- 坐标哈希盐：改它 = 换一批石头位置
-    safeX = 420,        -- 出生点前多少 px 内不生成石头
-    rampGuard = 140,    -- 石头与跳台的额外避让间距（px）：跳台半宽 + 石头半宽 + 该值 = 安全区
-    rampNudge = 40,     -- 被跳台挤开后向右顺延的兜底偏移（px）
-    sinkRatio = 0.45,   -- 垂直摆放比例：0.5 = 中心贴地表，越小埋得越深
-    anim = 'rock',      -- 外观数据（LuaUI/RockAnim.lua 烘出来的那份）
+    seed = 21,        -- 坐标哈希盐：改它 = 换一批石头位置
+    safeX = 420,      -- 出生点前多少 px 内不生成石头
+    rampGuard = 140,  -- 石头与跳台的额外避让间距（px）：跳台半宽 + 石头半宽 + 该值 = 安全区
+    rampNudge = 40,   -- 被跳台挤开后向右顺延的兜底偏移（px）
+    sinkRatio = 0.45, -- 垂直摆放比例：0.5 = 中心贴地表，越小埋得越深
+    anim = 'rock',    -- 外观数据（LuaUI/RockAnim.lua 烘出来的那份）
   },
   Penguin = {
     id = 'penguin',
@@ -156,7 +156,7 @@ M.Entities = {
       gravity = -1650,  -- 重力（飞行坐骑可设 0）
       -- 最高速度不在这里配：运行期取 Physics.baseMaxSpeedX * Physics.wildSpeedRatio
     },
-    anim = 'penguin',   -- 外观数据（LuaUI/PenguinAnim.lua 烘出来的那份）
+    anim = 'penguin', -- 外观数据（LuaUI/PenguinAnim.lua 烘出来的那份）
   },
   RockFx = {
     id = 'rock_fx',
@@ -164,26 +164,26 @@ M.Entities = {
     duration = 0.45,
     width = 96,
     height = 52,
-    anim = 'fx',     -- 外观数据（LuaUI/FxAnim.lua 烘出来的那份）
+    anim = 'fx', -- 外观数据（LuaUI/FxAnim.lua 烘出来的那份）
   },
   -- 压力测试实体：同一份脚本可挂 N 个容器（各自容器名 Mgr_Stress1..N），用于测"最多同时承载多少种实体"。
   -- 它不走地形生成，只在每块地形上摆一个占位块，纯粹用来压"投放决策 + 生成函数"这条链的吞吐。
   Stress = {
     id = 'stress',
     maxPerChunk = 1,
-    globalMax = 2,       -- 每种 stress 实体全场最多 2 份（压力测试里断言上限是否被正确限制）
-    spawnChance = 0.6,   -- 投放概率（用来同时测"概率是否生效、数量是否达 0"）
+    globalMax = 2,     -- 每种 stress 实体全场最多 2 份（压力测试里断言上限是否被正确限制）
+    spawnChance = 0.6, -- 投放概率（用来同时测"概率是否生效、数量是否达 0"）
     minSpacing = 400,
     width = 56,
     height = 46,
-    anim = 'rock',   -- 压测实体借用石头外观
+    anim = 'rock', -- 压测实体借用石头外观
   },
 }
 
 -- ===== 调试开关 =====
 M.Debug = {
-  countVerbose = false,     -- true = 每次占用/归还名额都打一行日志（压测时刷屏，平时关）
-  countLogInterval = 2,     -- 计数快照日志间隔（秒）
+  countVerbose = false, -- true = 每次占用/归还名额都打一行日志（压测时刷屏，平时关）
+  countLogInterval = 2, -- 计数快照日志间隔（秒）
 }
 
 -- 预期建池报齐数量（4 个地形块 + 1 个角色本体）
@@ -438,7 +438,7 @@ function M.GetBottomMount(mountMask)
   local best, bestLevel = nil, 1e9
   for _, m in pairs(M.Mounts) do
     if m.level and m.level < bestLevel
-      and (mountMask % (m.bit * 2)) >= m.bit then
+        and (mountMask % (m.bit * 2)) >= m.bit then
       best, bestLevel = m, m.level
     end
   end
@@ -460,7 +460,7 @@ function M.GetBlockingMount(mountMask)
   local best, bestLevel = nil, 1e9
   for _, m in pairs(M.Mounts) do
     if m.canBlockDamage and m.level and m.level < bestLevel
-      and (mountMask % (m.bit * 2)) >= m.bit then
+        and (mountMask % (m.bit * 2)) >= m.bit then
       best, bestLevel = m, m.level
     end
   end

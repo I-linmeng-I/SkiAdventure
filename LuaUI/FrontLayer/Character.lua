@@ -23,7 +23,7 @@ local p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y = 0, 0, 0, 0, 0, 0, 0, 0
 
 local charX = 0
 local surfaceOffset = T.surfaceOffset
-local curAction = ''    -- 当前已下发的动作名（不变就不跨脚本调用）
+local curAction = ''     -- 当前已下发的动作名（不变就不跨脚本调用）
 local visualScript = nil -- 同容器上 PixelPlayer 的脚本句柄
 local parentScript = nil
 

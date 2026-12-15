@@ -19,7 +19,7 @@ local BuildOBB = WC.BuildOBB
 local CHUNK_N = #T.chunks
 
 -- ===== 环境黑板（仅内部修改）=====
-local playerBody = {           -- 角色运动体（与动态坐骑共用 stepBody）
+local playerBody = { -- 角色运动体（与动态坐骑共用 stepBody）
     worldX = 0,
     extraY = 0,
     vx = P.initVx,
@@ -28,7 +28,7 @@ local playerBody = {           -- 角色运动体（与动态坐骑共用 stepBo
     onRamp = false,
     supportNx = 0,
     supportNy = 1,
-    forceDeg = 0,              -- 合力方向（开局与角色 rotDeg=0 同源；stepBody 每帧覆写）
+    forceDeg = 0, -- 合力方向（开局与角色 rotDeg=0 同源；stepBody 每帧覆写）
     ignoreStatic = false,
 }
 local scroll = 0               -- 画布中心世界 x
@@ -47,11 +47,11 @@ local registry = {}
 
 -- ===== 环境黑板②：场上实体激活数量 + 每种实体的跨块全局上限 =====
 -- 口径 = 此刻真正在场且已激活的份数（含角色骑着的坐骑），不是对象池里建了几个控件。
-local entityCount = {}   -- 实体种类标识 -> 当前激活份数
-local entityCap = {}     -- 实体种类标识 -> 全局上限（nil = 不限）
-local mountRidden = {}   -- 动态坐骑种类标识 -> 角色骑着的那一份是否已在这个计数里（0/1，对账用）
-local charMountMask = 0  -- 角色本帧坐骑位掩码（由角色只读查询带回，用来对账"骑着的份还在场"）
-local countLogTimer = 0  -- 计数快照日志计时（每 2 秒打一行，便于测试与调试）
+local entityCount = {}  -- 实体种类标识 -> 当前激活份数
+local entityCap = {}    -- 实体种类标识 -> 全局上限（nil = 不限）
+local mountRidden = {}  -- 动态坐骑种类标识 -> 角色骑着的那一份是否已在这个计数里（0/1，对账用）
+local charMountMask = 0 -- 角色本帧坐骑位掩码（由角色只读查询带回，用来对账"骑着的份还在场"）
+local countLogTimer = 0 -- 计数快照日志计时（每 2 秒打一行，便于测试与调试）
 
 -- ===== 动态坐骑直挂对象池（按注册的 isDynamic 管理器分池）=====
 -- dynPools[i] = { id, handle, cfg, slots = { { visual, collider, active, body, halfW, halfH, offsetY, rotDeg, cx, cy } }, nextSpawnX, spawnIndex }
@@ -666,7 +666,7 @@ end
 
 function OnUpdate(dt)
     playerBody.worldX = scroll + chunkW * T.playerAnchorX
-    syncGlobal() -- 冻结与计时取自上层的 GlobalRoot
+    syncGlobal()    -- 冻结与计时取自上层的 GlobalRoot
     if gFrozen then -- 冻结期间仍要定位 4 块并触发首次 Fit（建池与首填不能等解冻）
         groundY = HeightAt(playerBody.worldX)
         slopeDeg = SlopeDegAt(playerBody.worldX)

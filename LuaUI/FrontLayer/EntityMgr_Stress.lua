@@ -53,6 +53,5 @@ function Produce(x0, x1, summary, quota)
     return { { worldX = x, offsetY = c.height * 0.5 } }
 end
 
-
 -- 撞到不触发任何角色交互（纯压测用），由地形块负责隐藏并归还名额
 function OnCollide() end
