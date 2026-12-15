@@ -591,7 +591,10 @@ function CheckSAT(p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y, playerWorldX, extraY, 
                         e.live.released = true -- 撞掉 = 离场，还一份名额
                         releaseOne(e.mgrId)
                     end
-                    callScript(e.mgrHandle, 'OnCollide', script.object, e.ctrl, e.collider, e.data, e.cx, e.cy)
+                    -- 接触法线 vs 本实体顶面法线（用实体自身旋转，坡上实体是贴坡旋转的）：余弦交给角色判踩顶
+                    local nx, ny = W.SatNormal(poly, obb)
+                    local topCos = nx * -si + ny * co
+                    callScript(e.mgrHandle, 'OnCollide', script.object, e.ctrl, e.collider, e.data, e.cx, e.cy, topCos)
                 end
             end
         end

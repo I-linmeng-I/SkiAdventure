@@ -56,10 +56,10 @@ function Produce(x0, x1, summary, quota)
     return out
 end
 
--- 撞石头：块内播碎石特效 + 通知角色摔倒
-function OnCollide(chunkObj, ctrl, collider, data, cx, cy)
+-- 撞石头：块内播碎石特效 + 通知角色（带接触法线与顶面法线的余弦，由角色判踩顶）
+function OnCollide(chunkObj, ctrl, collider, data, cx, cy, topCos)
     local chunk = chunkObj:GetScripts()[1]
     chunk:Invoke('PlayChunkEffect', 'rock_fx', cx, cy + 20)
     local ch = W.GetScript(chunkObj.parent:GetChild('Character'), 'FrontLayer/Character')
-    ch:Invoke('OnEntityInteract', 'hit_rock', data)
+    ch:Invoke('OnEntityInteract', 'hit_rock', data, topCos)
 end

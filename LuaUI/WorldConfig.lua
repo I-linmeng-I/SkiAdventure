@@ -60,6 +60,7 @@ M.Physics = {
   landingInheritScale = 1, -- 落地继承补正：把空中速度长度转成坡向速度的倍率
   penaltyOnLand = 1,       -- 落地惩罚幅度：强度 = (1-对齐度) × 该值；1 = 头着地直接归零
   penaltyOnRock = 0.55,    -- 撞石头固定惩罚强度：等效对齐度 0.45（姿态惩罚只属于落地）
+  rockTopContactDeg = 45,  -- 踩顶判定角（度）：接触法线与石头顶面法线夹角 ≤ 该值 = 踩在石头上（石头照常炸、不减速）；改小 = 更严格
   rockBounceVx = 40,       -- 撞石头被坐骑挡伤瞬间的前冲速度（px/s）
   rockBounceVy = 260,      -- 撞石头被坐骑挡伤瞬间的上弹速度（px/s）
   wildSpeedRatio = 0.9,    -- 野生坐骑最高速度 = 角色基础最高速度 × 该系数
@@ -496,6 +497,41 @@ function M.SatHit(a, b)
     end
   end
   return true
+end
+
+-- 最小穿透法线：返回「把 a 从 b 推开的单位法线 + 穿透深度」；两矩形分离时返回 nil。
+-- 与 SatHit 的差别：分离轴**先归一化再比穿透深度**（SatHit 只比投影符号，不归一化）。
+-- 仅在一次性的实体命中时调用（石头踩顶判定），每帧的布尔 SAT 热路径不用它。
+function M.SatNormal(a, b)
+  local acx = (a[1] + a[3] + a[5] + a[7]) * 0.25
+  local acy = (a[2] + a[4] + a[6] + a[8]) * 0.25
+  local bcx = (b[1] + b[3] + b[5] + b[7]) * 0.25
+  local bcy = (b[2] + b[4] + b[6] + b[8]) * 0.25
+  local bestDepth, bestNx, bestNy = math.huge, 0, 1
+  for k = 1, 2 do
+    local p = k == 1 and a or b
+    for i = 1, 7, 2 do
+      local j = i + 2
+      if j > 8 then j = 1 end
+      local nx = -(p[j + 1] - p[i + 1])
+      local ny = p[j] - p[i]
+      local len = math.sqrt(nx * nx + ny * ny)
+      if len > 1e-9 then
+        nx, ny = nx / len, ny / len
+        local a1, a2 = projRange(a, nx, ny)
+        local b1, b2 = projRange(b, nx, ny)
+        local depth = math.min(a2, b2) - math.max(a1, b1)
+        -- 与 SatHit 用同一个判据（严格分离才算没撞）：恰好相切时 SatHit 判「撞上」，这里也必须给得出法线
+        if a2 < b1 or b2 < a1 then return nil end
+        if depth < bestDepth then
+          bestDepth = depth
+          if nx * (acx - bcx) + ny * (acy - bcy) < 0 then nx, ny = -nx, -ny end -- 法线由 b 指向 a
+          bestNx, bestNy = nx, ny
+        end
+      end
+    end
+  end
+  return bestNx, bestNy, bestDepth
 end
 
 -- 构建旋转矩形 OBB 的 4 顶点平铺表（逆时针为正，y 向上）

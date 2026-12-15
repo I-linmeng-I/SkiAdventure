@@ -171,9 +171,17 @@ local function acquireMount(bit)
     callFront('ApplyImpulse', m.dashImpulseVx, 0)
 end
 
-function OnEntityInteract(evtType, payload)
+-- 实体交互入口：撞石头（topCos = 接触法线与石头顶面法线的余弦）/ 拾取坐骑（payload = 坐骑位）
+function OnEntityInteract(evtType, payload, topCos)
     if evtType == 'hit_rock' then
-        -- 先看有没有能挡伤的坐骑（配置标记，默认都能挡）：挡伤不进惩罚函数，不摔倒
+        -- 踩顶：接触法线与石头顶面法线夹角 ≤ 配置阈值 ⇒ 石头照常炸（块里已隐藏并播了特效），
+        -- 不调唯一惩罚函数、也不剥坐骑 —— 踩上去不是硬撞
+        if topCos >= math.cos(math.rad(P.rockTopContactDeg)) then
+            print(string.format('[CHAR] 踩在石头上 → 接触角 %.0f°（≤%.0f°），石头照常炸、不减速',
+                math.deg(math.acos(math.min(topCos, 1))), P.rockTopContactDeg))
+            return
+        end
+        -- 侧面硬撞：先看有没有能挡伤的坐骑（配置标记，默认都能挡）：挡伤不进惩罚函数，不摔倒
         local mt = WC.GetBlockingMount(mountMask)
         if mt ~= nil then
             mountMask = bitApply(mountMask, mt.bit, false)
