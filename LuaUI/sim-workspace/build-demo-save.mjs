@@ -117,7 +117,7 @@ function containerNode(
   })
 }
 
-// ===== 脚本清单（guid 号段：节点 1073741900-1917（1917 = Mgr_Coin），脚本 1073741904-1907 + 1073741920-1932）=====
+// ===== 脚本清单（guid 号段：节点 1073741900-1918（1917 = Mgr_Coin、1918 = Mgr_Sign），脚本 1073741904-1907 + 1073741920-1933）=====
 const SCRIPTS = [
   { guid: 1073741920, path: 'WorldConfig.lua', controlId: '' }, // 纯配置模块：不挂控件，只供 require
   { guid: 1073741928, path: 'CharAnim.lua', controlId: '' }, // 动画数据模块：只供 PixelPlayer require
@@ -141,6 +141,7 @@ const SCRIPTS = [
   { guid: 1073741925, path: 'FrontLayer/EntityMgr_RockFx.lua', controlId: 'n24' },
   { guid: 1073741931, path: 'FrontLayer/EntityMgr_Coin.lua', controlId: 'n27' },
   { guid: 1073741926, path: 'FrontLayer/InputDispatcher.lua', controlId: 'n25' },
+  { guid: 1073741933, path: 'FrontLayer/EntityMgr_Sign.lua', controlId: 'n38' },
   // 全局状态容器：挂在 n1（WorldRoot 层）上，是 FrontRoot 的父容器的脚本
   { guid: 1073741930, path: 'GlobalLayer/GlobalRoot.lua', controlId: 'n1' }
 ]
@@ -179,6 +180,7 @@ const FRONT_CHILDREN = [
   containerNode('n22', 'Mgr_Rock', 1073741912, { scriptMappingIds: mountOf('n22') }),
   containerNode('n23', 'Mgr_Penguin', 1073741913, { scriptMappingIds: mountOf('n23') }),
   containerNode('n24', 'Mgr_RockFx', 1073741914, { scriptMappingIds: mountOf('n24') }),
+  containerNode('n38', 'Mgr_Sign', 1073741918, { scriptMappingIds: mountOf('n38') }),
   containerNode('n27', 'Mgr_Coin', 1073741917, { scriptMappingIds: mountOf('n27') }),
   ...stressNodes
 ]
@@ -255,6 +257,52 @@ const rockArtTemplate = makeNode({
   }
 })
 
+// 里程路牌测试模板：根 = 牌面（= 碰撞箱 150×64，pivot 居中），两根立柱画在根下方、一直伸到地表以下，
+// 牌面正中放文字控件（名字必须等于 WorldConfig.Entities.Sign.textPath）。
+// 牌面中心离地 = WorldConfig.Sign.centerHeight（130）；立柱多画 150px 伸到雪面以下，
+// 多出来的部分由地形遮住（路牌整块置底，见 TerrainChunk 的 behindTerrain），斜面上就不会有柱子翘出雪面。
+const SIGN_ART_TEMPLATE = 1073741869
+const signArtTemplate = makeNode({
+  id: 'n33',
+  kind: 'container',
+  name: '里程路牌',
+  guid: SIGN_ART_TEMPLATE,
+  giaInfoIndex: 13,
+  layout: center(150, 64),
+  children: [
+    // 同级列表里先出现的画在上面 ⇒ 文字控件必须排在牌面之前，否则被牌面盖住
+    makeNode({
+      id: 'n37',
+      kind: 'textbox',
+      name: 'Mileage',
+      guid: 1073741873,
+      giaInfoIndex: 17,
+      layout: center(144, 56),
+      fields: {
+        fontSize: 34,
+        adaptiveFontSize: true, // 里程位数会一路涨（19000m…），宽度不够时自动缩小字号，保证数字始终画得出来
+        minimumFontSize: 12,
+        fontColor: 0xfff2e6d8,
+        bgColor: 0x00000000,
+        enableOutline: true,
+        outlineColor: 0xff000000,
+        horizontalAlignment: 'Middle',
+        verticalAlignment: 'Middle',
+        text: '100m'
+      }
+    }),
+    imageRectNode('n34', '牌面', 1073741870, 14, { w: 150, h: 64, color: 0xff3a2519 }),
+    imageRectNode('n35', '立柱左', 1073741871, 15, { w: 10, h: 248, x: -60, y: -156, color: 0xff5a3d24 }),
+    imageRectNode('n36', '立柱右', 1073741872, 16, { w: 10, h: 248, x: 60, y: -156, color: 0xff5a3d24 })
+  ],
+  fields: {
+    isolateNavigation: false,
+    disableKeyEventPassthrough: false,
+    disableCursorEventPassthrough: false,
+    showCursor: false
+  }
+})
+
 // ===== 客户端控件模板（Lua 侧 CreateControlByTemplateIndex 用的索引 = 节点 guid）=====
 const clientTemplates = [
   makeNode({
@@ -306,7 +354,8 @@ const clientTemplates = [
       reverseMaskArea: false
     }
   }),
-  rockArtTemplate
+  rockArtTemplate,
+  signArtTemplate
 ]
 
 // ===== 落地 =====
@@ -324,17 +373,23 @@ const clientRoot = save.assets.client.root
 const columnRect = clientRoot.children.find((node) => node.id === 'n16')
 if (!columnRect) throw new Error('基底存档缺少 client 列矩形模板 n16')
 clientRoot.children = [columnRect, ...clientTemplates]
-save.assets.client.meta.giaNextAssetIndex = 13
+save.assets.client.meta.giaNextAssetIndex = 18
 
 // 模拟器专用：把石头的拟合外观换成手动摆放模板，验证模板建池路径。
 // 仓库里的 WorldConfig.lua 仍走 anim —— 真机还没建这个测试模板，配置不能提前切。
+// 路牌同理：仓库里 Entities.Sign.template 必须是 nil（真机模板还没建），存档里换成测试模板。
 function patchWorldConfigForDemo(src) {
-  const patched = src.replace(
+  const rockPatched = src.replace(
     /(Rock\s*=\s*\{[\s\S]*?)anim\s*=\s*'rock',[^\n]*/,
     `$1template = ${ROCK_ART_TEMPLATE}, -- 模拟器测试模板（美术手动摆放）`
   )
-  if (patched === src) throw new Error('模拟器存档：未能把 Entities.Rock 切换到测试模板')
-  return patched
+  if (rockPatched === src) throw new Error('模拟器存档：未能把 Entities.Rock 切换到测试模板')
+  const signPatched = rockPatched.replace(
+    /(Sign\s*=\s*\{[\s\S]*?)template\s*=\s*[^,\n]+,/,
+    `$1template = ${SIGN_ART_TEMPLATE}, -- 模拟器测试模板（美术手动摆放）`
+  )
+  if (signPatched === rockPatched) throw new Error('模拟器存档：未能把 Entities.Sign 切换到测试模板')
+  return signPatched
 }
 
 save.assets.scripts = SCRIPTS.map((script) => {
@@ -395,7 +450,7 @@ console.log(
   `  服务端节点 ${trees.server.size} 个 / 客户端模板 ${trees.client.size} 个 / 脚本 ${save.assets.scripts.length} 条`
 )
 if (STRESS_N > 0) console.log(`  压力测试实体 ${STRESS_N} 个（Mgr_Stress1..${STRESS_N} → 各自独立种类标识）`)
-console.log(`  手动摆放模板：石头 → ${ROCK_ART_TEMPLATE}（仅模拟器存档；仓库配置仍走 anim）`)
+console.log(`  手动摆放模板：石头 → ${ROCK_ART_TEMPLATE}，里程路牌 → ${SIGN_ART_TEMPLATE}（仅模拟器存档；仓库配置仍走 anim / 空模板）`)
 console.log(
   `  挂载：${save.assets.scripts
     .filter((s) => s.controlId)
