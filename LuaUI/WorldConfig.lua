@@ -107,6 +107,25 @@ M.Character = {
   boxH = 56,
 }
 
+-- ===== 奖励与分数倍率（唯一奖励函数只读这张表，策划改数值不用碰逻辑）=====
+-- 距离分：每前进 distanceStepPx 像素加「distanceBasePoints × 当前倍率」，
+-- 等价于每像素 (distanceBasePoints × 当前倍率) / distanceStepPx。
+M.Reward = {
+  distanceStepPx = 100,     -- 每前进多少像素结算一次距离分（公式里的 m）
+  distanceBasePoints = 10,  -- 每结算一次的基础分，再乘当前倍率
+  initialMultiplier = 1,    -- 开局倍率
+  maxMultiplier = 3,        -- 倍率上限
+  multiplierStep = 0.5,     -- 每次特殊操作增加的倍率
+  crashMultiplier = 1,      -- 倒地后回到的倍率：1 = 清掉额外叠加；要真回到 0 就改 0
+  landingMinFlips = 1,      -- 落地至少转几圈才给翻滚落地奖励
+  baseScores = {            -- 每种特殊操作的独立基础分（键名与奖励事件名一致）
+    landing = 100,
+    mount = 50,
+    coin_group = 30,
+    rock_safe = 20,
+  },
+}
+
 -- 角色特效位掩码定义（本轮保留口子）
 M.CharEffects = {
   BoostTrail = 1,

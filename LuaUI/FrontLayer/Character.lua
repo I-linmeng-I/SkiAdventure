@@ -154,12 +154,14 @@ function SetEffectBit(bit, enabled)
 end
 
 -- 落地回报：速度惩罚由环境主控在 stepPlayerPhysics 里一次性施加（角色拿不到速度，不能自己改）
--- 这里只做表现层的记账：空翻计数清零，并打一条可验收的日志
+-- 这里只做表现层的记账：空翻计数清零，并把圈数带回给奖励函数
 function OnLandingResult(resultType)
-    if flipCount > 0 then
-        print(string.format('[CHAR] 空翻落地 x%d（不给速度加成，只算表现）', flipCount))
+    local flips = flipCount
+    if flips > 0 then
+        print(string.format('[CHAR] 空翻落地 x%d（不给速度加成，只算表现）', flips))
     end
     flipCount, flipAccum = 0, 0
+    return flips
 end
 
 -- 获得坐骑的唯一入口：登记位掩码 → 按这只坐骑的配置给一脚冲刺 → 通知环境主控
@@ -169,6 +171,7 @@ local function acquireMount(bit)
     mountMask = bitApply(mountMask, bit, true)
     print(string.format('[CHAR] 骑上%s → 冲刺加速 +%.0f px/s', m.name, m.dashImpulseVx))
     callFront('ApplyImpulse', m.dashImpulseVx, 0)
+    callFront('ApplyReward', 'mount', bit)
 end
 
 -- 实体交互入口：撞障碍（石头 / 路牌）/ 拾取坐骑（payload = 坐骑位）
@@ -187,6 +190,7 @@ function OnEntityInteract(evtType, payload, topCos)
         if topCos >= math.cos(math.rad(P.rockTopContactDeg)) then
             print(string.format('[CHAR] 踩在%s上 → 接触角 %.0f°（≤%.0f°），不减速', hitName,
                 math.deg(math.acos(math.min(topCos, 1))), P.rockTopContactDeg))
+            callFront('ApplyReward', 'rock_safe', 'top')
             return
         end
         -- 正面硬撞：先看有没有能挡伤的坐骑（配置标记，默认都能挡）：挡伤不进惩罚函数，不摔倒
@@ -195,10 +199,12 @@ function OnEntityInteract(evtType, payload, topCos)
             mountMask = bitApply(mountMask, mt.bit, false)
             print(string.format('[CHAR] 撞%s → %s 挡伤并掉落！', hitName, tostring(mt.action or mt.bit)))
             callFront('ApplyImpulse', P.rockBounceVx, P.rockBounceVy)
+            callFront('ApplyReward', 'rock_safe', 'mount')
         else
             -- 没坐骑：走唯一惩罚函数（强度 = 配置固定值，与朝向无关）
             print(string.format('[CHAR] 撞%s → 施加固定惩罚 %.2f', hitName, P.penaltyOnRock))
             callFront('ApplyCollisionPenalty')
+            callFront('ApplyReward', 'crash')
         end
     elseif evtType == 'pickup_mount' then
         acquireMount(payload)
