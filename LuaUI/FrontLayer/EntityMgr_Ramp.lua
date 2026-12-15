@@ -1,5 +1,6 @@
 -- 跳台实体管理器（挂在 FrontRoot/Mgr_Ramp 空容器上）
--- 契约见 TerrainChunk.lua：Produce / Render 必须是裸全局函数（Invoke 按函数名查找）。
+-- 契约见 TerrainChunk.lua：Produce 必须是裸全局函数（Invoke 按函数名查找）。
+-- 外观不在这里画：由 WorldConfig.Entities.Ramp.anim 指向的外观数据统一驱动。
 -- 跳台的支撑力方向改写由 TerrainChunk.CheckSAT + FrontRoot 持续处理，这里不需要 OnCollide。
 
 local W = require('WorldConfig')
@@ -7,6 +8,7 @@ local E = W.Entities.Ramp
 
 local CONFIG = {
     id = E.id,
+    anim = E.anim, -- 外观数据键（AnimBaked.lua 里的项），实体池按它建像素槽位
     maxPerChunk = E.maxPerChunk,
     globalMax = E.globalMax,
     spawnChance = E.spawnChance,
@@ -38,14 +40,3 @@ function Produce(x0, x1, summary, quota)
     return out
 end
 
--- 黄橙底黑字占位
-function Render(ctrl, collider, item, localX, localY, slopeDeg)
-    local bg, fg = E.bgColor, E.fontColor
-    ctrl.text = '跳台'
-    ctrl.fontSize = 20
-    ctrl.bgColor = Color.FromRGBA(bg[1], bg[2], bg[3], bg[4])
-    ctrl.fontColor = Color.FromRGBA(fg[1], fg[2], fg[3], fg[4])
-    ctrl.horizontalAlignment = Enum.TextHorizontalAlignment.Middle
-    ctrl.verticalAlignment = Enum.TextVerticalAlignment.Middle
-    ctrl:SetVisible(true)
-end

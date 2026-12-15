@@ -1,5 +1,6 @@
 -- 碎石一次性特效管理器（挂在 FrontRoot/Mgr_RockFx 空容器上）
--- 契约见 TerrainChunk.lua：Produce / Render 必须是裸全局函数。
+-- 契约见 TerrainChunk.lua：Produce 必须是裸全局函数。
+-- 外观不在这里画：由 WorldConfig.Entities.RockFx.anim 指向的外观数据统一驱动。
 -- 无碰撞箱，只由石头 OnCollide 调 TerrainChunk.PlayChunkEffect 复用池内第 1 个控件播放。
 
 local W = require('WorldConfig')
@@ -7,6 +8,7 @@ local E = W.Entities.RockFx
 
 local CONFIG = {
     id = E.id,
+    anim = E.anim, -- 外观数据键（AnimBaked.lua 里的项）
     maxPerChunk = E.maxPerChunk,
     hasCollider = false,
     isRamp = false,
@@ -28,15 +30,3 @@ function Produce(x0, x1, summary, quota)
     return {}
 end
 
--- 亮橙底白字占位
-function Render(ctrl, collider, item, localX, localY, slopeDeg)
-    local bg, fg = E.bgColor, E.fontColor
-    ctrl.text = '碎石!'
-    ctrl.fontSize = 22
-    ctrl.bgColor = Color.FromRGBA(bg[1], bg[2], bg[3], bg[4])
-    ctrl.fontColor = Color.FromRGBA(fg[1], fg[2], fg[3], fg[4])
-    ctrl.horizontalAlignment = Enum.TextHorizontalAlignment.Middle
-    ctrl.verticalAlignment = Enum.TextVerticalAlignment.Middle
-    ctrl:SetVisible(true)
-    print(string.format('[ROCKFX] 播放碎石特效 local=(%.0f,%.0f) dur=%.2fs', localX, localY, E.duration))
-end

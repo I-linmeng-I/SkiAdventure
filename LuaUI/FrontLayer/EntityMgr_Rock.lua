@@ -1,5 +1,6 @@
 -- 石头实体管理器（挂在 FrontRoot/Mgr_Rock 空容器上）
--- 契约见 TerrainChunk.lua：Produce / Render / OnCollide 必须是裸全局函数。
+-- 契约见 TerrainChunk.lua：Produce / OnCollide 必须是裸全局函数。
+-- 外观不在这里画：由 WorldConfig.Entities.Rock.anim 指向的外观数据统一驱动。
 -- 石头是一次性实体：TerrainChunk 先隐藏控件再回调 OnCollide，天然防重复触发。
 
 local W = require('WorldConfig')
@@ -7,6 +8,7 @@ local E = W.Entities.Rock
 
 local CONFIG = {
     id = E.id,
+    anim = E.anim, -- 外观数据键（AnimBaked.lua 里的项）
     maxPerChunk = E.maxPerChunk,
     globalMax = E.globalMax,
     spawnChance = E.spawnChance,
@@ -55,17 +57,6 @@ function Produce(x0, x1, summary, quota)
     return out
 end
 
--- 深灰底白字占位
-function Render(ctrl, collider, item, localX, localY, slopeDeg)
-    local bg, fg = E.bgColor, E.fontColor
-    ctrl.text = '石头'
-    ctrl.fontSize = 20
-    ctrl.bgColor = Color.FromRGBA(bg[1], bg[2], bg[3], bg[4])
-    ctrl.fontColor = Color.FromRGBA(fg[1], fg[2], fg[3], fg[4])
-    ctrl.horizontalAlignment = Enum.TextHorizontalAlignment.Middle
-    ctrl.verticalAlignment = Enum.TextVerticalAlignment.Middle
-    ctrl:SetVisible(true)
-end
 
 -- 撞石头：块内播碎石特效 + 通知角色摔倒
 function OnCollide(chunkObj, ctrl, collider, data, cx, cy)

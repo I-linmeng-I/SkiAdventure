@@ -35,6 +35,7 @@ This template bootstraps a Genshin-TS project. Maintain it with user workflow an
 
 - `src/`: 节点图源码（`constant.ts` 常量表 · `LocateFunction.ts` 寻址 · `GameInit/` 引导 ·
   `GameSystemManager/` 管理器 · `TaskProcessSystem/` 任务栈 · `resources/` 编译器导出的资源表）
+- `工具/`: 仓库级工具脚本（不参与游戏运行）：`anim-bake.mjs` 动画烘焙器、`sim-sync.ps1` 把 `LuaUI/` 脚本同步进模拟器存档
 - `gsts.config.ts`: compile config (entries/outDir/inject)
 - `dist/`: build outputs (generated)
 - `技术文档/`: 项目专属文档，**不写进 memo**。**动手前按主题只读那一份**（不登记在这里的文件 = 没人读得到）：
@@ -44,7 +45,7 @@ This template bootstraps a Genshin-TS project. Maintain it with user workflow an
   | `角色运动与碰撞.md` | **转向 / 速度模型 / 碰撞惩罚 / 坐骑挡伤的唯一权威**。改角色移动、野生坐骑、落地、撞石头**必读** |
   | `角色状态黑板.md` | 三块黑板的字段与归属、跨脚本只读 `Invoke` 契约、每帧数据流 |
   | `渲染编排.md` | 层级、坐标系、地形块几何与列数、判定层、对象池、实体管理器注册 |
-  | `动画呈现.md` | **角色像素序列帧动画的唯一权威**：数据格式、共用池、逐帧两条规则、缺数据黑屏契约、给美术的交付规范；改动画、加动作、接美术交付**必读** |
+  | `动画呈现.md` | **所有实体像素序列帧动画的唯一权威**：数据格式、离线烘焙、共用池、逐帧影子比较、图元、给美术的交付规范；改动画、加动作、接美术交付、动实体外观**必读** |
   | `地形渲染.md` | 地形高度函数与常量表 |
   | `测试目标与验收清单.md` · `边界与压力测试报告.md` · `性能分析报告.md` | 验收口径、压力测试结论、性能实测数据（调参前看） |
   | `架构.drawio` | 整体架构图 |
@@ -79,7 +80,9 @@ This template bootstraps a Genshin-TS project. Maintain it with user workflow an
 - `npm run build`: full compile（= `gsts`，会**自动注入**到 `inject` 里的地图）
 - `npm run maps`: list maps
 - `npm run backup`
-- `npm run sim`: 起网页渲染测试台（127.0.0.1:4400，浏览器直渲染 LuaUI 脚本）
+- `npm run anim:bake`: 读 `LuaUI/*Anim.lua` 原始拟合数据，烘焙出 `LuaUI/AnimBaked.lua`（改动画数据后必须重跑）
+- `npm run sim`: 起网页渲染测试台（127.0.0.1:4400，浏览器直渲染 LuaUI 脚本）；
+  改完 `LuaUI/` 要跑 `pwsh -File 工具/sim-sync.ps1 -Port <端口>` 把脚本写进模拟器存档，否则试玩还是旧代码
 
 ## Hard Rules
 
@@ -109,6 +112,9 @@ This template bootstraps a Genshin-TS project. Maintain it with user workflow an
 - Update `entries` when adding new entry files.
 - Entry events use `g.server({ id }).on(...)`; same ID entries merge automatically.
 - When responding in Chinese, prefer the terminology already used in `README.md` and memo's `架构/` docs.
+- **每次回复的第一件事：先读本文件**（文档分工表 / 硬规则 / 验证顺序），确认后再动别的。
+- **功能默认可实现**：不在制作期质疑编辑器或图元能力（图元可写性、控件种类等），也不预设矩形数等数量上限；
+  上线前必过大量实测，真卡了再减数据，不提前砍设计。
 
 ## 节点图语法
 

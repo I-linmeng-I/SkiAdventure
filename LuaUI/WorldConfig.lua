@@ -5,9 +5,8 @@ local M = {}
 
 -- ===== 控件模板索引（与模拟器存档 & 真机编辑器模板保持一致）=====
 M.Templates = {
-  Rect = 1073741852,     -- 地形列矩形（纯色 Image）
-  BoxText = 1073741853,  -- 占位纯色矩形+居中文字（TextBox，角色 / 跳台 / 石头 / 企鹅 / 特效共用）
-  Collider = 1073741854, -- 不可见碰撞箱占位（Image，透明不可见）
+  Rect = 1073741852,     -- 矩形（纯色 Image）：像素池的一个格子，也是地形列
+  Collider = 1073741854, -- 不可见碰撞箱占位（Image，透明不可见），同时用作实体视觉的透明容器
 }
 
 -- 兼容旧键名
@@ -19,6 +18,7 @@ M.Terrain = {
   colLen = 5000,         -- 列向下拉长长度（覆盖 58° 超级大下坡）
   spawnBatch = 16,       -- 建列池每帧批量（4 块并行）
   entitySpawnBatch = 8,  -- 建实体池每帧批量
+  viewSpawnBatch = 24,   -- 建实体像素槽位每帧批量（每个实体池位 = 若干矩形子控件）
   fitColBatch = 16,      -- 默认每帧回填列数兜底（16 列 = 32px 宽；仅主控未就绪时用）
   fitMinBatch = 10,      -- 最低每帧回填列数（平时就是它，10 列 = 20px 宽，单帧几乎无毛刺）
   fitMaxBatch = 120,     -- 最高每帧回填列数（余量不足 / 已进屏时的追赶档上限）
@@ -90,8 +90,6 @@ M.Mounts = {
     canBlockDamage = true, -- 能否替角色挡一次碰撞伤害（撞石头时优先消耗它）；新增坐骑默认 true
     boxW = 92,           -- 骑企鹅时的角色碰撞箱宽（px）
     boxH = 68,           -- 骑企鹅时的角色碰撞箱高（px）
-    bgColor = { 46, 125, 198, 255 },
-    fontColor = { 255, 255, 255, 255 },
   },
 }
 
@@ -100,10 +98,6 @@ M.Character = {
   action = 'char', -- 常态动作名（对应 CharAnim.lua 的 actions 键）
   boxW = 72,
   boxH = 56,
-  bgColor = { 250, 250, 250, 255 },
-  fontColor = { 214, 72, 42, 255 },
-  crashBgColor = { 230, 82, 72, 255 },
-  crashFontColor = { 255, 255, 255, 255 },
 }
 
 -- 角色特效位掩码定义（本轮保留口子）
@@ -125,8 +119,7 @@ M.Entities = {
     tiltUpDeg = 24, -- 相对地表的上扬倾角（度）
     seed = 11,      -- 坐标哈希盐：改它 = 换一批跳台位置（石头避让会自动跟随，不用同步改）
     safeX = 300,    -- 出生点前多少 px 内不生成跳台（避免开局撞台）
-    bgColor = { 245, 178, 42, 255 },
-    fontColor = { 40, 28, 10, 255 },
+    anim = 'ramp',  -- 外观数据（LuaUI/RampAnim.lua 烘出来的那份）
   },
   Rock = {
     id = 'rock',
@@ -141,8 +134,7 @@ M.Entities = {
     rampGuard = 140,    -- 石头与跳台的额外避让间距（px）：跳台半宽 + 石头半宽 + 该值 = 安全区
     rampNudge = 40,     -- 被跳台挤开后向右顺延的兜底偏移（px）
     sinkRatio = 0.45,   -- 垂直摆放比例：0.5 = 中心贴地表，越小埋得越深
-    bgColor = { 120, 128, 138, 255 },
-    fontColor = { 255, 255, 255, 255 },
+    anim = 'rock',      -- 外观数据（LuaUI/RockAnim.lua 烘出来的那份）
   },
   Penguin = {
     id = 'penguin',
@@ -163,8 +155,7 @@ M.Entities = {
       gravity = -1650,  -- 重力（飞行坐骑可设 0）
       -- 最高速度不在这里配：运行期取 Physics.baseMaxSpeedX * Physics.wildSpeedRatio
     },
-    bgColor = { 52, 152, 219, 255 },
-    fontColor = { 255, 255, 255, 255 },
+    anim = 'penguin',   -- 外观数据（LuaUI/PenguinAnim.lua 烘出来的那份）
   },
   RockFx = {
     id = 'rock_fx',
@@ -172,8 +163,7 @@ M.Entities = {
     duration = 0.45,
     width = 96,
     height = 52,
-    bgColor = { 242, 118, 56, 235 },
-    fontColor = { 255, 255, 255, 255 },
+    anim = 'fx',     -- 外观数据（LuaUI/FxAnim.lua 烘出来的那份）
   },
   -- 压力测试实体：同一份脚本可挂 N 个容器（各自容器名 Mgr_Stress1..N），用于测"最多同时承载多少种实体"。
   -- 它不走地形生成，只在每块地形上摆一个占位块，纯粹用来压"投放决策 + 生成函数"这条链的吞吐。
@@ -185,8 +175,7 @@ M.Entities = {
     minSpacing = 400,
     width = 56,
     height = 46,
-    bgColor = { 140, 110, 200, 255 },
-    fontColor = { 255, 255, 255, 255 },
+    anim = 'rock',   -- 压测实体借用石头外观
   },
 }
 

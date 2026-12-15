@@ -27,12 +27,18 @@ src/              节点图源码（TS）
   TaskProcessSystem/      任务栈（推进泵 + step 执行器）
   resources/              编译器从编辑器导出的资源表（prefabs / signals）
 LuaUI/            客户端 Lua（== 地图的 external_lua_file，junction）
-  Constant.lua            编辑器侧 ID（索引 / 映射 ID 会变，集中放这里）
+  WorldConfig.lua         公共配置与地形数学（模板 ID / 常量 / 实体配置 / HeightAt 等）
+  *Anim.lua               各外观的原始拟合数据（美术交付，改完必须重跑 anim:bake）
+  AnimBaked.lua           烘焙产物（**生成文件**，运行时只读它）
+  PixelView.lua           像素外观播放器（角色 / 坐骑 / 实体 / 特效共用）
   FrontLayer/             表现层：编排 + 各层
   StressTest/             压测基准脚本（回归工具）
   Probe/                  一次性探针（验完可删）
   tools/                  网页渲染测试台（beyond-simulator，**不要建脚本映射**）
   sim-workspace/          测试台存档（*.save.json）
+工具/             仓库工具（不参与游戏运行）
+  anim-bake.mjs           动画烘焙器：二维合并 + 逐帧配槽 + 等价断言
+  sim-sync.ps1            把 LuaUI/ 脚本同步进模拟器存档（否则试玩跑的还是旧代码）
 .lua-defs/        Lua 类型定义（IDE 补全 / 悬停签名，MIT；**不要放进 LuaUI/**）
   library/                 game / script / Enum / 控件 的 LuaCATS 声明
 gsts.config.ts    编译与注入配置
@@ -76,7 +82,10 @@ const config: GstsConfig = {
 | `npm run lint` | ESLint |
 | `npm run maps` | 列出最近保存的地图 |
 | `npm run backup` | 打开备份目录 |
+| `npm run anim:bake` | 烘焙 `LuaUI/*Anim.lua` → `LuaUI/AnimBaked.lua`（改动画数据后必须重跑） |
 | `npm run sim` | 起网页渲染测试台（`http://127.0.0.1:4400`，浏览器直渲染 `LuaUI/` 脚本） |
+
+改完 `LuaUI/` 的脚本后，先 `pwsh -File 工具/sim-sync.ps1 -Port <端口>` 把脚本写进模拟器存档，再试玩。
 
 ## 验证顺序
 

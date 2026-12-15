@@ -1,10 +1,9 @@
 -- 压力测试实体管理器（挂在 FrontRoot/Mgr_Stress1..N 空容器上）
 -- 用途：同一份脚本挂 N 个容器，一次测出"最多同时承载多少种实体（各自的投放决策 + 生成函数）"，
 -- 以及"每种实体的跨块全局上限是否被正确限制住"。容器名决定自己的种类标识（Mgr_Stress7 → stress7）。
--- 契约与其它实体管理器完全一致：Produce / Render / OnCollide 都是裸全局函数。
+-- 契约与其它实体管理器完全一致：Produce / OnCollide 都是裸全局函数（外观由外观数据统一驱动，实体不再各写渲染）。
 
 local W = require('WorldConfig')
-local E = W.Entities.Stress
 local BASE = W.Entities.Stress
 local SEED = 61
 
@@ -22,6 +21,7 @@ local function config()
     myId, myIndex = idFromName(script.object.name)
     cfgCache = {
         id = myId,
+        anim = BASE.anim, -- 压测实体借用石头外观
         maxPerChunk = BASE.maxPerChunk,
         globalMax = BASE.globalMax,
         spawnChance = BASE.spawnChance,
@@ -54,16 +54,6 @@ function Produce(x0, x1, summary, quota)
     return { { worldX = x, offsetY = c.height * 0.5 } }
 end
 
-function Render(ctrl, collider, item, localX, localY, slopeDeg)
-    local bg, fg = E.bgColor, E.fontColor
-    ctrl.text = tostring(myId)
-    ctrl.fontSize = 14
-    ctrl.bgColor = Color.FromRGBA(bg[1], bg[2], bg[3], bg[4])
-    ctrl.fontColor = Color.FromRGBA(fg[1], fg[2], fg[3], fg[4])
-    ctrl.horizontalAlignment = Enum.TextHorizontalAlignment.Middle
-    ctrl.verticalAlignment = Enum.TextVerticalAlignment.Middle
-    ctrl:SetVisible(true)
-end
 
 -- 撞到不触发任何角色交互（纯压测用），由地形块负责隐藏并归还名额
 function OnCollide() end

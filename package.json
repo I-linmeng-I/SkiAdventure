@@ -9,6 +9,7 @@
     "build": "gsts",
     "dev": "gsts dev",
     "maps": "gsts maps",
+    "anim:bake": "node 工具/anim-bake.mjs",
     "backup": "gsts open backup",
     "sim": "npx --yes beyond-simulator-web@0.7.1 --workspace LuaUI/sim-workspace --host 127.0.0.1 --port 4400"
   },
