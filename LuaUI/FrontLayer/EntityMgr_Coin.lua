@@ -65,27 +65,38 @@ local function pushCoin(out, occupied, wx, offsetY)
     occupied[#occupied + 1] = { x = wx, w = E.width } -- 同一趟里后面的金币立刻能看到它
 end
 
--- 跳台直线：从板面右端沿一条固定仰角的直线射出。
--- 真实轨迹是抛物线（离台时被硬给一个向上的速度），直线只覆盖起跳后能吃到的那一段，
--- 所以长度与仰角都进配置：仰角 = 起跳方向 × lineAngleScale（1 = 沿起跳方向，越小越贴弹道）。
--- 只有本块真的摆出了跳台才铺；整条线越过块末就一条都不铺（不截半条）。
-local function emitRampLine(out, occupied, rampX, limitX, quota)
+-- 跳台金币轨迹：台前贴地几颗 → 离台点起跳 → 抛物线（采样用的就是 stepBody 那组起跳参数）
+-- 抛物线按「该 x 处离地多高」给出 offsetY，地形一路下滑时金币就自然挂在空中，直到落地为止。
+-- 只有本块真的摆出了跳台才铺；整颗越过块末就不再往后铺。
+local function emitRampTrail(out, occupied, rampX, limitX, quota)
     local R = W.Entities.Ramp
     local halfW = R.width * 0.5
     local rotDeg = R.tiltUpDeg - W.SlopeDegAt(rampX)
-    local exitX = rampX + halfW * math.cos(math.rad(rotDeg))
-    local exitY = W.HeightAt(rampX) + R.height * 0.5 + halfW * math.sin(math.rad(rotDeg))
-    local launchDeg = math.deg(math.atan(P.rampLaunchMinVy, P.baseMaxSpeedX)) * E.lineAngleScale
-    local tanA = math.tan(math.rad(launchDeg))
+    local co, si = math.cos(math.rad(rotDeg)), math.sin(math.rad(rotDeg))
+    local lipX = rampX + halfW * co
+    local lipY = W.HeightAt(rampX) + R.height * 0.5 + halfW * si -- 台面右端 = 离台点
 
-    local n = math.floor(E.lineLen / E.gap)
-    if exitX + n * E.gap > limitX then return end
-    for i = 1, n do
+    -- ① 台前贴地：不压台面，所以从台左脚再往左排
+    local startX = rampX - halfW
+    for i = E.approachCount, 1, -1 do
         if #out >= quota then return end
-        local wx = exitX + i * E.gap
-        if isClear(occupied, wx) then
-            pushCoin(out, occupied, wx, exitY + (wx - exitX) * tanA - W.HeightAt(wx))
+        local wx = startX - i * E.gap
+        if wx >= 0 and isClear(occupied, wx) then
+            pushCoin(out, occupied, wx, groundOffset())
         end
+    end
+
+    -- ② 抛物线：vx / vy0 / g 都取物理表里的同一组值（与 FrontRoot.stepBody 的离台处理一致）
+    local vx = P.baseMaxSpeedX + P.rampLaunchVx
+    local vy0 = P.rampLaunchMinVy
+    for i = 1, E.arcMax do
+        if #out >= quota then return end
+        local wx = lipX + i * E.gap
+        if wx > limitX then return end
+        local t = (wx - lipX) / vx
+        local height = lipY + vy0 * t + 0.5 * P.gravity * t * t - W.HeightAt(wx)
+        if height < groundOffset() then return end -- 落到地面以下 = 这一跳结束
+        if isClear(occupied, wx) then pushCoin(out, occupied, wx, height) end
     end
 end
 
@@ -101,42 +112,29 @@ function Produce(x0, x1, summary, quota, placed)
     local halfW = E.width * 0.5
     local limitX = x1 - halfW -- 单颗金币允许的最右位置；整组越过它就不生成
 
-    -- 跳台直线优先铺：只认表里真正摆出来的跳台（被名额裁掉的块没有直线）
+    -- 跳台轨迹优先铺：只认表里真正摆出来的跳台（被名额裁掉的块没有轨迹）。一个块可能不止一个跳台，逐个铺
     local ramps = placed ~= nil and placed.ramp ~= nil and placed.ramp.items or nil
-    if ramps ~= nil and #ramps > 0 then
-        emitRampLine(out, occupied, ramps[1].worldX, limitX, quota)
+    if ramps ~= nil then
+        for i = 1, #ramps do
+            emitRampTrail(out, occupied, ramps[i].worldX, limitX, quota)
+        end
     end
 
     local groups = E.groupsMin + math.floor(math.random() * (E.groupsMax - E.groupsMin + 1))
     local x = math.max(x0, E.safeX) + halfW
 
+    -- 其余金币一律贴地串：不再往天上撒装饰弧（那正是「排布太抽象」的来源）
     for _ = 1, groups do
         if #out >= quota then break end
-        if math.random() < E.arcChance then
-            -- 装饰弧：最后一颗越过块末就整组不生成
-            if x + E.arcSpan > limitX then break end
-            local n = E.arcCount
-            local denom = math.max(n - 1, 1) -- 只有 1 颗时不能除 0
-            for i = 1, n do
-                if #out >= quota then return out end
-                local t = (i - 1) / denom
-                local wx = x + t * E.arcSpan
-                if isClear(occupied, wx) then
-                    pushCoin(out, occupied, wx, groundOffset() + E.arcRise * 4 * t * (1 - t))
-                end
-            end
-            x = x + E.arcSpan + E.groupGap
-        else
-            local n = E.countMin + math.floor(math.random() * (E.countMax - E.countMin + 1))
-            -- 贴地串：最后一颗越过块末就整组不生成（不截半串）
-            if x + (n - 1) * E.gap > limitX then break end
-            for _ = 1, n do
-                if #out >= quota then return out end
-                if isClear(occupied, x) then pushCoin(out, occupied, x, groundOffset()) end
-                x = x + E.gap
-            end
-            x = x + E.groupGap
+        local n = E.countMin + math.floor(math.random() * (E.countMax - E.countMin + 1))
+        -- 贴地串：最后一颗越过块末就整组不生成（不截半串）
+        if x + (n - 1) * E.gap > limitX then break end
+        for _ = 1, n do
+            if #out >= quota then return out end
+            if isClear(occupied, x) then pushCoin(out, occupied, x, groundOffset()) end
+            x = x + E.gap
         end
+        x = x + E.groupGap
     end
     return out
 end
