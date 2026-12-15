@@ -117,7 +117,7 @@ function containerNode(
   })
 }
 
-// ===== 脚本清单（guid 号段：节点 1073741900-1915，脚本 1073741904-1907 + 1073741920-1926）=====
+// ===== 脚本清单（guid 号段：节点 1073741900-1917（1917 = Mgr_Coin），脚本 1073741904-1907 + 1073741920-1932）=====
 const SCRIPTS = [
   { guid: 1073741920, path: 'WorldConfig.lua', controlId: '' }, // 纯配置模块：不挂控件，只供 require
   { guid: 1073741928, path: 'CharAnim.lua', controlId: '' }, // 动画数据模块：只供 PixelPlayer require
@@ -127,6 +127,7 @@ const SCRIPTS = [
   { guid: 1073741944, path: 'RampAnim.lua', controlId: '' }, // 跳台外观原始数据（烘焙输入）
   { guid: 1073741945, path: 'FxAnim.lua', controlId: '' }, // 碎石特效外观原始数据（烘焙输入）
   { guid: 1073741946, path: 'PenguinAnim.lua', controlId: '' }, // 野生企鹅外观原始数据（烘焙输入）
+  { guid: 1073741932, path: 'CoinAnim.lua', controlId: '' }, // 金币外观原始数据（烘焙输入）
   { guid: 1073741929, path: 'FrontLayer/PixelPlayer.lua', controlId: 'n20' },
   { guid: 1073741904, path: 'FrontLayer/FrontRoot.lua', controlId: 'n12' },
   { guid: 1073741905, path: 'FrontLayer/TerrainChunk.lua', controlId: 'n13' },
@@ -138,6 +139,7 @@ const SCRIPTS = [
   { guid: 1073741923, path: 'FrontLayer/EntityMgr_Rock.lua', controlId: 'n22' },
   { guid: 1073741924, path: 'FrontLayer/EntityMgr_Penguin.lua', controlId: 'n23' },
   { guid: 1073741925, path: 'FrontLayer/EntityMgr_RockFx.lua', controlId: 'n24' },
+  { guid: 1073741931, path: 'FrontLayer/EntityMgr_Coin.lua', controlId: 'n27' },
   { guid: 1073741926, path: 'FrontLayer/InputDispatcher.lua', controlId: 'n25' },
   // 全局状态容器：挂在 n1（WorldRoot 层）上，是 FrontRoot 的父容器的脚本
   { guid: 1073741930, path: 'GlobalLayer/GlobalRoot.lua', controlId: 'n1' }
@@ -177,6 +179,7 @@ const FRONT_CHILDREN = [
   containerNode('n22', 'Mgr_Rock', 1073741912, { scriptMappingIds: mountOf('n22') }),
   containerNode('n23', 'Mgr_Penguin', 1073741913, { scriptMappingIds: mountOf('n23') }),
   containerNode('n24', 'Mgr_RockFx', 1073741914, { scriptMappingIds: mountOf('n24') }),
+  containerNode('n27', 'Mgr_Coin', 1073741917, { scriptMappingIds: mountOf('n27') }),
   ...stressNodes
 ]
 
@@ -194,6 +197,62 @@ const inputLayer = makeNode({
   layout: STRETCH,
   scriptMappingIds: mountOf('n25'),
   fields: { raycastTarget: true }
+})
+
+// 图像矩形节点（客户端模板里的一个控件；模拟器按 ARGB 打包颜色）
+function imageRectNode(id, name, guid, giaInfoIndex, { w, h, x = 0, y = 0, color = 0xff78808a }) {
+  return makeNode({
+    id,
+    kind: 'image',
+    name,
+    guid,
+    giaInfoIndex,
+    layout: { anchorMin: [0.5, 0.5], anchorMax: [0.5, 0.5], size: [w, h], offset: [x, y] },
+    fields: {
+      imageSource: 'StaticReference',
+      imageType: null,
+      imageId: 100001,
+      imageColor: color,
+      enableMask: false,
+      enableSoftEdge: false,
+      softEdgeMode: 'Percentage',
+      softEdgeWidthX: 8,
+      softEdgeWidthY: 8,
+      horizontalSoftRange: 85,
+      verticalSoftRange: 85,
+      enableFill: false,
+      fillType: 'Horizontal',
+      fillHorizontalType: 'Left',
+      fillVerticalType: 'Bottom',
+      fillRadial90Type: 'BottomLeft',
+      fillRadialType: 'Bottom',
+      fillAmount: 1,
+      reverseMaskArea: false
+    }
+  })
+}
+
+// 美术手动摆放的石头测试模板：根是容器（64×50 = 石头碰撞宽高，pivot 居中），
+// 容器下直接挂控件（扁平，不再套根控件）；脚底对齐中心下方 25。
+// 只写进模拟器存档：真机没有这个测试模板，仓库配置仍走 anim，不能提前切。
+const ROCK_ART_TEMPLATE = 1073741866
+const rockArtTemplate = makeNode({
+  id: 'n30',
+  kind: 'container',
+  name: '美术石头模板',
+  guid: ROCK_ART_TEMPLATE,
+  giaInfoIndex: 10,
+  layout: center(64, 50),
+  children: [
+    imageRectNode('n31', '石头主体', 1073741867, 11, { w: 40, h: 30, x: 0, y: -10, color: 0xff78808a }),
+    imageRectNode('n32', '石头高光', 1073741868, 12, { w: 24, h: 20, x: 10, y: 5, color: 0xff5a626b })
+  ],
+  fields: {
+    isolateNavigation: false,
+    disableKeyEventPassthrough: false,
+    disableCursorEventPassthrough: false,
+    showCursor: false
+  }
 })
 
 // ===== 客户端控件模板（Lua 侧 CreateControlByTemplateIndex 用的索引 = 节点 guid）=====
@@ -222,7 +281,7 @@ const clientTemplates = [
     id: 'n18',
     kind: 'image',
     name: '碰撞箱',
-    guid: 1073741854,
+    guid: 1073741865,
     giaInfoIndex: 9,
     layout: center(80, 80),
     fields: {
@@ -246,7 +305,8 @@ const clientTemplates = [
       fillAmount: 1,
       reverseMaskArea: false
     }
-  })
+  }),
+  rockArtTemplate
 ]
 
 // ===== 落地 =====
@@ -264,16 +324,30 @@ const clientRoot = save.assets.client.root
 const columnRect = clientRoot.children.find((node) => node.id === 'n16')
 if (!columnRect) throw new Error('基底存档缺少 client 列矩形模板 n16')
 clientRoot.children = [columnRect, ...clientTemplates]
-save.assets.client.meta.giaNextAssetIndex = 10
+save.assets.client.meta.giaNextAssetIndex = 13
 
-save.assets.scripts = SCRIPTS.map((script) => ({
-  id: String(script.guid),
-  guid: script.guid,
-  path: script.path,
-  source: readFileSync(join(LUA_ROOT, script.path), 'utf8'),
-  controlId: script.controlId,
-  controlAsset: script.controlId ? SERVER_ASSET : ''
-}))
+// 模拟器专用：把石头的拟合外观换成手动摆放模板，验证模板建池路径。
+// 仓库里的 WorldConfig.lua 仍走 anim —— 真机还没建这个测试模板，配置不能提前切。
+function patchWorldConfigForDemo(src) {
+  const patched = src.replace(
+    /(Rock\s*=\s*\{[\s\S]*?)anim\s*=\s*'rock',[^\n]*/,
+    `$1template = ${ROCK_ART_TEMPLATE}, -- 模拟器测试模板（美术手动摆放）`
+  )
+  if (patched === src) throw new Error('模拟器存档：未能把 Entities.Rock 切换到测试模板')
+  return patched
+}
+
+save.assets.scripts = SCRIPTS.map((script) => {
+  const source = readFileSync(join(LUA_ROOT, script.path), 'utf8')
+  return {
+    id: String(script.guid),
+    guid: script.guid,
+    path: script.path,
+    source: script.path === 'WorldConfig.lua' ? patchWorldConfigForDemo(source) : source,
+    controlId: script.controlId,
+    controlAsset: script.controlId ? SERVER_ASSET : ''
+  }
+})
 
 // ===== 自检：出错就中止，不写坏存档 =====
 // 节点 id 只在单个资产内唯一（两侧根节点都叫 sc1）；guid 与 giaInfoIndex 全局唯一。
@@ -321,6 +395,7 @@ console.log(
   `  服务端节点 ${trees.server.size} 个 / 客户端模板 ${trees.client.size} 个 / 脚本 ${save.assets.scripts.length} 条`
 )
 if (STRESS_N > 0) console.log(`  压力测试实体 ${STRESS_N} 个（Mgr_Stress1..${STRESS_N} → 各自独立种类标识）`)
+console.log(`  手动摆放模板：石头 → ${ROCK_ART_TEMPLATE}（仅模拟器存档；仓库配置仍走 anim）`)
 console.log(
   `  挂载：${save.assets.scripts
     .filter((s) => s.controlId)
