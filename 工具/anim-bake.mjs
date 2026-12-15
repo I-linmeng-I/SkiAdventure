@@ -529,7 +529,7 @@ function sliceTable(src, marker, where) {
   fail(where, `${marker} 的表没有闭合`)
 }
 
-// ===== 实体配置校验：anim 键必须在两个地方都到位 =====
+// ===== 实体配置校验：外观来源 anim / 客户端控件模板 template 必须二选一 =====
 
 function checkEntityAnims(defs) {
   const src = readFileSync(join(LUA_DIR, 'WorldConfig.lua'), 'utf8')
@@ -539,7 +539,20 @@ function checkEntityAnims(defs) {
 
   for (const name of Object.keys(entities)) {
     const cfg = entities[name]
-    if (cfg.anim === undefined) fail('WorldConfig', `Entities.${name} 缺少 anim（外观数据键）`)
+    const hasAnim = cfg.anim !== undefined
+    const hasTemplate = cfg.template !== undefined
+    if (hasAnim === hasTemplate)
+      fail(
+        'WorldConfig',
+        `Entities.${name} 必须且只能有 anim（拟合外观）或 template（客户端控件模板）之一`
+      )
+    if (hasTemplate) {
+      if (typeof cfg.template !== 'number')
+        fail('WorldConfig', `Entities.${name}.template 必须是客户端控件模板索引（数字）`)
+      if (cfg.isDynamic === true)
+        fail('WorldConfig', `Entities.${name} 是动态实体 —— 动态实体必须用 anim，不能用 template`)
+      continue // 模板外观的内容在编辑器资产里，烘焙器读不到；由模拟器 / 真机验收
+    }
     const def = defs[cfg.anim]
     if (def === undefined)
       fail('WorldConfig', `Entities.${name}.anim = '${cfg.anim}' 没有对应的 *Anim.lua 原始数据`)
@@ -560,8 +573,8 @@ function checkEntityAnims(defs) {
   for (const f of readdirSync(dir)
     .filter((f) => /^EntityMgr_.*\.lua$/.test(f))
     .sort()) {
-    if (!/\banim\s*=/.test(readFileSync(join(dir, f), 'utf8')))
-      fail(`FrontLayer/${f}`, 'CONFIG 里没有 anim 字段：外观键传不进实体池，运行期拿不到外观数据')
+    if (!/\banim\s*=|\btemplate\s*=/.test(readFileSync(join(dir, f), 'utf8')))
+      fail(`FrontLayer/${f}`, 'CONFIG 里没有 anim / template 字段：外观来源传不进实体池')
   }
 }
 
