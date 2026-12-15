@@ -121,6 +121,12 @@ function containerNode(
 const SCRIPTS = [
   { guid: 1073741920, path: 'WorldConfig.lua', controlId: '' }, // 纯配置模块：不挂控件，只供 require
   { guid: 1073741928, path: 'CharAnim.lua', controlId: '' }, // 动画数据模块：只供 PixelPlayer require
+  { guid: 1073741941, path: 'PixelView.lua', controlId: '' }, // 像素播放器模块：角色 / 坐骑 / 实体 / 特效共用
+  { guid: 1073741942, path: 'AnimBaked.lua', controlId: '' }, // 烘焙产物（由 anim:bake 生成）：运行时只读它
+  { guid: 1073741943, path: 'RockAnim.lua', controlId: '' }, // 石头外观原始数据（烘焙输入）
+  { guid: 1073741944, path: 'RampAnim.lua', controlId: '' }, // 跳台外观原始数据（烘焙输入）
+  { guid: 1073741945, path: 'FxAnim.lua', controlId: '' }, // 碎石特效外观原始数据（烘焙输入）
+  { guid: 1073741946, path: 'PenguinAnim.lua', controlId: '' }, // 野生企鹅外观原始数据（烘焙输入）
   { guid: 1073741929, path: 'FrontLayer/PixelPlayer.lua', controlId: 'n20' },
   { guid: 1073741904, path: 'FrontLayer/FrontRoot.lua', controlId: 'n12' },
   { guid: 1073741905, path: 'FrontLayer/TerrainChunk.lua', controlId: 'n13' },
@@ -249,7 +255,10 @@ const serverRoot = save.assets.server.root
 const serverContainer = serverRoot.children.find((node) => node.id === 'n1')
 if (!serverContainer) throw new Error('基底存档缺少 server 容器节点 n1')
 serverContainer.children = [frontRoot, inputLayer]
-serverContainer.scriptMappingIds = [...(serverContainer.scriptMappingIds || []), ...mountOf('n1')]
+// 去重：本脚本是在基底存档上原地累加，重复执行不能把同一脚本映射 ID 追加多次
+serverContainer.scriptMappingIds = [
+  ...new Set([...(serverContainer.scriptMappingIds || []), ...mountOf('n1')])
+]
 
 const clientRoot = save.assets.client.root
 const columnRect = clientRoot.children.find((node) => node.id === 'n16')

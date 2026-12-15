@@ -88,6 +88,7 @@ M.Mounts = {
     accelX = 180,        -- 兼容旧键名（等同 rideAccelX）
     maxSpeedX = 780,     -- 兼容旧键名（等同 rideMaxSpeedX）
     canBlockDamage = true, -- 能否替角色挡一次碰撞伤害（撞石头时优先消耗它）；新增坐骑默认 true
+    dashImpulseVx = 700, -- 骑上瞬间额外加的水平速度（px/s）：这就是「冲刺」的力度，策划改这一个数即可
     boxW = 92,           -- 骑企鹅时的角色碰撞箱宽（px）
     boxH = 68,           -- 骑企鹅时的角色碰撞箱高（px）
   },
@@ -431,11 +432,23 @@ function M.HeightAt(x)
 end
 
 -- 根据坐骑位掩码取最靠前（最低位）坐骑配置
+-- 按 level 从小到大遍历整张坐骑表：新增坐骑只写配置，不用改这段代码
 function M.GetBottomMount(mountMask)
   if mountMask == 0 then return nil end
-  -- 按 level 从小到大顺序检查
-  if (mountMask % (M.Mounts.Penguin.bit * 2)) >= M.Mounts.Penguin.bit then
-    return M.Mounts.Penguin
+  local best, bestLevel = nil, 1e9
+  for _, m in pairs(M.Mounts) do
+    if m.level and m.level < bestLevel
+      and (mountMask % (m.bit * 2)) >= m.bit then
+      best, bestLevel = m, m.level
+    end
+  end
+  return best
+end
+
+-- 按坐骑位号取配置（拾取时角色只知道「骑上的是哪一位」，用它查这只坐骑的冲刺力度等参数）
+function M.GetMountByBit(bit)
+  for _, m in pairs(M.Mounts) do
+    if m.bit == bit then return m end
   end
   return nil
 end
