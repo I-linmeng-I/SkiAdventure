@@ -117,7 +117,7 @@ function containerNode(
   })
 }
 
-// ===== 脚本清单（guid 号段：节点 1073741900-1915，脚本 1073741904-1907 + 1073741920-1926）=====
+// ===== 脚本清单（guid 号段：节点 1073741900-1918（1917 = Mgr_Coin、1918 = Mgr_Sign），脚本 1073741904-1907 + 1073741920-1933）=====
 const SCRIPTS = [
   { guid: 1073741920, path: 'WorldConfig.lua', controlId: '' }, // 纯配置模块：不挂控件，只供 require
   { guid: 1073741928, path: 'CharAnim.lua', controlId: '' }, // 动画数据模块：只供 PixelPlayer require
@@ -127,6 +127,7 @@ const SCRIPTS = [
   { guid: 1073741944, path: 'RampAnim.lua', controlId: '' }, // 跳台外观原始数据（烘焙输入）
   { guid: 1073741945, path: 'FxAnim.lua', controlId: '' }, // 碎石特效外观原始数据（烘焙输入）
   { guid: 1073741946, path: 'PenguinAnim.lua', controlId: '' }, // 野生企鹅外观原始数据（烘焙输入）
+  { guid: 1073741932, path: 'CoinAnim.lua', controlId: '' }, // 金币外观原始数据（烘焙输入）
   { guid: 1073741929, path: 'FrontLayer/PixelPlayer.lua', controlId: 'n20' },
   { guid: 1073741904, path: 'FrontLayer/FrontRoot.lua', controlId: 'n12' },
   { guid: 1073741905, path: 'FrontLayer/TerrainChunk.lua', controlId: 'n13' },
@@ -138,8 +139,9 @@ const SCRIPTS = [
   { guid: 1073741923, path: 'FrontLayer/EntityMgr_Rock.lua', controlId: 'n22' },
   { guid: 1073741924, path: 'FrontLayer/EntityMgr_Penguin.lua', controlId: 'n23' },
   { guid: 1073741925, path: 'FrontLayer/EntityMgr_RockFx.lua', controlId: 'n24' },
+  { guid: 1073741931, path: 'FrontLayer/EntityMgr_Coin.lua', controlId: 'n27' },
   { guid: 1073741926, path: 'FrontLayer/InputDispatcher.lua', controlId: 'n25' },
-  { guid: 1073741931, path: 'FrontLayer/EntityMgr_Sign.lua', controlId: 'n38' },
+  { guid: 1073741933, path: 'FrontLayer/EntityMgr_Sign.lua', controlId: 'n38' },
   // 全局状态容器：挂在 n1（WorldRoot 层）上，是 FrontRoot 的父容器的脚本
   { guid: 1073741930, path: 'GlobalLayer/GlobalRoot.lua', controlId: 'n1' }
 ]
@@ -178,7 +180,8 @@ const FRONT_CHILDREN = [
   containerNode('n22', 'Mgr_Rock', 1073741912, { scriptMappingIds: mountOf('n22') }),
   containerNode('n23', 'Mgr_Penguin', 1073741913, { scriptMappingIds: mountOf('n23') }),
   containerNode('n24', 'Mgr_RockFx', 1073741914, { scriptMappingIds: mountOf('n24') }),
-  containerNode('n38', 'Mgr_Sign', 1073741917, { scriptMappingIds: mountOf('n38') }),
+  containerNode('n38', 'Mgr_Sign', 1073741918, { scriptMappingIds: mountOf('n38') }),
+  containerNode('n27', 'Mgr_Coin', 1073741917, { scriptMappingIds: mountOf('n27') }),
   ...stressNodes
 ]
 

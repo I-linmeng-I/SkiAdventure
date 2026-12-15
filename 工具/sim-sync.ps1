@@ -34,6 +34,10 @@ foreach ($f in $files) {
     $sources[$rel] = [System.IO.File]::ReadAllText($f.FullName)
 }
 
+# 测试台存档由 LuaUI/sim-workspace/build-demo-save.mjs 生成（节点树、脚本映射与源码快照都在那边拼），
+# 它生成的「碰撞箱」模板索引与仓库 WorldConfig 一致（1073741865），所以这里不再做索引替换。
+# 只做在线补丁：把磁盘上改过的 .lua 内容推回运行中的模拟器存档。
+
 $snap = (PostJson "$base/editor/api/load-archive" @{ sessionId = $sid; path = $SavePath }).value.snapshot
 $rev = $snap.version
 $changed = 0
