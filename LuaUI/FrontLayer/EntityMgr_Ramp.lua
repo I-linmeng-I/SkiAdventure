@@ -21,6 +21,7 @@ local CONFIG = {
     height = E.height,
     tiltUpDeg = E.tiltUpDeg,
     minSpacing = E.minSpacing,
+    batch = 1, -- 生成批次：回绕首帧算第一批
 }
 
 function OnInit()
