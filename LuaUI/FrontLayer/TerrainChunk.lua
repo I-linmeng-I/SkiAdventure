@@ -62,7 +62,17 @@ local FLAT_DEG = 14               -- 坡度 <= 14° 视为缓地，累进"平坦
 local CHUNK_N = #W.Terrain.chunks -- 回绕一圈的块数（块的下一段区间 = 本段起点 + CHUNK_N × 一块宽）
 
 local function newSummary(x0)
-    return { x0 = x0, x1 = x0 + chunkW, avgSlopeDeg = 0, maxSlopeDeg = 0, maxSlopeX = x0, flat = {}, sum = 0, n = 0 }
+    return {
+        x0 = x0,
+        x1 = x0 + chunkW,
+        originX = chunkW * T.playerAnchorX, -- 跑图起点世界 x：按里程算位置的实体（路牌）以它为原点
+        avgSlopeDeg = 0,
+        maxSlopeDeg = 0,
+        maxSlopeX = x0,
+        flat = {},
+        sum = 0,
+        n = 0,
+    }
 end
 
 local function sampleInto(s, i0, i1)
@@ -138,6 +148,9 @@ local function normalize(e)
         duration = cfg.duration,
         hasCollider = cfg.hasCollider,
         oneShot = cfg.oneShot,
+        hitOnce = cfg.hitOnce,   -- 撞一次就失效但留在场上（路牌）
+        upright = cfg.upright,   -- 世界竖直摆放：不贴坡旋转（牌面高度恒定，地面滑行永远从下面过）
+        textPath = cfg.textPath, -- 模板实体显形时要写一次文字的子控件路径
         isRamp = cfg.isRamp,
         visual = {},
         views = {},
@@ -252,6 +265,8 @@ local function placeEntity(p, slot, item)
         rotDeg = p.cfg.tiltUpDeg - slopeDeg
     elseif p.isFx then
         rotDeg = 0
+    elseif p.upright then
+        rotDeg = 0 -- 世界竖直：牌面高度恒定，任何坡度都能从牌面下方滑过
     end
 
     local halfW = p.w * 0.5
@@ -268,6 +283,8 @@ local function placeEntity(p, slot, item)
     ctrl.anchoredPositionY = localY
     ctrl.localRotationZ = rotDeg
     ctrl:SetVisible(true)
+    -- 模板里若有文字控件（路牌的里程数字），显形时按本项数据写一次
+    if p.textPath ~= nil then ctrl:FindChild(p.textPath).text = item.text end
 
     if coll ~= nil then
         coll.sizeDeltaX = halfW * 2
@@ -295,6 +312,7 @@ local function placeEntity(p, slot, item)
             rotDeg = rotDeg,
             isRamp = p.isRamp,
             oneShot = p.oneShot,
+            hitOnce = p.hitOnce,
             live = live,
         }
     else
@@ -599,14 +617,16 @@ function CheckSAT(p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y, playerWorldX, extraY, 
                         supNx, supNy = -si, co
                     end
                     callScript(e.mgrHandle, 'OnCollide', script.object, e.ctrl, e.collider, e.data, e.cx, e.cy)
-                elseif e.oneShot then
-                    -- 一次性实体：先失效再回调 ⇒ 天然防重复触发
+                elseif e.oneShot or e.hitOnce then
+                    -- 一次性实体 / 撞一次就失效的实体：先失效再回调 ⇒ 天然防重复触发
                     e.active = false
-                    e.ctrl:SetVisible(false)
-                    e.collider:SetVisible(false)
-                    if not e.live.released then
-                        e.live.released = true -- 撞掉 = 离场，还一份名额
-                        releaseOne(e.mgrId)
+                    if e.oneShot then
+                        e.ctrl:SetVisible(false)
+                        e.collider:SetVisible(false)
+                        if not e.live.released then
+                            e.live.released = true -- 撞掉 = 离场，还一份名额
+                            releaseOne(e.mgrId)
+                        end
                     end
                     -- 接触法线 vs 本实体顶面法线（用实体自身旋转，坡上实体是贴坡旋转的）：余弦交给角色判踩顶
                     local nx, ny = W.SatNormal(poly, obb)

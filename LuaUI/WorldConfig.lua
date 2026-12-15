@@ -112,6 +112,36 @@ M.CharEffects = {
   BoostTrail = 1,
 }
 
+-- ===== 里程单位与里程碑（分数 / 路牌 / HUD 共用的唯一换算口）=====
+M.Distance = {
+  pxPerMeter = 10, -- 1 米 = 多少 px：改它 = 同时改路牌间距与里程速度，路牌池位数按它自动重算
+}
+
+-- 路牌里程点：头部固定点 + 尾段等差数列（一直往后每 tailStep 一个）
+M.Miles = {
+  head = { 100, 300, 500, 1000, 1500 },
+  tailStart = 2000,
+  tailStep = 1000,
+}
+
+-- 第 i 个里程点（i 从 1 开始，单调递增）
+function M.MileAt(i)
+  local head = M.Miles.head
+  if i <= #head then return head[i] end
+  return M.Miles.tailStart + (i - #head - 1) * M.Miles.tailStep
+end
+
+-- 第一个 >= meters 的里程点下标：从它开始往后枚举即可，不必逐个数
+function M.FirstMileIndexAtOrAbove(meters)
+  local head = M.Miles.head
+  for i = 1, #head do
+    if head[i] >= meters then return i end
+  end
+  local k = math.ceil((meters - M.Miles.tailStart) / M.Miles.tailStep)
+  if k < 0 then k = 0 end
+  return #head + 1 + k
+end
+
 -- 实体管理器默认配置（单块容量 / 投放概率 / 跨块全局上限 / 间距 / 尺寸与占位配色）
 -- 投放概率与全局上限都由策划调：概率决定"这一段地形要不要出"，上限决定"全场最多同时几份"。
 M.Entities = {
@@ -171,6 +201,16 @@ M.Entities = {
     width = 96,
     height = 52,
     anim = 'fx', -- 外观数据（LuaUI/FxAnim.lua 烘出来的那份）
+  },
+  -- 里程路牌：位置由里程算（不吃概率 / 间距 / 哈希），撞一次只受击一次、牌子常驻
+  Sign = {
+    id = 'sign',
+    width = 150,        -- 碰撞箱 = 牌面尺寸（立柱不参与碰撞）
+    height = 64,
+    centerHeight = 130, -- 牌面中心离地高度（px）：牌面底边 98，高于角色/坐骑箱在任何坡度下的顶边（最坏约 91）⇒ 站地面永远从下方滑过
+    textPath = 'Mileage', -- 模板里写里程数字的文本控件路径（相对模板根）
+    -- 模板索引：美术建好「里程路牌」客户端控件模板后填这里；没填 = 本实体不生成（模拟器由存档生成器注入测试模板）
+    template = nil,
   },
   -- 压力测试实体：同一份脚本可挂 N 个容器（各自容器名 Mgr_Stress1..N），用于测"最多同时承载多少种实体"。
   -- 它不走地形生成，只在每块地形上摆一个占位块，纯粹用来压"投放决策 + 生成函数"这条链的吞吐。
