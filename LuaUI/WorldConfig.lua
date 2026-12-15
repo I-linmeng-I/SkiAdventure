@@ -180,17 +180,21 @@ M.Entities = {
   -- 密度只由 maxPerChunk × 每块组数 × 每组颗数控制；全局上限字段保留，以后真要限流再用。
   Coin = {
     id = 'coin',
-    maxPerChunk = 40,   -- 单块最多同时几颗（最坏：2 组 × 10 颗 + 3 条跳台轨迹 + 余量）
+    maxPerChunk = 40,   -- 单块最多同时几颗（最坏：3 组 × 10 颗 + 跳台直线 + 余量）
     globalMax = 160,    -- = maxPerChunk × 4：4 块同时在场才不至于互相抢名额（详见渲染编排 §八）
     spawnChance = 0.85, -- 本块要不要出金币
-    groupsMin = 1,      -- 每块最少几组（贴地串）
-    groupsMax = 2,      -- 每块最多几组
-    countMin = 5,       -- 每组最少几颗
+    groupsMin = 1,      -- 每块最少几组
+    groupsMax = 3,      -- 每块最多几组
+    countMin = 5,       -- 每组最少几颗（策划要的 5~10 颗）
     countMax = 10,      -- 每组最多几颗
-    gap = 46,           -- 组内间隔 / 跳台轨迹的采样间隔（px）
+    gap = 46,           -- 组内间隔（px）
     groupGap = 240,     -- 组间间隔（px）
-    approachCount = 2,  -- 跳台前贴地几颗：让「冲上跳台」这段也有币可吃
-    arcMax = 14,        -- 单条跳台轨迹最多几颗（落地即止，这只是上限）
+    lineLen = 240,      -- 跳台直线长度（px）：真实弹道是抛物线，直线只覆盖起跳后的前段
+    lineAngleScale = 0.6, -- 跳台直线仰角 = 起跳方向 × 该系数（1 = 沿起跳方向，越小越贴弹道）
+    arcChance = 0.25,   -- 一组金币长成「装饰弧线」的概率（其余为贴地串）
+    arcCount = 6,       -- 装饰弧线几颗
+    arcSpan = 260,      -- 装饰弧线水平跨度（px）
+    arcRise = 90,       -- 装饰弧线拱高（px）
     groundRatio = 0.5,  -- 垂直摆放比例：0.5 = 外观底面正好贴地，越大越悬空
     width = 22,
     height = 22,
