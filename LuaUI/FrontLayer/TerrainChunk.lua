@@ -26,7 +26,7 @@ local colLen = T.colLen
 local left = -800
 local colPool, colCount, colCursor = {}, 0, 0
 
-local entityPools = {}    -- mgrId -> { mgrId, mgrHandle, cfg, anim, max, w, h, hasCollider, oneShot, isRamp, isFx, duration, visual, views, collider }
+local entityPools = {}    -- mgrId -> { mgrId, mgrHandle, cfg, anim, template, max, w, h, hasCollider, oneShot, isRamp, isFx, duration, visual, views, collider }
 local entityPoolList = {} -- 建池 / 回填的遍历顺序
 local jobs = {}           -- 分帧建控任务 { pool, slot, kind = 'v' | 'c' }
 local jobCursor = 0
@@ -130,6 +130,7 @@ local function normalize(e)
         mgrHandle = e.handle,
         cfg = cfg,
         anim = cfg.anim,
+        template = cfg.template, -- 美术手动摆好的客户端控件模板索引（与 anim 互斥）
         max = cfg.maxPerChunk,
         w = cfg.width,
         h = cfg.height,
@@ -189,19 +190,30 @@ local function spawnEntities()
     while jobCursor < #jobs and n < T.entitySpawnBatch do
         local j = jobs[jobCursor + 1]
         jobCursor = jobCursor + 1
-        local c = game.InstantiateClientUIControl(TPL.Collider, script.object)
-        c:SetActive(true)
-        c.sizeDeltaX = j.pool.w
-        c.sizeDeltaY = j.pool.h
-        c:SetVisible(false) -- 开局全部隐藏，回填时再显形
-        if j.kind == 'v' then
-            -- 视觉 = 透明容器 + 该外观的像素槽位（与角色容器同构）
-            j.pool.visual[j.slot] = c
-            local view = PixelView.new(c, APPB[j.pool.anim], 0, -j.pool.h * 0.5)
-            j.pool.views[j.slot] = view
-            viewJobs[#viewJobs + 1] = view
+        local pool = j.pool
+        if j.kind == 'v' and pool.template ~= nil then
+            -- 手动摆放的单帧外观：模板实例的根容器直接当视觉池位，不再额外建透明容器。
+            -- 模板根是容器、尺寸 = 碰撞宽高、pivot 居中（美术侧约定）；这里只建实例，
+            -- 不写尺寸 / pivot / 子控件。也不建 PixelView ⇒ 模板实体没有任何 update 注册项。
+            local c = game.InstantiateClientUIControl(pool.template, script.object)
+            c:SetActive(true)
+            c:SetVisible(false) -- 开局全部隐藏，回填时再显形
+            pool.visual[j.slot] = c
         else
-            j.pool.collider[j.slot] = c
+            local c = game.InstantiateClientUIControl(TPL.Collider, script.object)
+            c:SetActive(true)
+            c.sizeDeltaX = pool.w
+            c.sizeDeltaY = pool.h
+            c:SetVisible(false) -- 开局全部隐藏，回填时再显形
+            if j.kind == 'v' then
+                -- 视觉 = 透明容器 + 该外观的像素槽位（与角色容器同构）
+                pool.visual[j.slot] = c
+                local view = PixelView.new(c, APPB[pool.anim], 0, -pool.h * 0.5)
+                pool.views[j.slot] = view
+                viewJobs[#viewJobs + 1] = view
+            else
+                pool.collider[j.slot] = c
+            end
         end
         n = n + 1
     end
@@ -247,19 +259,24 @@ local function placeEntity(p, slot, item)
     local ctrl = p.visual[slot]
     local coll = p.collider[slot]
 
-    ctrl.sizeDeltaX = halfW * 2
-    ctrl.sizeDeltaY = halfH * 2
+    -- 模板实体：尺寸 / pivot 由模板自己定，运行期不写
+    if p.template == nil then
+        ctrl.sizeDeltaX = halfW * 2
+        ctrl.sizeDeltaY = halfH * 2
+    end
     ctrl.anchoredPositionX = localX
     ctrl.anchoredPositionY = localY
     ctrl.localRotationZ = rotDeg
     ctrl:SetVisible(true)
 
-    coll.sizeDeltaX = halfW * 2
-    coll.sizeDeltaY = halfH * 2
-    coll.anchoredPositionX = localX
-    coll.anchoredPositionY = localY
-    coll.localRotationZ = rotDeg
-    coll:SetVisible(true)
+    if coll ~= nil then
+        coll.sizeDeltaX = halfW * 2
+        coll.sizeDeltaY = halfH * 2
+        coll.anchoredPositionX = localX
+        coll.anchoredPositionY = localY
+        coll.localRotationZ = rotDeg
+        coll:SetVisible(true)
+    end
 
     if p.hasCollider then
         local live = { pool = p, id = p.mgrId, slot = slot, released = false }
@@ -377,7 +394,7 @@ local function releaseLive()
         end
         local p = live.pool
         p.visual[live.slot]:SetVisible(false)
-        p.collider[live.slot]:SetVisible(false) -- 只有带碰撞箱的品种会登记 live，槽位必然存在
+        if p.collider[live.slot] ~= nil then p.collider[live.slot]:SetVisible(false) end -- 无碰撞箱品种没有碰撞槽
     end
     if #counts > 0 then callScript(getParent(), 'ReleaseCounts', counts) end
     liveList = {}

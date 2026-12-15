@@ -7,6 +7,11 @@ local M = {}
 M.Templates = {
   Rect = 1073741852,     -- 矩形（纯色 Image）：像素池的一个格子，也是地形列
   Collider = 1073741865, -- 不可见碰撞箱占位（Image，透明不可见），同时用作实体视觉的透明容器
+  -- 美术手动摆放的静态实体模板（编辑器里建好客户端控件模板后把索引填进来）：
+  -- 模板根必须是容器，尺寸 = 该实体碰撞宽高，pivot 居中，脚底画在中心下方 高/2；根容器不要开遮罩。
+  -- 填好后把对应实体的 anim 换成 template（两者互斥，烘焙器会校验）。
+  -- RockArt = <石头模板索引>,
+  -- RampArt = <跳台模板索引>,
 }
 
 -- 兼容旧键名
@@ -121,7 +126,7 @@ M.Entities = {
     tiltUpDeg = 24, -- 相对地表的上扬倾角（度）
     seed = 11,      -- 坐标哈希盐：改它 = 换一批跳台位置（石头避让会自动跟随，不用同步改）
     safeX = 300,    -- 出生点前多少 px 内不生成跳台（避免开局撞台）
-    anim = 'ramp',  -- 外观数据（LuaUI/RampAnim.lua 烘出来的那份）
+    anim = 'ramp',  -- 外观数据（LuaUI/RampAnim.lua 烘出来的那份）；美术模板建好后换成 template = <索引>（二者互斥）
   },
   Rock = {
     id = 'rock',
@@ -136,7 +141,7 @@ M.Entities = {
     rampGuard = 140,  -- 石头与跳台的额外避让间距（px）：跳台半宽 + 石头半宽 + 该值 = 安全区
     rampNudge = 40,   -- 被跳台挤开后向右顺延的兜底偏移（px）
     sinkRatio = 0.45, -- 垂直摆放比例：0.5 = 中心贴地表，越小埋得越深
-    anim = 'rock',    -- 外观数据（LuaUI/RockAnim.lua 烘出来的那份）
+    anim = 'rock',    -- 外观数据（LuaUI/RockAnim.lua 烘出来的那份）；美术模板建好后换成 template = <索引>（二者互斥）
   },
   Penguin = {
     id = 'penguin',
