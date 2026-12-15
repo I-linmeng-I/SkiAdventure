@@ -13,6 +13,7 @@ local CONFIG = {
     hasCollider = true,
     isRamp = false,
     upright = true,        -- 世界竖直：牌面高度恒定，站地面永远从下面滑过（碰撞只发生在牌面高度）
+    behindTerrain = true,  -- 置底：整块牌子画在列池下面，立柱伸到地表以下的部分被雪挡住
     oneShot = false,       -- 撞不碎：牌子常驻
     hitOnce = true,        -- 一面牌子只触发一次受击
     isEffect = false,

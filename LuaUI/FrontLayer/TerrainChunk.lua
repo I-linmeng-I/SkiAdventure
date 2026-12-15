@@ -150,6 +150,7 @@ local function normalize(e)
         oneShot = cfg.oneShot,
         hitOnce = cfg.hitOnce,   -- 撞一次就失效但留在场上（路牌）
         upright = cfg.upright,   -- 世界竖直摆放：不贴坡旋转（牌面高度恒定，地面滑行永远从下面过）
+        behindTerrain = cfg.behindTerrain, -- 置底：让列池盖住它（路牌伸到地表以下的立柱被雪挡住）
         textPath = cfg.textPath, -- 模板实体显形时要写一次文字的子控件路径
         isRamp = cfg.isRamp,
         visual = {},
@@ -228,6 +229,8 @@ local function spawnEntities()
                 pool.collider[j.slot] = c
             end
         end
+        -- 声明 behindTerrain 的品种（路牌）置底：列池画在它上面，伸到地表以下的立柱被雪挡住
+        if j.kind == 'v' and pool.behindTerrain then pool.visual[j.slot]:SetAsFirstSibling() end
         n = n + 1
     end
     return jobCursor >= #jobs

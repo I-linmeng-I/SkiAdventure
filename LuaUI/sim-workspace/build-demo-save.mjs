@@ -254,9 +254,10 @@ const rockArtTemplate = makeNode({
   }
 })
 
-// 里程路牌测试模板：根 = 牌面（= 碰撞箱 150×64，pivot 居中），两根立柱画在根下方直到地表线，
+// 里程路牌测试模板：根 = 牌面（= 碰撞箱 150×64，pivot 居中），两根立柱画在根下方、一直伸到地表以下，
 // 牌面正中放文字控件（名字必须等于 WorldConfig.Entities.Sign.textPath）。
-// 地表线 = 根中心下方 WorldConfig.Sign.centerHeight（130），与仓库配置保持一致。
+// 牌面中心离地 = WorldConfig.Sign.centerHeight（130）；立柱多画 150px 伸到雪面以下，
+// 多出来的部分由地形遮住（路牌整块置底，见 TerrainChunk 的 behindTerrain），斜面上就不会有柱子翘出雪面。
 const SIGN_ART_TEMPLATE = 1073741869
 const signArtTemplate = makeNode({
   id: 'n33',
@@ -288,8 +289,8 @@ const signArtTemplate = makeNode({
       }
     }),
     imageRectNode('n34', '牌面', 1073741870, 14, { w: 150, h: 64, color: 0xff3a2519 }),
-    imageRectNode('n35', '立柱左', 1073741871, 15, { w: 10, h: 98, x: -60, y: -81, color: 0xff5a3d24 }),
-    imageRectNode('n36', '立柱右', 1073741872, 16, { w: 10, h: 98, x: 60, y: -81, color: 0xff5a3d24 })
+    imageRectNode('n35', '立柱左', 1073741871, 15, { w: 10, h: 248, x: -60, y: -156, color: 0xff5a3d24 }),
+    imageRectNode('n36', '立柱右', 1073741872, 16, { w: 10, h: 248, x: 60, y: -156, color: 0xff5a3d24 })
   ],
   fields: {
     isolateNavigation: false,
