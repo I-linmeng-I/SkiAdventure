@@ -9,6 +9,7 @@ local WILD = E.wild
 
 local CONFIG = {
     id = E.id,
+    anim = E.anim, -- 外观数据键（AnimBaked.lua 里的项）
     isDynamic = true,
     hasCollider = true,
     oneShot = true,
@@ -29,18 +30,6 @@ function OnInit()
     local front = script.object.parent:GetScripts()[1]
     local selfHandle = script.object:GetScripts()[1]
     front:Invoke('RegisterEntityManager', selfHandle, CONFIG)
-end
-
--- 天蓝底白字占位（由 FrontRoot 动态池激活时调用）
-function Render(ctrl, collider, item, localX, localY, slopeDeg)
-    local bg, fg = E.bgColor, E.fontColor
-    ctrl.text = '企鹅'
-    ctrl.fontSize = 20
-    ctrl.bgColor = Color.FromRGBA(bg[1], bg[2], bg[3], bg[4])
-    ctrl.fontColor = Color.FromRGBA(fg[1], fg[2], fg[3], fg[4])
-    ctrl.horizontalAlignment = Enum.TextHorizontalAlignment.Middle
-    ctrl.verticalAlignment = Enum.TextVerticalAlignment.Middle
-    ctrl:SetVisible(true)
 end
 
 -- 捡企鹅：只负责告诉角色「骑上的是哪种坐骑」（位号来自坐骑表配置，换坐骑不用改这里）

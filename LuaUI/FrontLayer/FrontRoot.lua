@@ -5,6 +5,8 @@
 -- ⚠️ 冻结与局内计时**不归本脚本持有**，真相在上一层 WorldRoot 的 GlobalRoot.lua，这里只是每帧同步的镜像。
 
 local WC = require('WorldConfig')
+local PixelView = require('PixelView')
+local APPB = require('AnimBaked')
 local P = WC.Physics
 local T = WC.Terrain
 local CAM = WC.Camera
@@ -385,50 +387,54 @@ end
 
 -- ===== 动态坐骑直挂 FrontRoot 对象池：建池 / 刷出 / 同步步进 / 出屏入池 / SAT 拾取 =====
 
+-- 动态坐骑池位：每次调用建一个槽位（视觉容器 + 该外观的像素槽位），摊到多帧
 local function ensureDynPoolSlots(pool)
     if pool.built then return end
     local cfg = pool.cfg
-    local cap = cfg.maxActive
-    local w, h = cfg.width, cfg.height
-    for i = 1, cap do
-        local vis = game.InstantiateClientUIControl(TPL.BoxText, script.object)
-        local col = nil
-        if cfg.hasCollider then col = game.InstantiateClientUIControl(TPL.Collider, script.object) end
-        vis:SetActive(true)
-        vis.sizeDeltaX = w
-        vis.sizeDeltaY = h
-        vis:SetVisible(false)
-        if col ~= nil then
-            col:SetActive(true)
-            col.sizeDeltaX = w
-            col.sizeDeltaY = h
-            col:SetVisible(false)
-        end
-        pool.slots[i] = {
-            visual = vis,
-            collider = col,
-            active = false,
-            halfW = w * 0.5,
-            halfH = h * 0.5,
-            offsetY = cfg.offsetY,
-            rotDeg = 0,
-            cx = 0,
-            cy = 0,
-            body = {
-                worldX = 0,
-                extraY = 0,
-                vx = 0,
-                vy = 0,
-                grounded = true,
-                onRamp = false,
-                supportNx = 0,
-                supportNy = 1,
-                forceDeg = 0,
-                ignoreStatic = true,
-            },
-        }
+    local i = #pool.slots + 1
+    if i > cfg.maxActive then
+        pool.built = true
+        return
     end
-    pool.built = true
+    local w, h = cfg.width, cfg.height
+    local vis = game.InstantiateClientUIControl(TPL.Collider, script.object)
+    local col = nil
+    if cfg.hasCollider then col = game.InstantiateClientUIControl(TPL.Collider, script.object) end
+    vis:SetActive(true)
+    vis.sizeDeltaX = w
+    vis.sizeDeltaY = h
+    vis:SetVisible(false)
+    if col ~= nil then
+        col:SetActive(true)
+        col.sizeDeltaX = w
+        col.sizeDeltaY = h
+        col:SetVisible(false)
+    end
+    local view = PixelView.new(vis, APPB[cfg.anim], 0, -h * 0.5)
+    pool.slots[i] = {
+        visual = vis,
+        view = view,
+        collider = col,
+        active = false,
+        halfW = w * 0.5,
+        halfH = h * 0.5,
+        offsetY = cfg.offsetY,
+        rotDeg = 0,
+        cx = 0,
+        cy = 0,
+        body = {
+            worldX = 0,
+            extraY = 0,
+            vx = 0,
+            vy = 0,
+            grounded = true,
+            onRamp = false,
+            supportNx = 0,
+            supportNy = 1,
+            forceDeg = 0,
+            ignoreStatic = true,
+        },
+    }
 end
 
 local function recycleDynSlot(pool, slot, reason)
@@ -493,7 +499,6 @@ local function activateDynSlot(pool, spawnX)
         slot.collider.localRotationZ = slot.rotDeg
         slot.collider:SetVisible(true)
     end
-    pool.handle:Invoke('Render', slot.visual, slot.collider, { worldX = spawnX }, localX, localY, deg)
     print(string.format('[DYN:%s] 刷出 x=%.0f vx=%.0f', pool.id, spawnX, b.vx))
     return true
 end
@@ -518,11 +523,30 @@ local function reconcileMounts()
     end
 end
 
+-- 动态坐骑的像素槽位分帧建（独立一份预算，常量值与块内实体相同）
+local function buildDynViews(budget)
+    for pIdx = 1, #dynPools do
+        local slots = dynPools[pIdx].slots
+        for sIdx = 1, #slots do
+            local v = slots[sIdx].view
+            if not v:builtAll() then
+                local before = v.built
+                v:step(budget)
+                budget = budget - (v.built - before)
+                if v:builtAll() then v:apply() end
+                if budget <= 0 then return 0 end
+            end
+        end
+    end
+    return budget
+end
+
 -- 每帧在角色步进后同步更新所有动态坐骑：刷出 → 共用 stepBody 推进 → 贴合最新地形基准 → 出左屏入池 → SAT 拾取
 local function stepDynamicEntities(dt)
     if #dynPools == 0 then return end
     local viewLeft, viewRight = getViewBounds()
     local baseY = -groundY - playerBody.extraY + surfaceOffset
+    buildDynViews(T.viewSpawnBatch)
 
     -- 角色 OBB 水平包围（粗筛用，直接复用 FrontRoot 局部坐标）
     local poly = lastCharPoly
@@ -602,6 +626,7 @@ local function stepDynamicEntities(dt)
                         s.visual.anchoredPositionX = localX
                         s.visual.anchoredPositionY = localY
                         s.visual.localRotationZ = rotDeg
+                        s.view:update(dt) -- 单帧外观在这里直接返回，不产生任何写入
                         if s.collider ~= nil then
                             s.collider.anchoredPositionX = localX
                             s.collider.anchoredPositionY = localY

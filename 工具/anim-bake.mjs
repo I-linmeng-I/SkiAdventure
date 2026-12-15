@@ -1,0 +1,613 @@
+// 动画烘焙器：读 LuaUI/*Anim.lua 原始拟合数据 → 生成 LuaUI/AnimBaked.lua。
+// 做四件事：矩形二维合并、逐帧配槽（不变 → 原地改色 → 平移 → 伸缩 → 残差）、逐帧等价断言、统计打印。
+// 用法：node 工具/anim-bake.mjs
+
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const LUA_DIR = join(ROOT, 'LuaUI')
+const OUT_FILE = join(LUA_DIR, 'AnimBaked.lua')
+const RECT = 100001 // 图元：矩形。缺省图元就是它
+
+// ===== Lua 数据文件解析（只认本项目的表构造子集：数字 / 字符串 / 布尔 / 嵌套表 / key = value）=====
+
+function fail(where, msg) {
+  throw new Error(`${where}：${msg}`)
+}
+
+function tokenize(src, where) {
+  const out = []
+  let i = 0
+  while (i < src.length) {
+    const ch = src[i]
+    if (ch === '-' && src[i + 1] === '-') {
+      while (i < src.length && src[i] !== '\n') i++
+      continue
+    }
+    if (/\s/.test(ch)) {
+      i++
+      continue
+    }
+    if ('{},;=[]'.includes(ch)) {
+      out.push({ t: ch })
+      i++
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      const q = ch
+      let s = ''
+      i++
+      while (i < src.length && src[i] !== q) {
+        s += src[i]
+        i++
+      }
+      if (i >= src.length) fail(where, '字符串没有闭合')
+      i++
+      out.push({ t: 'str', v: s })
+      continue
+    }
+    const num = /^-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/.exec(src.slice(i))
+    if (num) {
+      out.push({ t: 'num', v: Number(num[0]) })
+      i += num[0].length
+      continue
+    }
+    const id = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(i))
+    if (id) {
+      out.push({ t: 'id', v: id[0] })
+      i += id[0].length
+      continue
+    }
+    fail(where, `无法解析的字符 ${JSON.stringify(ch)}（位置 ${i}）`)
+  }
+  return out
+}
+
+function parseValue(toks, p, where) {
+  const tk = toks[p.i]
+  if (tk === undefined) fail(where, '表达式意外结束')
+  if (tk.t === '{') return parseTable(toks, p, where)
+  if (tk.t === 'num' || tk.t === 'str') {
+    p.i++
+    return tk.v
+  }
+  if (tk.t === 'id') {
+    p.i++
+    if (tk.v === 'true') return true
+    if (tk.v === 'false') return false
+    if (tk.v === 'nil') return null
+    fail(where, `不支持的标识符 ${tk.v}（只认字面量表，不认变量与函数调用）`)
+  }
+  fail(where, `意外的符号 ${tk.t}`)
+}
+
+function parseTable(toks, p, where) {
+  p.i++ // {
+  const arr = []
+  const obj = {}
+  let keyed = false
+  while (toks[p.i] !== undefined && toks[p.i].t !== '}') {
+    if (toks[p.i].t === 'id' && toks[p.i + 1] !== undefined && toks[p.i + 1].t === '=') {
+      const k = toks[p.i].v
+      p.i += 2
+      obj[k] = parseValue(toks, p, where)
+      keyed = true
+    } else {
+      if (keyed) fail(where, '同一个表里混用了带键项与顺序项')
+      arr.push(parseValue(toks, p, where))
+    }
+    if (toks[p.i] !== undefined && (toks[p.i].t === ',' || toks[p.i].t === ';')) p.i++
+  }
+  if (toks[p.i] === undefined) fail(where, '表没有闭合')
+  p.i++ // }
+  return keyed ? obj : arr
+}
+
+function parseLuaFile(path, where) {
+  const toks = tokenize(readFileSync(path, 'utf8'), where)
+  let p = { i: 0 }
+  while (toks[p.i] !== undefined && !(toks[p.i].t === 'id' && toks[p.i].v === 'return')) p.i++
+  if (toks[p.i] === undefined) fail(where, '找不到 return')
+  p.i++
+  return parseValue(toks, p, where)
+}
+
+// ===== 校验与归一化 =====
+
+function expectInt(v, where, field) {
+  if (!Number.isInteger(v)) fail(where, `${field} 必须是整数，实际是 ${String(v)}`)
+  return v
+}
+
+function readFrame(action, frame, paletteLen, where, strideKnown) {
+  const stride =
+    strideKnown ?? (action.stride === undefined ? 5 : expectInt(action.stride, where, 'stride'))
+  if (stride !== 5 && stride !== 6) fail(where, `stride 只能是 5 或 6，实际是 ${stride}`)
+  if (frame.length % stride !== 0) fail(where, `帧长度 ${frame.length} 不是 ${stride} 的整数倍`)
+  const rects = []
+  for (let i = 0; i < frame.length; i += stride) {
+    const o = stride === 6 ? 1 : 0
+    const r = {
+      type: stride === 6 ? expectInt(frame[i], where, '图元类型') : RECT,
+      x: expectInt(frame[i + o], where, 'x'),
+      y: expectInt(frame[i + o + 1], where, 'y'),
+      w: expectInt(frame[i + o + 2], where, '宽'),
+      h: expectInt(frame[i + o + 3], where, '高'),
+      ci: expectInt(frame[i + o + 4], where, '色索引')
+    }
+    if (r.w <= 0 || r.h <= 0) fail(where, `宽 / 高必须为正，实际 ${r.w}×${r.h}`)
+    if (r.ci < 1 || r.ci > paletteLen) fail(where, `色索引 ${r.ci} 超出调色板 [1, ${paletteLen}]`)
+    rects.push(r)
+  }
+  return rects
+}
+
+function checkInCanvas(rects, canvas, where) {
+  const w = expectInt(canvas?.w, where, 'canvas.w')
+  const h = expectInt(canvas?.h, where, 'canvas.h')
+  const ox = expectInt(canvas?.ox, where, 'canvas.ox')
+  const oy = expectInt(canvas?.oy, where, 'canvas.oy')
+  const left = -(ox * 2)
+  const right = (w - ox) * 2
+  const bottom = -(oy * 2)
+  const top = (h - oy) * 2
+  for (const r of rects) {
+    if (r.x < left || r.x + r.w > right || r.y < bottom || r.y + r.h > top) {
+      fail(
+        where,
+        `矩形越出画布：x=${r.x} y=${r.y} ${r.w}×${r.h}（画布 x ${left}~${right}、y ${bottom}~${top}）`
+      )
+    }
+  }
+}
+
+// 纯矩形帧：还原成格子图，再按「行内同色极大段 → 向下长高」重切成最少的矩形
+function mergeRectFrame(rects, where) {
+  if (!rects.every((r) => r.type === RECT)) return rects // 含图元：面积不可知，原样保留
+  let minX = Infinity
+  let maxX = -Infinity
+  let minY = Infinity
+  let maxY = -Infinity
+  for (const r of rects) {
+    minX = Math.min(minX, r.x)
+    maxX = Math.max(maxX, r.x + r.w - 1)
+    minY = Math.min(minY, r.y)
+    maxY = Math.max(maxY, r.y + r.h - 1)
+  }
+  const W = maxX - minX + 1
+  const H = maxY - minY + 1
+  const grid = new Int32Array(W * H)
+  for (const r of rects) {
+    for (let dy = 0; dy < r.h; dy++) {
+      for (let dx = 0; dx < r.w; dx++) {
+        const idx = (r.y - minY + dy) * W + (r.x - minX + dx)
+        if (grid[idx] !== 0) fail(where, '矩形重叠：同一格被两个矩形涂了色')
+        grid[idx] = r.ci
+      }
+    }
+  }
+  const used = new Uint8Array(W * H)
+  const out = []
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = y * W + x
+      if (used[i] !== 0 || grid[i] === 0) continue
+      const c = grid[i]
+      let w = 1
+      while (x + w < W && used[i + w] === 0 && grid[i + w] === c) w++
+      let h = 1
+      grow: while (y + h < H) {
+        for (let k = 0; k < w; k++) {
+          const j = (y + h) * W + x + k
+          if (used[j] !== 0 || grid[j] !== c) break grow
+        }
+        h++
+      }
+      for (let dy = 0; dy < h; dy++) {
+        for (let dx = 0; dx < w; dx++) used[(y + dy) * W + x + dx] = 1
+      }
+      out.push({ type: RECT, x: x + minX, y: y + minY, w, h, ci: c })
+    }
+  }
+  return out
+}
+
+// ===== 配槽：同一槽位跨帧尽量沿用，槽位的图元类型固定 =====
+
+// 返回候选代价：0 完全不变、1 原地改色、2 平移 / 伸缩（同色）
+function matchCost(prev, r) {
+  if (prev.type !== r.type) return null
+  const sameGeom = prev.x === r.x && prev.y === r.y && prev.w === r.w && prev.h === r.h
+  if (sameGeom) return { tier: prev.ci === r.ci ? 0 : 1, dist: 0 }
+  if (prev.ci !== r.ci) return null
+  return {
+    tier: 2,
+    dist:
+      Math.abs(prev.x - r.x) +
+      Math.abs(prev.y - r.y) +
+      Math.abs(prev.w - r.w) +
+      Math.abs(prev.h - r.h)
+  }
+}
+
+function assignFrame(rects, prev, slots, tiers, allowNewSlot) {
+  const taken = new Uint8Array(slots.length + 1)
+  const unmatched = new Set()
+  if (prev !== null) for (const p of prev) unmatched.add(p.slot)
+  const out = new Array(rects.length)
+
+  // ① 先按「不变 / 改色 / 平移伸缩」贪心配对上一帧的槽位
+  const used = prev === null ? [] : prev.map((p) => ({ ...p, done: false }))
+  for (let i = 0; i < rects.length; i++) {
+    const r = rects[i]
+    let best = -1
+    let bestTier = 99
+    let bestDist = Infinity
+    for (let k = 0; k < used.length; k++) {
+      const p = used[k]
+      if (p.done) continue
+      const c = matchCost(p, r)
+      if (c === null) continue
+      if (c.tier < bestTier || (c.tier === bestTier && c.dist < bestDist)) {
+        best = k
+        bestTier = c.tier
+        bestDist = c.dist
+      }
+    }
+    if (best >= 0) {
+      const p = used[best]
+      p.done = true
+      taken[p.slot] = 1
+      unmatched.delete(p.slot)
+      tiers[bestTier]++
+      out[i] = { slot: p.slot, ...r }
+    }
+  }
+
+  // ② 配不上的：优先用「上一帧用过但这帧空出来的槽位」，其次任意同类型空槽，最后新开
+  for (let i = 0; i < rects.length; i++) {
+    if (out[i] !== undefined) continue
+    const r = rects[i]
+    let slot = 0
+    for (const s of unmatched) {
+      if (taken[s] === 0 && slots[s - 1].type === r.type) {
+        slot = s
+        break
+      }
+    }
+    if (slot === 0) {
+      for (let s = 1; s <= slots.length; s++) {
+        if (taken[s] === 0 && slots[s - 1].type === r.type) {
+          slot = s
+          break
+        }
+      }
+    }
+    if (slot === 0) {
+      if (!allowNewSlot) fail('配槽', '环缝重配时不允许新开槽位')
+      slots.push({ type: r.type })
+      slot = slots.length
+    }
+    taken[slot] = 1
+    unmatched.delete(slot)
+    tiers[3]++
+    out[i] = { slot, ...r }
+  }
+  return out
+}
+
+function bakeAppearance(name, raw, stats) {
+  const where = name
+  const canvas = raw.canvas
+  const palette = raw.palette
+  if (!Array.isArray(palette) || palette.length === 0) fail(where, '缺少 palette')
+  if (palette.length > 16) fail(where, `palette 最多 16 色，实际 ${palette.length}`)
+  for (const s of palette) {
+    if (typeof s !== 'string' || !/^[0-9a-fA-F]{8}$/.test(s))
+      fail(where, `调色板元素必须是 8 位十六进制 rrggbbaa，实际是 ${String(s)}`)
+  }
+  const rawActions = raw.actions
+  if (rawActions === null || typeof rawActions !== 'object') fail(where, '缺少 actions')
+  const defaultAction = raw.default
+  if (typeof defaultAction !== 'string' || rawActions[defaultAction] === undefined) {
+    fail(where, `default 必须指向 actions 里的动作，实际是 ${String(defaultAction)}`)
+  }
+
+  const slots = []
+  const tiers = [0, 0, 0, 0]
+  const actions = {}
+  let rawCells = 0
+  let mergedCells = 0
+
+  for (const actionName of Object.keys(rawActions)) {
+    const act = rawActions[actionName]
+    const aw = `${where}.${actionName}`
+    const fps = act.fps
+    if (typeof fps !== 'number' || fps < 0) fail(aw, 'fps 必须是不小于 0 的数字')
+    if (typeof act.loop !== 'boolean') fail(aw, 'loop 必须是布尔')
+    if (!Array.isArray(act.frames) || act.frames.length === 0) fail(aw, 'frames 必须是非空数组')
+    if (act.loop && act.frames.length > 1 && !(fps > 0)) fail(aw, '循环动作的 fps 必须大于 0')
+
+    const normalized = act.frames.map((frame, fi) => {
+      const fw = `${aw}[${fi + 1}]`
+      const rects = readFrame(act, frame, palette.length, fw)
+      checkInCanvas(rects, canvas, fw)
+      rawCells += rects.length
+      const merged = mergeRectFrame(rects, fw)
+      mergedCells += merged.length
+      return merged
+    })
+
+    const frames = []
+    let prev = null
+    for (const rects of normalized) {
+      const assigned = assignFrame(rects, prev, slots, tiers, true)
+      frames.push(assigned)
+      prev = assigned
+    }
+    if (act.loop && normalized.length > 1) {
+      frames[0] = assignFrame(normalized[0], frames[frames.length - 1], slots, tiers, false)
+    }
+    actions[actionName] = { fps, loop: act.loop, frames }
+  }
+
+  const slotType = slots.map((s) => s.type)
+  const def = { canvas, default: defaultAction, palette, poolN: slots.length, slotType, actions }
+  stats.push({ name, poolN: slots.length, tiers, rawCells, mergedCells, actions })
+  return def
+}
+
+// ===== 逐帧等价断言 + 写入统计（与运行时同一套影子比较逻辑）=====
+
+function replay(def, name) {
+  const n = def.poolN
+  const st = Array.from({ length: n }, () => ({ x: 0, y: 0, w: 0, h: 0, ci: 0, set: false }))
+  const rows = []
+  for (const actionName of Object.keys(def.actions)) {
+    const act = def.actions[actionName]
+    let prevUsed = []
+    act.frames.forEach((frame, fi) => {
+      const where = `${name}.${actionName}[${fi + 1}]`
+      const seen = new Set()
+      const curUsed = []
+      let writes = 0
+      for (let i = 0; i < frame.length; i++) {
+        const r = frame[i]
+        const s = r.slot
+        if (seen.has(s)) fail(where, `同一帧里槽位 ${s} 被用了两次`)
+        seen.add(s)
+        curUsed.push(s)
+        const t = st[s - 1]
+        if (!t.set || t.x !== r.x) {
+          t.x = r.x
+          writes++
+        }
+        if (!t.set || t.y !== r.y) {
+          t.y = r.y
+          writes++
+        }
+        if (!t.set || t.w !== r.w) {
+          t.w = r.w
+          writes++
+        }
+        if (!t.set || t.h !== r.h) {
+          t.h = r.h
+          writes++
+        }
+        if (!t.set || t.ci !== r.ci) {
+          t.ci = r.ci
+          writes++
+        }
+        t.set = true
+      }
+      for (const s of prevUsed) {
+        if (!seen.has(s) && st[s - 1].w !== 0) {
+          st[s - 1].w = 0
+          writes++
+        }
+      }
+      prevUsed = curUsed
+
+      // 状态还原出的矩形集必须与目标帧完全一致（含图元类型）
+      const live = []
+      for (let s = 1; s <= n; s++) {
+        const t = st[s - 1]
+        if (t.set && t.w > 0)
+          live.push({ type: def.slotType[s - 1], x: t.x, y: t.y, w: t.w, h: t.h, ci: t.ci })
+      }
+      const exact = frame.every((r) => r.type === RECT)
+      if (exact) compareGrids(live, frame, where)
+      rows.push({ action: actionName, frame: fi + 1, writes, rects: frame.length, exact })
+    })
+  }
+  return rows
+}
+
+function gridOf(rects) {
+  if (rects.length === 0) return { cells: new Map(), label: '空帧' }
+  let minX = Infinity
+  let minY = Infinity
+  let maxX = -Infinity
+  let maxY = -Infinity
+  for (const r of rects) {
+    minX = Math.min(minX, r.x)
+    minY = Math.min(minY, r.y)
+    maxX = Math.max(maxX, r.x + r.w)
+    maxY = Math.max(maxY, r.y + r.h)
+  }
+  const cells = new Map()
+  for (const r of rects) {
+    for (let y = r.y; y < r.y + r.h; y++) {
+      for (let x = r.x; x < r.x + r.w; x++) {
+        const k = `${x},${y}`
+        if (cells.has(k)) fail('等价断言', `格子 ${k} 被涂了两次`)
+        cells.set(k, r.ci)
+      }
+    }
+  }
+  return { cells, box: [minX, minY, maxX, maxY] }
+}
+
+function compareGrids(live, target, where) {
+  const a = gridOf(live)
+  const b = gridOf(target)
+  if (a.cells.size !== b.cells.size)
+    fail(where, `等价断言失败：格子数 ${a.cells.size} ≠ ${b.cells.size}`)
+  for (const [k, v] of b.cells) {
+    if (a.cells.get(k) !== v) fail(where, `等价断言失败：格子 ${k} 颜色 ${a.cells.get(k)} ≠ ${v}`)
+  }
+}
+
+// ===== 输出 =====
+
+function emit(defs) {
+  const lines = []
+  lines.push('-- 由 工具/anim-bake.mjs 从 LuaUI/*Anim.lua 生成，不要手改。')
+  lines.push(
+    '-- 改原始拟合数据后重跑 npm run anim:bake。格式见 技术文档/动画呈现.md 三、数据格式。'
+  )
+  lines.push('return {')
+  for (const [name, def] of Object.entries(defs)) {
+    lines.push(`    ${name} = {`)
+    const c = def.canvas
+    lines.push(`        canvas = { w = ${c.w}, h = ${c.h}, ox = ${c.ox}, oy = ${c.oy} },`)
+    lines.push(`        default = ${JSON.stringify(def.default)},`)
+    lines.push(`        poolN = ${def.poolN},`)
+    lines.push(`        palette = { ${def.palette.map((s) => `'${s}'`).join(', ')} },`)
+    lines.push(`        slotType = { ${def.slotType.join(', ')} },`)
+    lines.push('        actions = {')
+    for (const [actionName, act] of Object.entries(def.actions)) {
+      lines.push(`            ${actionName} = { fps = ${act.fps}, loop = ${act.loop}, frames = {`)
+      for (const frame of act.frames) {
+        const nums = []
+        for (const r of frame) nums.push(r.slot, r.x, r.y, r.w, r.h, r.ci)
+        lines.push(`                { ${nums.join(', ')} },`)
+      }
+      lines.push('            } },')
+    }
+    lines.push('        },')
+    lines.push('    },')
+  }
+  lines.push('}')
+  return lines.join('\n') + '\n'
+}
+
+// ===== 源码里的表切片：从 `<marker> = {` 开始，按括号配平取整张表（跳过字符串与注释）=====
+
+function sliceTable(src, marker, where) {
+  const at = src.indexOf(marker)
+  if (at < 0) fail(where, `找不到 ${marker}`)
+  let i = src.indexOf('{', at)
+  if (i < 0) fail(where, `${marker} 后面没有表`)
+  const open = i
+  let depth = 0
+  while (i < src.length) {
+    const ch = src[i]
+    if (ch === '-' && src[i + 1] === '-') {
+      while (i < src.length && src[i] !== '\n') i++
+      continue
+    }
+    if (ch === '"' || ch === "'") {
+      const q = ch
+      i++
+      while (i < src.length && src[i] !== q) {
+        if (src[i] === '\\') i++
+        i++
+      }
+      i++
+      continue
+    }
+    if (ch === '{') depth++
+    else if (ch === '}') {
+      depth--
+      if (depth === 0) return src.slice(open, i + 1)
+    }
+    i++
+  }
+  fail(where, `${marker} 的表没有闭合`)
+}
+
+// ===== 实体配置校验：anim 键必须在两个地方都到位 =====
+
+function checkEntityAnims(defs) {
+  const src = readFileSync(join(LUA_DIR, 'WorldConfig.lua'), 'utf8')
+  const toks = tokenize(sliceTable(src, 'M.Entities', 'WorldConfig'), 'WorldConfig')
+  const p = { i: 0 }
+  const entities = parseValue(toks, p, 'WorldConfig')
+
+  for (const name of Object.keys(entities)) {
+    const cfg = entities[name]
+    if (cfg.anim === undefined) fail('WorldConfig', `Entities.${name} 缺少 anim（外观数据键）`)
+    const def = defs[cfg.anim]
+    if (def === undefined)
+      fail('WorldConfig', `Entities.${name}.anim = '${cfg.anim}' 没有对应的 *Anim.lua 原始数据`)
+    // 块内静态实体（石头 / 跳台 / 特效）只在建池时铺一次像素，不推进帧 ⇒ 外观必须是单帧
+    if (cfg.isDynamic !== true) {
+      for (const actionName of Object.keys(def.actions)) {
+        if (def.actions[actionName].frames.length !== 1)
+          fail(
+            'WorldConfig',
+            `Entities.${name} 是块内静态实体，外观 '${cfg.anim}' 的 ${actionName} 有 ` +
+              `${def.actions[actionName].frames.length} 帧 —— 块内实体不推进帧，只能用单帧外观`
+          )
+      }
+    }
+  }
+
+  const dir = join(LUA_DIR, 'FrontLayer')
+  for (const f of readdirSync(dir)
+    .filter((f) => /^EntityMgr_.*\.lua$/.test(f))
+    .sort()) {
+    if (!/\banim\s*=/.test(readFileSync(join(dir, f), 'utf8')))
+      fail(`FrontLayer/${f}`, 'CONFIG 里没有 anim 字段：外观键传不进实体池，运行期拿不到外观数据')
+  }
+}
+
+// ===== 入口 =====
+
+const files = readdirSync(LUA_DIR)
+  .filter((f) => /^[A-Z][A-Za-z0-9]*Anim\.lua$/.test(f))
+  .sort()
+if (files.length === 0) fail('扫目录', 'LuaUI 下没有任何 *Anim.lua 原始数据')
+
+const defs = {}
+const stats = []
+for (const file of files) {
+  const name = file.replace(/Anim\.lua$/, '').toLowerCase()
+  if (defs[name] !== undefined) fail(file, `外观名 ${name} 重复`)
+  defs[name] = bakeAppearance(name, parseLuaFile(join(LUA_DIR, file), file), stats)
+}
+
+// 先把全部断言跑完，再落盘：断言失败绝不能覆盖上一份能用的产物
+const rowsByName = new Map()
+for (const s of stats) rowsByName.set(s.name, replay(defs[s.name], s.name))
+checkEntityAnims(defs)
+
+writeFileSync(OUT_FILE, emit(defs), 'utf8')
+
+// 统计：不设门槛，只报数字
+console.log(`\n烘焙完成：${files.length} 个外观 → ${OUT_FILE}\n`)
+let totalBefore = 0
+let totalAfter = 0
+for (const s of stats) {
+  const rows = rowsByName.get(s.name)
+  const avgWrites = rows.reduce((a, r) => a + r.writes, 0) / rows.length
+  const worst = rows.reduce((a, r) => (r.writes > a.writes ? r : a), rows[0])
+  const perRect = rows.reduce((a, r) => a + r.rects * 5, 0) / rows.length
+  totalBefore += perRect
+  totalAfter += avgWrites
+  const t = s.tiers
+  console.log(
+    `[${s.name}] 槽位 N=${s.poolN}  矩形 ${s.rawCells} → ${s.mergedCells}（二维合并）  ` +
+      `配槽：不变 ${t[0]} / 改色 ${t[1]} / 平移伸缩 ${t[2]} / 残差 ${t[3]}`
+  )
+  console.log(
+    `        每帧字段 5×矩形=${perRect.toFixed(1)} → 实写 ${avgWrites.toFixed(1)}，` +
+      `最坏 ${worst.writes} 字段（${worst.action}[${worst.frame}]）`
+  )
+  const skipped = rows.filter((r) => !r.exact).length
+  if (skipped > 0) console.log(`        含图元的帧 ${skipped} 个：跳过逐格等价断言`)
+}
+console.log(`\n全部外观合计：每帧字段 ${totalBefore.toFixed(1)} → ${totalAfter.toFixed(1)}\n`)

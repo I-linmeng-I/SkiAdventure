@@ -4,6 +4,8 @@
 -- ⚠️ Fit / CheckSAT / PlayChunkEffect 必须是裸全局函数 —— Invoke 按函数名查找，写成 local 找不到。
 
 local W = require('WorldConfig')
+local PixelView = require('PixelView')
+local APPB = require('AnimBaked')
 
 local T = W.Terrain
 local P = W.Physics
@@ -24,11 +26,13 @@ local colLen = T.colLen
 local left = -800
 local colPool, colCount, colCursor = {}, 0, 0
 
-local entityPools = {}    -- mgrId -> { mgrId, mgrHandle, cfg, max, w, h, hasCollider, oneShot, isRamp, isFx, duration, visual, collider }
+local entityPools = {}    -- mgrId -> { mgrId, mgrHandle, cfg, anim, max, w, h, hasCollider, oneShot, isRamp, isFx, duration, visual, views, collider }
 local entityPoolList = {} -- 建池 / 回填的遍历顺序
 local jobs = {}           -- 分帧建控任务 { pool, slot, kind = 'v' | 'c' }
 local jobCursor = 0
-local bootPhase = 'cols'  -- cols → fetch → ents → done
+local viewJobs = {}       -- 待建像素槽位的 View 列表（每个视觉池位一个）
+local viewCursor = 0
+local bootPhase = 'cols'  -- cols → fetch → ents → views → done
 
 local ready = false
 local pendingX0 = nil
@@ -125,6 +129,7 @@ local function normalize(e)
         mgrId = cfg.id,
         mgrHandle = e.handle,
         cfg = cfg,
+        anim = cfg.anim,
         max = cfg.maxPerChunk,
         w = cfg.width,
         h = cfg.height,
@@ -134,12 +139,14 @@ local function normalize(e)
         oneShot = cfg.oneShot,
         isRamp = cfg.isRamp,
         visual = {},
+        views = {},
         collider = {},
     }
 end
 
 local function fetchRegistry()
     entityPools, entityPoolList, jobs, jobCursor = {}, {}, {}, 0
+    viewJobs, viewCursor = {}, 0
     local reg = callScript(getParent(), 'GetEntityRegistry')
     for _, e in pairs(reg) do
         -- 动态实体（如野生坐骑）直挂 FrontRoot 对象池，地形块只管静态实体与块内特效
@@ -181,16 +188,18 @@ local function spawnEntities()
     local n = 0
     while jobCursor < #jobs and n < T.entitySpawnBatch do
         local j = jobs[jobCursor + 1]
-        local tpl = TPL.BoxText
-        if j.kind == 'c' then tpl = TPL.Collider end
-        local c = game.InstantiateClientUIControl(tpl, script.object)
         jobCursor = jobCursor + 1
+        local c = game.InstantiateClientUIControl(TPL.Collider, script.object)
         c:SetActive(true)
         c.sizeDeltaX = j.pool.w
         c.sizeDeltaY = j.pool.h
         c:SetVisible(false) -- 开局全部隐藏，回填时再显形
         if j.kind == 'v' then
+            -- 视觉 = 透明容器 + 该外观的像素槽位（与角色容器同构）
             j.pool.visual[j.slot] = c
+            local view = PixelView.new(c, APPB[j.pool.anim], 0, -j.pool.h * 0.5)
+            j.pool.views[j.slot] = view
+            viewJobs[#viewJobs + 1] = view
         else
             j.pool.collider[j.slot] = c
         end
@@ -199,7 +208,23 @@ local function spawnEntities()
     return jobCursor >= #jobs
 end
 
--- 摆放单个实体：块内查地表高度 → 移动视觉 / 碰撞箱 → 交管理器 Render 显形
+-- 建像素槽位：每个视觉池位一套矩形子控件，与列池 / 实体池一样分帧建
+local function spawnViews()
+    local budget = T.viewSpawnBatch
+    while budget > 0 and viewCursor < #viewJobs do
+        local v = viewJobs[viewCursor + 1]
+        local before = v.built
+        v:step(budget)
+        budget = budget - (v.built - before)
+        if v:builtAll() then
+            v:apply() -- 建满即铺一次像素（此后静态外观不再有任何写入）
+            viewCursor = viewCursor + 1
+        end
+    end
+    return viewCursor >= #viewJobs
+end
+
+-- 摆放单个实体：块内查地表高度 → 移动视觉 / 碰撞箱 → 显形（像素内容在池位建好时已铺好，这里不写任何像素）
 local function placeEntity(p, slot, item)
     local wx = item.worldX
     if wx < fitX0 or wx > fitX0 + chunkW then return false end
@@ -235,8 +260,6 @@ local function placeEntity(p, slot, item)
     coll.anchoredPositionY = localY
     coll.localRotationZ = rotDeg
     coll:SetVisible(true)
-
-    callScript(p.mgrHandle, 'Render', ctrl, coll, item, localX, localY, slopeDeg)
 
     if p.hasCollider then
         local live = { pool = p, id = p.mgrId, slot = slot, released = false }
@@ -586,7 +609,8 @@ function PlayChunkEffect(fxId, localX, localY)
     ctrl.anchoredPositionY = localY
     ctrl.localRotationZ = 0
     ctrl:SetVisible(true)
-    callScript(p.mgrHandle, 'Render', ctrl, nil, { fxId = fxId }, localX, localY, 0)
+
+    print(string.format('[ROCKFX] 播放碎石特效 local=(%.0f,%.0f) dur=%.2fs', localX, localY, p.duration))
 
     local t = p.duration
     local found = false
@@ -615,6 +639,7 @@ function OnInit()
     colPool, colCursor = {}, 0
 
     entityPools, entityPoolList, jobs, jobCursor = {}, {}, {}, 0
+    viewJobs, viewCursor = {}, 0
     bootPhase = 'cols'
     ready, pendingX0, fitStage = false, nil, nil
     activeEntities, effects = {}, {}
@@ -640,6 +665,10 @@ function OnUpdate(dt)
     end
     if bootPhase == 'ents' then
         if not spawnEntities() then return end
+        bootPhase = 'views'
+    end
+    if bootPhase == 'views' then
+        if not spawnViews() then return end
         bootPhase = 'done'
         ready = true
         reportReady()
