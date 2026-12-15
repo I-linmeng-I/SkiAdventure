@@ -8,7 +8,8 @@ local E = W.Entities.Rock
 
 local CONFIG = {
     id = E.id,
-    anim = E.anim, -- 外观数据键（AnimBaked.lua 里的项）
+    anim = E.anim,         -- 外观数据键（AnimBaked.lua 里的项）
+    template = E.template, -- 客户端控件模板索引（美术手动摆放；与 anim 互斥）
     maxPerChunk = E.maxPerChunk,
     globalMax = E.globalMax,
     spawnChance = E.spawnChance,
@@ -19,6 +20,7 @@ local CONFIG = {
     width = E.width,
     height = E.height,
     minSpacing = E.minSpacing,
+    batch = 1, -- 生成批次：回绕首帧算第一批
 }
 
 function OnInit()

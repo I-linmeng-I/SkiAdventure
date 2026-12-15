@@ -26,7 +26,7 @@ local colLen = T.colLen
 local left = -800
 local colPool, colCount, colCursor = {}, 0, 0
 
-local entityPools = {}    -- mgrId -> { mgrId, mgrHandle, cfg, anim, max, w, h, hasCollider, oneShot, isRamp, isFx, duration, visual, views, collider }
+local entityPools = {}    -- mgrId -> { mgrId, mgrHandle, cfg, anim, template, max, w, h, hasCollider, oneShot, isRamp, isFx, duration, visual, views, collider }
 local entityPoolList = {} -- 建池 / 回填的遍历顺序
 local jobs = {}           -- 分帧建控任务 { pool, slot, kind = 'v' | 'c' }
 local jobCursor = 0
@@ -39,8 +39,18 @@ local pendingX0 = nil
 local fitStage = nil -- nil | 'cols' | 'ents'
 local fitX0, fitCursor = 0, 0
 local summary = nil
-local pending = {}        -- 本次回填的待显形清单（按世界 x 排序）：{ pool, slot, item, worldX }
-local pendingCursor = 1   -- 下一个待兑现的清单项下标
+-- 待显形清单按「生成批次」各存一份：同一品种只属于一个批次（见各实体配置里的 batch），
+-- 两批各留一个游标 —— 第二批晚一帧才产出，共用游标会把「已经兑现过的那段 x」里新补的项静默丢掉。
+local BATCH_N = 2
+local pendingByBatch = { {}, {} }
+local cursorByBatch = { 1, 1 }
+local batchDone = { false, false }
+
+-- 本块「实际摆放表」：决策那一刻就登记（占完名额才算数），兑现显形时给显形份数打勾。
+-- 两个状态分开记：生成决策只能看「已决定」（显形要几十帧后才发生），查询画面看「已显形」。
+-- 结构：kind -> { id, w, items = { item... } }
+local placedByKind = {}
+local shownByKind = {} -- kind -> 已显形份数
 local poolUsed = {}       -- mgrId -> 本次用到的最大池位（收尾时隐藏多余槽位）
 local liveList = {}       -- 本块当前"已显形且已记入数量黑板"的实体（回绕丢弃时逐个归还）
 local prepStage = nil     -- nil | 'summary'：上一段还在屏幕上时，分帧预计算下一段地形摘要
@@ -62,7 +72,17 @@ local FLAT_DEG = 14               -- 坡度 <= 14° 视为缓地，累进"平坦
 local CHUNK_N = #W.Terrain.chunks -- 回绕一圈的块数（块的下一段区间 = 本段起点 + CHUNK_N × 一块宽）
 
 local function newSummary(x0)
-    return { x0 = x0, x1 = x0 + chunkW, avgSlopeDeg = 0, maxSlopeDeg = 0, maxSlopeX = x0, flat = {}, sum = 0, n = 0 }
+    return {
+        x0 = x0,
+        x1 = x0 + chunkW,
+        originX = chunkW * T.playerAnchorX, -- 跑图起点世界 x：按里程算位置的实体（路牌）以它为原点
+        avgSlopeDeg = 0,
+        maxSlopeDeg = 0,
+        maxSlopeX = x0,
+        flat = {},
+        sum = 0,
+        n = 0,
+    }
 end
 
 local function sampleInto(s, i0, i1)
@@ -130,6 +150,7 @@ local function normalize(e)
         mgrHandle = e.handle,
         cfg = cfg,
         anim = cfg.anim,
+        template = cfg.template, -- 美术手动摆好的客户端控件模板索引（与 anim 互斥）
         max = cfg.maxPerChunk,
         w = cfg.width,
         h = cfg.height,
@@ -137,7 +158,12 @@ local function normalize(e)
         duration = cfg.duration,
         hasCollider = cfg.hasCollider,
         oneShot = cfg.oneShot,
+        hitOnce = cfg.hitOnce,   -- 撞一次就失效但留在场上（路牌）
+        upright = cfg.upright,   -- 世界竖直摆放：不贴坡旋转（牌面高度恒定，地面滑行永远从下面过）
+        behindTerrain = cfg.behindTerrain, -- 置底：让列池盖住它（路牌伸到地表以下的立柱被雪挡住）
+        textPath = cfg.textPath, -- 模板实体显形时要写一次文字的子控件路径
         isRamp = cfg.isRamp,
+        batch = cfg.batch or 1, -- 生成批次：缺省第一批（金币是第二批）
         visual = {},
         views = {},
         collider = {},
@@ -189,20 +215,33 @@ local function spawnEntities()
     while jobCursor < #jobs and n < T.entitySpawnBatch do
         local j = jobs[jobCursor + 1]
         jobCursor = jobCursor + 1
-        local c = game.InstantiateClientUIControl(TPL.Collider, script.object)
-        c:SetActive(true)
-        c.sizeDeltaX = j.pool.w
-        c.sizeDeltaY = j.pool.h
-        c:SetVisible(false) -- 开局全部隐藏，回填时再显形
-        if j.kind == 'v' then
-            -- 视觉 = 透明容器 + 该外观的像素槽位（与角色容器同构）
-            j.pool.visual[j.slot] = c
-            local view = PixelView.new(c, APPB[j.pool.anim], 0, -j.pool.h * 0.5)
-            j.pool.views[j.slot] = view
-            viewJobs[#viewJobs + 1] = view
+        local pool = j.pool
+        if j.kind == 'v' and pool.template ~= nil then
+            -- 手动摆放的单帧外观：模板实例的根容器直接当视觉池位，不再额外建透明容器。
+            -- 模板根是容器、尺寸 = 碰撞宽高、pivot 居中（美术侧约定）；这里只建实例，
+            -- 不写尺寸 / pivot / 子控件。也不建 PixelView ⇒ 模板实体没有任何 update 注册项。
+            local c = game.InstantiateClientUIControl(pool.template, script.object)
+            c:SetActive(true)
+            c:SetVisible(false) -- 开局全部隐藏，回填时再显形
+            pool.visual[j.slot] = c
         else
-            j.pool.collider[j.slot] = c
+            local c = game.InstantiateClientUIControl(TPL.Collider, script.object)
+            c:SetActive(true)
+            c.sizeDeltaX = pool.w
+            c.sizeDeltaY = pool.h
+            c:SetVisible(false) -- 开局全部隐藏，回填时再显形
+            if j.kind == 'v' then
+                -- 视觉 = 透明容器 + 该外观的像素槽位（与角色容器同构）
+                pool.visual[j.slot] = c
+                local view = PixelView.new(c, APPB[pool.anim], 0, -pool.h * 0.5)
+                pool.views[j.slot] = view
+                viewJobs[#viewJobs + 1] = view
+            else
+                pool.collider[j.slot] = c
+            end
         end
+        -- 声明 behindTerrain 的品种（路牌）置底：列池画在它上面，伸到地表以下的立柱被雪挡住
+        if j.kind == 'v' and pool.behindTerrain then pool.visual[j.slot]:SetAsFirstSibling() end
         n = n + 1
     end
     return jobCursor >= #jobs
@@ -240,6 +279,8 @@ local function placeEntity(p, slot, item)
         rotDeg = p.cfg.tiltUpDeg - slopeDeg
     elseif p.isFx then
         rotDeg = 0
+    elseif p.upright then
+        rotDeg = 0 -- 世界竖直：牌面高度恒定，任何坡度都能从牌面下方滑过
     end
 
     local halfW = p.w * 0.5
@@ -247,19 +288,26 @@ local function placeEntity(p, slot, item)
     local ctrl = p.visual[slot]
     local coll = p.collider[slot]
 
-    ctrl.sizeDeltaX = halfW * 2
-    ctrl.sizeDeltaY = halfH * 2
+    -- 模板实体：尺寸 / pivot 由模板自己定，运行期不写
+    if p.template == nil then
+        ctrl.sizeDeltaX = halfW * 2
+        ctrl.sizeDeltaY = halfH * 2
+    end
     ctrl.anchoredPositionX = localX
     ctrl.anchoredPositionY = localY
     ctrl.localRotationZ = rotDeg
     ctrl:SetVisible(true)
+    -- 模板里若有文字控件（路牌的里程数字），显形时按本项数据写一次
+    if p.textPath ~= nil then ctrl:FindChild(p.textPath).text = item.text end
 
-    coll.sizeDeltaX = halfW * 2
-    coll.sizeDeltaY = halfH * 2
-    coll.anchoredPositionX = localX
-    coll.anchoredPositionY = localY
-    coll.localRotationZ = rotDeg
-    coll:SetVisible(true)
+    if coll ~= nil then
+        coll.sizeDeltaX = halfW * 2
+        coll.sizeDeltaY = halfH * 2
+        coll.anchoredPositionX = localX
+        coll.anchoredPositionY = localY
+        coll.localRotationZ = rotDeg
+        coll:SetVisible(true)
+    end
 
     if p.hasCollider then
         local live = { pool = p, id = p.mgrId, slot = slot, released = false }
@@ -278,6 +326,7 @@ local function placeEntity(p, slot, item)
             rotDeg = rotDeg,
             isRamp = p.isRamp,
             oneShot = p.oneShot,
+            hitOnce = p.hitOnce,
             live = live,
         }
     else
@@ -303,24 +352,38 @@ local function playingControl(ctrl)
     return false
 end
 
+-- 往「实际摆放表」里登记一份：决策帧登记（只记真正拿到名额的），显形时另外累加份数。
+-- 同批次里排在后面的品种能立刻看到前面登记的东西（互斥规则靠这个顺序生效：只能「后避先」）。
+local function registerPlaced(p, item)
+    local rec = placedByKind[p.mgrId]
+    if rec == nil then
+        rec = { id = p.mgrId, w = p.w, items = {} }
+        placedByKind[p.mgrId] = rec
+    end
+    rec.items[#rec.items + 1] = item
+end
+
 -- 回绕帧的"决策一次"：批量查名额 → 逐品种一次自产（要不要、要几个、摆在哪）→ 批量占名额
--- 只登记"哪种实体 / 第几个池位 / 世界 x"，一个控件都不动；名额在这个决策帧就地预留
-local function decideEntities()
-    pending, pendingCursor, poolUsed = {}, 1, {}
+-- 只登记"哪种实体 / 第几个池位 / 世界 x"，一个控件都不动；名额在这个决策帧就地预留。
+-- 按批次执行：每批各查一次名额、各占一次，清单也只进本批那一份（两批各自一个游标）。
+-- ⚠️ 一个品种只能属于一个批次：池位号就是"本批清单里的第几项"，同品种拆两批会互相抢控件。
+local function decideEntities(batchIdx)
+    local t0 = os.clock()
     local front = getParent()
 
     -- ① 批量查：一次问清所有品种还剩几个名额（写口都在环境容器，回一张"品种标识 → 剩余"的表）
     local quotas = callScript(front, 'QueryQuotas')
 
     -- ② 逐品种自产：每个品种一次调用，概率、附加检测、位置全在这一调用里完成
+    --    第 5 个参数是本块「已决定」的实际摆放表（只读）：金币靠它找真跳台、避让已占位置
     local wants, produced = {}, {}
     for k = 1, #entityPoolList do
         local p = entityPoolList[k]
-        if not p.isFx then
+        if not p.isFx and p.batch == batchIdx then
             local left = quotas[p.mgrId]
             if left > p.max then left = p.max end -- 同时受"本块池位数"约束
             if left > 0 then
-                local list = callScript(p.mgrHandle, 'Produce', fitX0, fitX0 + chunkW, summary, left)
+                local list = callScript(p.mgrHandle, 'Produce', fitX0, fitX0 + chunkW, summary, left, placedByKind)
                 if #list > 0 then
                     local n = #list
                     if n > left then n = left end
@@ -334,29 +397,42 @@ local function decideEntities()
     -- ③ 批量占：一次把"想放清单"报给环境容器，拿回"实际给到"的数量（超上限的在这里被裁掉）
     local granted = callScript(front, 'ReserveCounts', wants)
 
+    local list = pendingByBatch[batchIdx]
     for i = 1, #produced do
         local g = granted[i]
         if g > produced[i].n then g = produced[i].n end
         local items = produced[i].items
         for j = 1, g do
             local item = items[j]
-            pending[#pending + 1] = { pool = produced[i].pool, slot = j, item = item, worldX = item.worldX }
+            list[#list + 1] = { pool = produced[i].pool, slot = j, item = item, worldX = item.worldX }
+            registerPlaced(produced[i].pool, item) -- 拿到名额才算"实际会摆"，立刻进表
         end
     end
-    table.sort(pending, function(a, b) return a.worldX < b.worldX end)
+    table.sort(list, function(a, b) return a.worldX < b.worldX end)
+    print(string.format('[CHUNK:%s] 回绕决策 批次%d x0=%.0f 品种=%d 清单=%d 项 耗时=%.2fms', script.object.name,
+        batchIdx, fitX0, #produced, #list, (os.clock() - t0) * 1000))
 end
 
 -- 按世界 x 兑现：把落进"本帧已铺好的地形区间"的清单项逐个摆放显形
 local function materializeUpTo(worldRight)
-    while pendingCursor <= #pending and pending[pendingCursor].worldX <= worldRight do
-        local it = pending[pendingCursor]
-        pendingCursor = pendingCursor + 1
-        if placeEntity(it.pool, it.slot, it.item) then
-            if it.slot > (poolUsed[it.pool.mgrId] or 0) then poolUsed[it.pool.mgrId] = it.slot end
-        else
-            releaseOne(it.pool.mgrId) -- 越界没摆成 ⇒ 退还预留的名额
+    local placed = 0
+    for b = 1, BATCH_N do
+        local list = pendingByBatch[b]
+        local c = cursorByBatch[b]
+        while c <= #list and list[c].worldX <= worldRight do
+            local it = list[c]
+            c = c + 1
+            if placeEntity(it.pool, it.slot, it.item) then
+                if it.slot > (poolUsed[it.pool.mgrId] or 0) then poolUsed[it.pool.mgrId] = it.slot end
+                shownByKind[it.pool.mgrId] = (shownByKind[it.pool.mgrId] or 0) + 1
+                placed = placed + 1
+            else
+                releaseOne(it.pool.mgrId) -- 越界没摆成 ⇒ 退还预留的名额
+            end
         end
+        cursorByBatch[b] = c
     end
+    return placed
 end
 
 -- 释放本块当前在场的所有实体（回绕丢弃上一轮时调用：先隐藏归还，再决策新的一段）
@@ -377,7 +453,7 @@ local function releaseLive()
         end
         local p = live.pool
         p.visual[live.slot]:SetVisible(false)
-        p.collider[live.slot]:SetVisible(false) -- 只有带碰撞箱的品种会登记 live，槽位必然存在
+        if p.collider[live.slot] ~= nil then p.collider[live.slot]:SetVisible(false) end -- 无碰撞箱品种没有碰撞槽
     end
     if #counts > 0 then callScript(getParent(), 'ReleaseCounts', counts) end
     liveList = {}
@@ -388,19 +464,24 @@ end
 local function finishFit()
     local front = getParent()
     local counts, indexOf = {}, {}
-    while pendingCursor <= #pending do
-        local id = pending[pendingCursor].pool.mgrId
-        pendingCursor = pendingCursor + 1
-        local idx = indexOf[id]
-        if idx == nil then
-            idx = #counts + 1
-            indexOf[id] = idx
-            counts[idx] = { id = id, n = 0 }
+    for b = 1, BATCH_N do
+        local list = pendingByBatch[b]
+        local c = cursorByBatch[b]
+        while c <= #list do
+            local id = list[c].pool.mgrId
+            c = c + 1
+            local idx = indexOf[id]
+            if idx == nil then
+                idx = #counts + 1
+                indexOf[id] = idx
+                counts[idx] = { id = id, n = 0 }
+            end
+            counts[idx].n = counts[idx].n + 1
         end
-        counts[idx].n = counts[idx].n + 1
+        cursorByBatch[b] = c
     end
     if #counts > 0 then callScript(front, 'ReleaseCounts', counts) end
-    pending = {}
+    pendingByBatch, cursorByBatch = { {}, {} }, { 1, 1 }
     for k = 1, #entityPoolList do
         local p = entityPoolList[k]
         local used = poolUsed[p.mgrId] or 0
@@ -414,6 +495,18 @@ local function finishFit()
         end
     end
     fitStage = nil
+
+    -- 打一行「实际摆放表」：决定份数 / 已显形份数（两态应当相等，除非有项越界没摆成）
+    local kinds = {}
+    for kind in pairs(placedByKind) do kinds[#kinds + 1] = kind end
+    table.sort(kinds)
+    local parts = {}
+    for i = 1, #kinds do
+        local kind = kinds[i]
+        parts[#parts + 1] = string.format('%s=%d/%d', kind, #placedByKind[kind].items, shownByKind[kind] or 0)
+    end
+    print(string.format('[CHUNK:%s] 实际摆放表 x0=%.0f 品种=%d 决定/显形: %s', script.object.name, fitX0,
+        #kinds, table.concat(parts, ' ')))
 end
 
 -- ===== 本帧回填列数：自适应 =====
@@ -473,11 +566,10 @@ local function fitColumns(dt)
 
     -- 同一帧里：本帧铺好的这部分地形上，凡清单里有实体落在这个 x 区间就当场兑现显形
     -- （先列后实体 ⇒ 地形与实体同批出现，不会出现"地形出了、实体隔几帧才蹦出来"）
-    local before = pendingCursor
-    materializeUpTo(fitX0 + fitCursor * colW)
-    if pendingCursor > before then
+    local placed = materializeUpTo(fitX0 + fitCursor * colW)
+    if placed > 0 then
         print(string.format('[CHUNK:%s] 同帧兑现：本帧列 %d~%d（x %.0f~%.0f）内实体 %d 项',
-            script.object.name, fitCursor - n + 1, fitCursor, fitX0, fitX0 + fitCursor * colW, pendingCursor - before))
+            script.object.name, fitCursor - n + 1, fitCursor, fitX0, fitX0 + fitCursor * colW, placed))
     end
     if fitCursor < colCount then return end
     finishFit()
@@ -497,12 +589,12 @@ local function beginFit(x0)
     fitX0 = x0
     fitCursor = 0
     lastBatch = 0 -- 新一段回填：档位重新起算（首帧会把档位打出来）
-    -- ③ 决策一次：名额闸门 → 投放决策 → 位置生成 ⇒ 待显形清单（只登记，不显形、不动控件）
-    local t0 = os.clock()
-    decideEntities()
-    local costMs = (os.clock() - t0) * 1000
-    print(string.format('[CHUNK:%s] 回绕决策 x0=%.0f 品种=%d 清单=%d 项 耗时=%.2fms', script.object.name, x0,
-        #entityPoolList, #pending, costMs))
+    -- ③ 决策第一批：名额闸门 → 投放决策 → 位置生成 ⇒ 待显形清单（只登记，不显形、不动控件）
+    --    第二批留到下一帧铺列之前再算（见 OnUpdate），把"品种数 × 决策成本"摊到两帧
+    pendingByBatch, cursorByBatch, batchDone = { {}, {} }, { 1, 1 }, { true, false }
+    placedByKind, shownByKind = {}, {}
+    poolUsed = {}
+    decideEntities(1)
     -- ④ 立刻开始预计算"再下一段"的摘要，摊到后面的空闲帧
     startPrep(x0 + CHUNK_N * chunkW)
     fitStage = 'cols'
@@ -582,14 +674,16 @@ function CheckSAT(p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y, playerWorldX, extraY, 
                         supNx, supNy = -si, co
                     end
                     callScript(e.mgrHandle, 'OnCollide', script.object, e.ctrl, e.collider, e.data, e.cx, e.cy)
-                elseif e.oneShot then
-                    -- 一次性实体：先失效再回调 ⇒ 天然防重复触发
+                elseif e.oneShot or e.hitOnce then
+                    -- 一次性实体 / 撞一次就失效的实体：先失效再回调 ⇒ 天然防重复触发
                     e.active = false
-                    e.ctrl:SetVisible(false)
-                    e.collider:SetVisible(false)
-                    if not e.live.released then
-                        e.live.released = true -- 撞掉 = 离场，还一份名额
-                        releaseOne(e.mgrId)
+                    if e.oneShot then
+                        e.ctrl:SetVisible(false)
+                        e.collider:SetVisible(false)
+                        if not e.live.released then
+                            e.live.released = true -- 撞掉 = 离场，还一份名额
+                            releaseOne(e.mgrId)
+                        end
                     end
                     -- 接触法线 vs 本实体顶面法线（用实体自身旋转，坡上实体是贴坡旋转的）：余弦交给角色判踩顶
                     local nx, ny = W.SatNormal(poly, obb)
@@ -633,6 +727,16 @@ end
 
 -- ===== 生命周期 =====
 
+-- 只读查询本块「实际摆放表」：kind -> { decided = 决策份数, shown = 已显形份数 }
+-- 给调试与以后跨块规则用；写口仍只在本脚本内部（决策登记 / 显形累加）。
+function GetPlacedCounts()
+    local out = {}
+    for kind, rec in pairs(placedByKind) do
+        out[kind] = { decided = #rec.items, shown = shownByKind[kind] or 0 }
+    end
+    return out
+end
+
 function OnInit()
     chunkW = game.GetUICanvasSize()
 
@@ -647,7 +751,8 @@ function OnInit()
     ready, pendingX0, fitStage = false, nil, nil
     activeEntities, effects = {}, {}
     summary = nil
-    pending, pendingCursor, poolUsed = {}, 1, {}
+    pendingByBatch, cursorByBatch, batchDone, poolUsed = { {}, {} }, { 1, 1 }, { false, false }, {}
+    placedByKind, shownByKind = {}, {}
     liveList = {}
     prepStage, prepAcc, prepCursor, nextSummary = nil, nil, 0, nil
     lastBatch = 0
@@ -683,7 +788,14 @@ function OnUpdate(dt)
         end
     end
 
-    if fitStage == 'cols' then fitColumns(dt) end
+    if fitStage == 'cols' then
+        -- 第二批决策：回绕帧只算第一批，第二帧在「铺列之前」补算 —— 此时本段一列都还没兑现，不会漏项
+        if not batchDone[2] then
+            batchDone[2] = true
+            decideEntities(2)
+        end
+        fitColumns(dt)
+    end
     if prepStage == 'summary' then stepPrep() end
 
     -- 稳态：无回填、无预计算、无特效在播 ⇒ 关更新（Fit / PlayChunkEffect 会重新打开）

@@ -174,27 +174,35 @@ local function acquireMount(bit)
     callFront('ApplyReward', 'mount', bit)
 end
 
--- 实体交互入口：撞石头（topCos = 接触法线与石头顶面法线的余弦）/ 拾取坐骑（payload = 坐骑位）
+-- 实体交互入口：撞障碍（石头 / 路牌）/ 拾取坐骑（payload = 坐骑位）
+-- topCos = 接触法线与该实体顶面法线的余弦（判踩顶用）
 function OnEntityInteract(evtType, payload, topCos)
+    local hitName = nil
     if evtType == 'hit_rock' then
-        -- 踩顶：接触法线与石头顶面法线夹角 ≤ 配置阈值 ⇒ 石头照常炸（块里已隐藏并播了特效），
-        -- 不调唯一惩罚函数、也不剥坐骑 —— 踩上去不是硬撞
+        hitName = '石头'
+    elseif evtType == 'hit_sign' then
+        hitName = '路牌'
+    end
+
+    if hitName ~= nil then
+        -- 踩顶：接触法线与顶面法线夹角 ≤ 配置阈值 ⇒ 不算硬撞（石头照常炸、路牌照常留着），
+        -- 不调唯一惩罚函数、也不剥坐骑
         if topCos >= math.cos(math.rad(P.rockTopContactDeg)) then
-            print(string.format('[CHAR] 踩在石头上 → 接触角 %.0f°（≤%.0f°），石头照常炸、不减速',
+            print(string.format('[CHAR] 踩在%s上 → 接触角 %.0f°（≤%.0f°），不减速', hitName,
                 math.deg(math.acos(math.min(topCos, 1))), P.rockTopContactDeg))
             callFront('ApplyReward', 'rock_safe', 'top')
             return
         end
-        -- 侧面硬撞：先看有没有能挡伤的坐骑（配置标记，默认都能挡）：挡伤不进惩罚函数，不摔倒
+        -- 正面硬撞：先看有没有能挡伤的坐骑（配置标记，默认都能挡）：挡伤不进惩罚函数，不摔倒
         local mt = WC.GetBlockingMount(mountMask)
         if mt ~= nil then
             mountMask = bitApply(mountMask, mt.bit, false)
-            print(string.format('[CHAR] 撞石头 → %s 挡伤并掉落！', tostring(mt.action or mt.bit)))
+            print(string.format('[CHAR] 撞%s → %s 挡伤并掉落！', hitName, tostring(mt.action or mt.bit)))
             callFront('ApplyImpulse', P.rockBounceVx, P.rockBounceVy)
             callFront('ApplyReward', 'rock_safe', 'mount')
         else
             -- 没坐骑：走唯一惩罚函数（强度 = 配置固定值，与朝向无关）
-            print(string.format('[CHAR] 撞石头 → 施加固定惩罚 %.2f', P.penaltyOnRock))
+            print(string.format('[CHAR] 撞%s → 施加固定惩罚 %.2f', hitName, P.penaltyOnRock))
             callFront('ApplyCollisionPenalty')
             callFront('ApplyReward', 'crash')
         end

@@ -20,6 +20,18 @@ return {
             } },
         },
     },
+    coin = {
+        canvas = { w = 22, h = 22, ox = 11, oy = 0 },
+        default = "coin",
+        poolN = 2,
+        palette = { '00000000', 'f2b134ff', 'ffe28aff' },
+        slotType = { 100001, 100001 },
+        actions = {
+            coin = { fps = 0, loop = false, frames = {
+                { 1, -22, 0, 44, 8, 3, 2, -22, 8, 44, 36, 2 },
+            } },
+        },
+    },
     fx = {
         canvas = { w = 96, h = 52, ox = 48, oy = 0 },
         default = "burst",

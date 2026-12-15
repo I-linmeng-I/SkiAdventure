@@ -7,6 +7,11 @@ local M = {}
 M.Templates = {
   Rect = 1073741852,     -- 矩形（纯色 Image）：像素池的一个格子，也是地形列
   Collider = 1073741865, -- 不可见碰撞箱占位（Image，透明不可见），同时用作实体视觉的透明容器
+  -- 美术手动摆放的静态实体模板（编辑器里建好客户端控件模板后把索引填进来）：
+  -- 模板根必须是容器，尺寸 = 该实体碰撞宽高，pivot 居中，脚底画在中心下方 高/2；根容器不要开遮罩。
+  -- 填好后把对应实体的 anim 换成 template（两者互斥，烘焙器会校验）。
+  -- RockArt = <石头模板索引>,
+  -- RampArt = <跳台模板索引>,
 }
 
 -- 兼容旧键名
@@ -126,26 +131,59 @@ M.CharEffects = {
   BoostTrail = 1,
 }
 
+-- ===== 里程单位与里程碑（分数 / 路牌 / HUD 共用的唯一换算口）=====
+M.Distance = {
+  pxPerMeter = 10, -- 1 米 = 多少 px：改它 = 同时改路牌间距与里程速度，路牌池位数按它自动重算
+}
+
+-- 路牌里程点：头部固定点 + 尾段等差数列（一直往后每 tailStep 一个）
+M.Miles = {
+  head = { 100, 300, 500, 1000, 1500 },
+  tailStart = 2000,
+  tailStep = 1000,
+}
+
+-- 第 i 个里程点（i 从 1 开始，单调递增）
+function M.MileAt(i)
+  local head = M.Miles.head
+  if i <= #head then return head[i] end
+  return M.Miles.tailStart + (i - #head - 1) * M.Miles.tailStep
+end
+
+-- 第一个 >= meters 的里程点下标：从它开始往后枚举即可，不必逐个数
+function M.FirstMileIndexAtOrAbove(meters)
+  local head = M.Miles.head
+  for i = 1, #head do
+    if head[i] >= meters then return i end
+  end
+  local k = math.ceil((meters - M.Miles.tailStart) / M.Miles.tailStep)
+  if k < 0 then k = 0 end
+  return #head + 1 + k
+end
+
 -- 实体管理器默认配置（单块容量 / 投放概率 / 跨块全局上限 / 间距 / 尺寸与占位配色）
--- 投放概率与全局上限都由策划调：概率决定"这一段地形要不要出"，上限决定"全场最多同时几份"。
+-- 概率决定"这一段地形要不要出"，块池位决定"单块最多几个"，全局上限决定"同一时刻总共几个"。
+-- ⚠️ 全局上限在回绕决策时**先到先得**：先回绕的块把它占满，后回绕的块这一轮就没份 ⇒
+--    块与块之间疏密不均是设计，不是失误（实体跟着地形块生灭，详见 技术文档/渲染编排.md §八）。
+--    想让某实体「每块必有」：全局上限设成 ≥ 块池位 × 块数（或干脆不写 = 不限），再用块池位限量。
 M.Entities = {
   Ramp = {
     id = 'ramp',
     maxPerChunk = 3,
-    globalMax = 3,     -- 跨全部地形块的全局上限（跳台；没写 = 不限）
-    spawnChance = 1.0, -- 投放概率：跳台是玩法必需，每块必出
+    globalMax = 3,     -- 跨全部地形块；回绕时先决策的块先占满，后决策的块本轮没份
+    spawnChance = 1.0, -- 1.0 = 本块必出跳台；全场总数仍受 globalMax 限制（跨块先到先得）
     minSpacing = 520,
     width = 170,
     height = 34,
     tiltUpDeg = 24, -- 相对地表的上扬倾角（度）
     seed = 11,      -- 坐标哈希盐：改它 = 换一批跳台位置（石头避让会自动跟随，不用同步改）
     safeX = 300,    -- 出生点前多少 px 内不生成跳台（避免开局撞台）
-    anim = 'ramp',  -- 外观数据（LuaUI/RampAnim.lua 烘出来的那份）
+    anim = 'ramp',  -- 外观数据（LuaUI/RampAnim.lua 烘出来的那份）；美术模板建好后换成 template = <索引>（二者互斥）
   },
   Rock = {
     id = 'rock',
     maxPerChunk = 4,
-    globalMax = 2,     -- 跨全部地形块的全局上限：全场同时最多 2 块石头
+    globalMax = 2,     -- 跨全部地形块：全场同时最多 2 块；回绕时先决策的块先占满，后决策的块本轮没份
     spawnChance = 0.8, -- 投放概率：本块有 80% 概率出石头（出几块再由生成函数按间距铺）
     minSpacing = 410,
     width = 64,
@@ -155,7 +193,33 @@ M.Entities = {
     rampGuard = 140,  -- 石头与跳台的额外避让间距（px）：跳台半宽 + 石头半宽 + 该值 = 安全区
     rampNudge = 40,   -- 被跳台挤开后向右顺延的兜底偏移（px）
     sinkRatio = 0.45, -- 垂直摆放比例：0.5 = 中心贴地表，越小埋得越深
-    anim = 'rock',    -- 外观数据（LuaUI/RockAnim.lua 烘出来的那份）
+    anim = 'rock',    -- 外观数据（LuaUI/RockAnim.lua 烘出来的那份）；美术模板建好后换成 template = <索引>（二者互斥）
+  },
+  -- 金币：密度型实体（不是稀缺实体），所以全局上限取「块池位 × 4」近似不限，
+  -- 密度只由 maxPerChunk × 每块组数 × 每组颗数控制；全局上限字段保留，以后真要限流再用。
+  Coin = {
+    id = 'coin',
+    maxPerChunk = 40,   -- 单块最多同时几颗（最坏：3 组 × 10 颗 + 跳台直线 + 余量）
+    globalMax = 160,    -- = maxPerChunk × 4：4 块同时在场才不至于互相抢名额（详见渲染编排 §八）
+    spawnChance = 0.85, -- 本块要不要出金币
+    groupsMin = 1,      -- 每块最少几组
+    groupsMax = 3,      -- 每块最多几组
+    countMin = 5,       -- 每组最少几颗（策划要的 5~10 颗）
+    countMax = 10,      -- 每组最多几颗
+    gap = 46,           -- 组内间隔（px）
+    groupGap = 240,     -- 组间间隔（px）
+    lineLen = 240,      -- 跳台直线长度（px）：真实弹道是抛物线，直线只覆盖起跳后的前段
+    lineAngleScale = 0.6, -- 跳台直线仰角 = 起跳方向 × 该系数（1 = 沿起跳方向，越小越贴弹道）
+    arcChance = 0.25,   -- 一组金币长成「装饰弧线」的概率（其余为贴地串）
+    arcCount = 6,       -- 装饰弧线几颗
+    arcSpan = 260,      -- 装饰弧线水平跨度（px）
+    arcRise = 90,       -- 装饰弧线拱高（px）
+    groundRatio = 0.5,  -- 垂直摆放比例：0.5 = 外观底面正好贴地，越大越悬空
+    width = 22,
+    height = 22,
+    safeX = 260,        -- 出生点前多少 px 内不生成金币
+    batch = 2,          -- 生成批次：金币放第二批（回绕首帧算跳台/石头，次帧算金币）
+    anim = 'coin',      -- 外观数据（LuaUI/CoinAnim.lua 烘出来的那份，暂时是占位方块）
   },
   Penguin = {
     id = 'penguin',
@@ -185,6 +249,16 @@ M.Entities = {
     width = 96,
     height = 52,
     anim = 'fx', -- 外观数据（LuaUI/FxAnim.lua 烘出来的那份）
+  },
+  -- 里程路牌：位置由里程算（不吃概率 / 间距 / 哈希），撞一次只受击一次、牌子常驻
+  Sign = {
+    id = 'sign',
+    width = 150,        -- 碰撞箱 = 牌面尺寸（立柱不参与碰撞）
+    height = 64,
+    centerHeight = 130, -- 牌面中心离地高度（px）：牌面底边 98，高于角色/坐骑箱在任何坡度下的顶边（最坏约 91）⇒ 站地面永远从下方滑过
+    textPath = 'Mileage', -- 模板里写里程数字的文本控件路径（相对模板根）
+    -- 模板索引：美术建好「里程路牌」客户端控件模板后填这里；没填 = 本实体不生成（模拟器由存档生成器注入测试模板）
+    template = nil,
   },
   -- 压力测试实体：同一份脚本可挂 N 个容器（各自容器名 Mgr_Stress1..N），用于测"最多同时承载多少种实体"。
   -- 它不走地形生成，只在每块地形上摆一个占位块，纯粹用来压"投放决策 + 生成函数"这条链的吞吐。
