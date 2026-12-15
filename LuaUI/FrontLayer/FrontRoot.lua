@@ -35,6 +35,71 @@ local scroll = 0               -- 画布中心世界 x
 local groundY, slopeDeg = 0, 0 -- 角色脚下地表高度 / 下坡角（正 = 向下）
 local altitude = 0             -- 离地高度（>=0）
 
+-- ===== 奖励与分数倍率（唯一奖励函数的状态，只有 ApplyReward 能改）=====
+local rewardScore = 0
+local rewardMultiplier = WC.Reward.initialMultiplier
+local rewardDistanceAccum = 0
+local rewardLastScroll = 0
+
+-- 唯一全局奖励函数：所有加分与倍率变更都只走这里；调用方只上报事件事实，不传分数。
+-- 距离由函数自己读世界位置算帧差，不接收距离参数。
+function ApplyReward(eventName, fact1, fact2)
+    local R = WC.Reward
+
+    if eventName == 'distance' then
+        local dx = scroll - rewardLastScroll
+        rewardLastScroll = scroll
+        if dx <= 0 then
+            return
+        end
+        rewardDistanceAccum = rewardDistanceAccum + dx
+        local steps = math.floor(rewardDistanceAccum / R.distanceStepPx)
+        if steps <= 0 then
+            return
+        end
+        rewardDistanceAccum = rewardDistanceAccum - steps * R.distanceStepPx
+        rewardScore = rewardScore + steps * R.distanceBasePoints * rewardMultiplier
+        return
+    end
+
+    if eventName == 'run_start' then
+        rewardScore = 0
+        rewardMultiplier = R.initialMultiplier
+        rewardDistanceAccum = 0
+        rewardLastScroll = scroll
+        return
+    end
+
+    if eventName == 'crash' then
+        rewardMultiplier = R.crashMultiplier
+        return
+    end
+
+    local base = nil
+    if eventName == 'landing' then
+        if fact1 < R.landingMinFlips then
+            return
+        end
+        base = R.baseScores.landing
+    elseif eventName == 'mount' then
+        base = R.baseScores.mount
+    elseif eventName == 'coin_group' then
+        base = R.baseScores.coin_group
+    elseif eventName == 'rock_safe' then
+        base = R.baseScores.rock_safe
+    else
+        return
+    end
+
+    rewardScore = rewardScore + base * rewardMultiplier
+    rewardMultiplier = math.min(R.maxMultiplier, rewardMultiplier + R.multiplierStep)
+end
+
+-- 只读查询：总分与当前倍率（供 UI / 验收读取，不能改状态）
+function GetRewardState()
+    return rewardScore, rewardMultiplier
+end
+
 -- ===== 本帧临时受力（帧末清空）=====
 local tempAccels = {}   -- { { ax, ay }, ... }
 local tempImpulses = {} -- { { dvx, dvy }, ... }
@@ -367,6 +432,9 @@ local function stepPlayerPhysics(dt)
     })
     scroll = scroll + dx
 
+    -- 距离分先结算，避免同帧落地提升的倍率把这一帧距离分也放大
+    ApplyReward('distance')
+
     -- ④ 落地：先把速度方向转成坡向（继承空中速度），再按点积对齐度一次性削速
     --    只有落地这一下继承；之后由 pushSpeed 的超速回落慢慢降回上限
     if landed then
@@ -378,7 +446,8 @@ local function stepPlayerPhysics(dt)
         applyPenalty(playerBody, strength)
         print(string.format('[FRONT] 落地 rot=%.0f force=%.0f 对齐度=%.2f 惩罚=%.2f vx=%.0f 继承=%.0f',
             normDeg(rotDeg), forceDeg, align, strength, playerBody.vx, sp))
-        ch:Invoke('OnLandingResult', 'land')
+        local flips = ch:Invoke('OnLandingResult', 'land')
+        ApplyReward('landing', flips)
     end
 
     tempAccels = {}
@@ -953,4 +1022,5 @@ function ResetRunState(params)
         pool.nextSpawnX = scroll + pool.cfg.firstSpawnX
         pool.spawnIndex = 0
     end
+    ApplyReward('run_start')
 end
