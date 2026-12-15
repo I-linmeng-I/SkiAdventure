@@ -29,7 +29,7 @@ local parentScript = nil
 
 -- 惰性获取父脚本句柄（FrontRoot；父容器上只挂了这一个脚本，按路径取更稳）
 local function getParent()
-    if parentScript == nil then parentScript = script.object.parent:GetScriptByPath('FrontLayer/FrontRoot') end
+    if parentScript == nil then parentScript = WC.GetScript(script.object.parent, 'FrontLayer/FrontRoot') end
     return parentScript
 end
 
@@ -60,7 +60,7 @@ end
 
 -- 惰性取同容器上 PixelPlayer 的脚本句柄
 local function getVisualScript()
-    if visualScript == nil then visualScript = script.object:GetScriptByPath(VISUAL_PATH) end
+    if visualScript == nil then visualScript = WC.GetScript(script.object, VISUAL_PATH) end
     return visualScript
 end
 

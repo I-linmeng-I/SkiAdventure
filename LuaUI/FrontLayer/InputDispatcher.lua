@@ -3,6 +3,8 @@
 -- 多端输入源计数防冲突：cursorDown / keyDown 各自独立，pressed = cursorDown or keyDown，
 -- 只有汇总状态翻转才分发 ⇒ 两个源同时按住/松开不会重复触发。
 
+local WC = require('WorldConfig')
+
 local frontHandle        -- FrontRoot 脚本句柄
 local charHandle         -- Character 脚本句柄
 
@@ -13,10 +15,10 @@ local pressed = false    -- 汇总状态（上次分发出去的值）
 -- 通知下游：两个脚本各自实现 OnPlayerInput(isPressed)；句柄惰性取一次
 local function notify(isPressed)
     if frontHandle == nil then
-        frontHandle = script.object.parent:GetChild('FrontRoot'):GetScriptByPath('FrontLayer/FrontRoot')
+        frontHandle = WC.GetScript(script.object.parent:GetChild('FrontRoot'), 'FrontLayer/FrontRoot')
     end
     if charHandle == nil then
-        charHandle = script.object.parent:GetChild('FrontRoot'):GetChild('Character'):GetScriptByPath(
+        charHandle = WC.GetScript(script.object.parent:GetChild('FrontRoot'):GetChild('Character'),
             'FrontLayer/Character')
     end
     frontHandle:Invoke('OnPlayerInput', isPressed)

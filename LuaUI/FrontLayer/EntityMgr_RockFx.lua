@@ -21,8 +21,7 @@ local CONFIG = {
 
 function OnInit()
     local front = script.object.parent:GetScripts()[1]
-    local selfHandle = script.object:GetScripts()[1]
-    front:Invoke('RegisterEntityManager', selfHandle, CONFIG)
+    front:Invoke('RegisterEntityManager', script, CONFIG)
 end
 
 -- 不随地形生成，只由碰撞回调触发（产出恒为空表）

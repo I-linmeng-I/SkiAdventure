@@ -52,7 +52,7 @@ local effects = {}        -- 一次性特效倒计时 { ctrl, t }
 local parentScript = nil
 
 local function getParent()
-    if parentScript == nil then parentScript = script.object.parent:GetScriptByPath('FrontLayer/FrontRoot') end
+    if parentScript == nil then parentScript = W.GetScript(script.object.parent, 'FrontLayer/FrontRoot') end
     return parentScript
 end
 

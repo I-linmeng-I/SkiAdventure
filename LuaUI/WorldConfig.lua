@@ -6,7 +6,7 @@ local M = {}
 -- ===== 控件模板索引（与模拟器存档 & 真机编辑器模板保持一致）=====
 M.Templates = {
   Rect = 1073741852,     -- 矩形（纯色 Image）：像素池的一个格子，也是地形列
-  Collider = 1073741854, -- 不可见碰撞箱占位（Image，透明不可见），同时用作实体视觉的透明容器
+  Collider = 1073741865, -- 不可见碰撞箱占位（Image，透明不可见），同时用作实体视觉的透明容器
 }
 
 -- 兼容旧键名
@@ -508,6 +508,16 @@ function M.BuildOBB(cx, cy, halfW, halfH, rotDeg)
     cx + halfW * co - halfH * si, cy + halfW * si + halfH * co,
     cx - halfW * co - halfH * si, cy - halfW * si + halfH * co,
   }, co, si
+end
+
+-- 在控件上按脚本文件路径取脚本句柄（路径不带 .lua）。
+-- 真机 GetScriptByPath 取不到（返回 nil），已验证可用的只有 GetScripts + 句柄 path 匹配。
+function M.GetScript(control, path)
+  local scripts = control:GetScripts()
+  for i = 1, #scripts do
+    if scripts[i].path == path then return scripts[i] end
+  end
+  return nil
 end
 
 return M

@@ -28,13 +28,12 @@ local CONFIG = {
 
 function OnInit()
     local front = script.object.parent:GetScripts()[1]
-    local selfHandle = script.object:GetScripts()[1]
-    front:Invoke('RegisterEntityManager', selfHandle, CONFIG)
+    front:Invoke('RegisterEntityManager', script, CONFIG)
 end
 
 -- 捡企鹅：只负责告诉角色「骑上的是哪种坐骑」（位号来自坐骑表配置，换坐骑不用改这里）
 -- 角色那边统一走「获得坐骑」入口：登记坐骑 + 按该坐骑配置加一脚冲刺
 function OnCollide(rootObj, ctrl, collider, data, cx, cy)
-    local ch = rootObj:GetChild('Character'):GetScriptByPath('FrontLayer/Character')
+    local ch = W.GetScript(rootObj:GetChild('Character'), 'FrontLayer/Character')
     ch:Invoke('OnEntityInteract', 'pickup_mount', E.mountBit)
 end

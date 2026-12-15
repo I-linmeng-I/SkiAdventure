@@ -24,8 +24,7 @@ local CONFIG = {
 
 function OnInit()
     local front = script.object.parent:GetScripts()[1]
-    local selfHandle = script.object:GetScripts()[1]
-    front:Invoke('RegisterEntityManager', selfHandle, CONFIG)
+    front:Invoke('RegisterEntityManager', script, CONFIG)
 end
 
 -- 产出（自产清单）：一次调用里完成"要不要出、要几个、摆在哪"，返回摆放清单（空表 = 这段地形不出跳台）

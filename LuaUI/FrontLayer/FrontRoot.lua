@@ -76,7 +76,7 @@ local gTimerMin, gTimerMs = 0, 0 -- 本帧局内计时
 
 -- 上层全局脚本句柄：父容器上挂着 GlobalRoot，父脚本 OnInit 早于子脚本 ⇒ 取一次即可
 local function getGlobal()
-    if globalHandle == nil then globalHandle = script.object.parent:GetScriptByPath('GlobalLayer/GlobalRoot') end
+    if globalHandle == nil then globalHandle = WC.GetScript(script.object.parent, 'GlobalLayer/GlobalRoot') end
     return globalHandle
 end
 
@@ -99,7 +99,7 @@ end
 
 -- 惰性获取角色脚本句柄（同一容器上还有 PixelPlayer，所以必须按路径取，不能取 GetScripts()[1]）
 local function getCharacter()
-    if charHandle == nil then charHandle = script.object:GetChild('Character'):GetScriptByPath('FrontLayer/Character') end
+    if charHandle == nil then charHandle = WC.GetScript(script.object:GetChild('Character'), 'FrontLayer/Character') end
     return charHandle
 end
 
@@ -144,7 +144,7 @@ local function placeChunks()
         local c = chunks[i]
         c.ctl.anchoredPositionX = c.x0 + chunkW * 0.5 - scroll
         c.ctl.anchoredPositionY = y
-        if c.fit == nil then c.fit = c.ctl:GetScriptByPath('FrontLayer/TerrainChunk') end
+        if c.fit == nil then c.fit = WC.GetScript(c.ctl, 'FrontLayer/TerrainChunk') end
         if c.fitted then
             if c.x0 + chunkW < viewLeft then
                 c.x0 = c.x0 + span

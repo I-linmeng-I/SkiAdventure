@@ -39,8 +39,7 @@ end
 function OnInit()
     local c = config()
     local front = script.object.parent:GetScripts()[1]
-    local selfHandle = script.object:GetScripts()[1]
-    front:Invoke('RegisterEntityManager', selfHandle, c)
+    front:Invoke('RegisterEntityManager', script, c)
 end
 
 -- 产出（自产清单）：一次调用里完成"要不要出、摆在哪"（本品种每块最多 1 个）

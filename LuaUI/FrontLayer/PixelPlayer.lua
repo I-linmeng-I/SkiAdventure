@@ -16,7 +16,7 @@ local reported = false
 local function reportOnce()
     if reported then return end
     reported = true
-    script.object.parent:GetScriptByPath('FrontLayer/FrontRoot'):Invoke('ReportPoolReady', script.object.name)
+    WC.GetScript(script.object.parent, 'FrontLayer/FrontRoot'):Invoke('ReportPoolReady', script.object.name)
 end
 
 function OnInit()
