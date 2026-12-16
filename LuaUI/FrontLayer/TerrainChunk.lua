@@ -40,15 +40,16 @@ local fitStage = nil -- nil | 'cols' | 'ents'
 local fitX0, fitCursor = 0, 0
 local summary = nil
 -- 待显形清单按「生成批次」各存一份：同一品种只属于一个批次（见各实体配置里的 batch），
--- 两批各留一个游标 —— 第二批晚一帧才产出，共用游标会把「已经兑现过的那段 x」里新补的项静默丢掉。
-local BATCH_N = 2
-local pendingByBatch = { {}, {} }
-local cursorByBatch = { 1, 1 }
-local batchDone = { false, false }
+-- 每批各留一个游标 —— 后一批晚一帧才产出，共用游标会把「已经兑现过的那段 x」里新补的项静默丢掉。
+-- 三批：① 石头 + 告示板（谁都不依赖） ② 跳台（避开①） ③ 金币（避开①并找真跳台/真石头）
+local BATCH_N = 3
+local pendingByBatch = { {}, {}, {} }
+local cursorByBatch = { 1, 1, 1 }
+local batchDone = { false, false, false }
 
 -- 本块「实际摆放表」：决策那一刻就登记（占完名额才算数），兑现显形时给显形份数打勾。
 -- 两个状态分开记：生成决策只能看「已决定」（显形要几十帧后才发生），查询画面看「已显形」。
--- 结构：kind -> { id, w, items = { item... } }
+-- 结构：kind -> { id, w, h, items = { item... } }
 local placedByKind = {}
 local shownByKind = {} -- kind -> 已显形份数
 local poolUsed = {}       -- mgrId -> 本次用到的最大池位（收尾时隐藏多余槽位）
@@ -163,7 +164,7 @@ local function normalize(e)
         behindTerrain = cfg.behindTerrain, -- 置底：让列池盖住它（路牌伸到地表以下的立柱被雪挡住）
         textPath = cfg.textPath, -- 模板实体显形时要写一次文字的子控件路径
         isRamp = cfg.isRamp,
-        batch = cfg.batch or 1, -- 生成批次：缺省第一批（金币是第二批）
+        batch = cfg.batch or 1, -- 生成批次：缺省第一批（石头/告示板=1，跳台=2，金币=3）
         visual = {},
         views = {},
         collider = {},
@@ -357,7 +358,7 @@ end
 local function registerPlaced(p, item)
     local rec = placedByKind[p.mgrId]
     if rec == nil then
-        rec = { id = p.mgrId, w = p.w, items = {} }
+        rec = { id = p.mgrId, w = p.w, h = p.h, items = {} }
         placedByKind[p.mgrId] = rec
     end
     rec.items[#rec.items + 1] = item
@@ -365,7 +366,7 @@ end
 
 -- 回绕帧的"决策一次"：批量查名额 → 逐品种一次自产（要不要、要几个、摆在哪）→ 批量占名额
 -- 只登记"哪种实体 / 第几个池位 / 世界 x"，一个控件都不动；名额在这个决策帧就地预留。
--- 按批次执行：每批各查一次名额、各占一次，清单也只进本批那一份（两批各自一个游标）。
+-- 按批次执行：每批各查一次名额、各占一次，清单也只进本批那一份（每批各自一个游标）。
 -- ⚠️ 一个品种只能属于一个批次：池位号就是"本批清单里的第几项"，同品种拆两批会互相抢控件。
 local function decideEntities(batchIdx)
     local t0 = os.clock()
@@ -481,7 +482,7 @@ local function finishFit()
         cursorByBatch[b] = c
     end
     if #counts > 0 then callScript(front, 'ReleaseCounts', counts) end
-    pendingByBatch, cursorByBatch = { {}, {} }, { 1, 1 }
+    pendingByBatch, cursorByBatch = { {}, {}, {} }, { 1, 1, 1 }
     for k = 1, #entityPoolList do
         local p = entityPoolList[k]
         local used = poolUsed[p.mgrId] or 0
@@ -589,9 +590,9 @@ local function beginFit(x0)
     fitX0 = x0
     fitCursor = 0
     lastBatch = 0 -- 新一段回填：档位重新起算（首帧会把档位打出来）
-    -- ③ 决策第一批：名额闸门 → 投放决策 → 位置生成 ⇒ 待显形清单（只登记，不显形、不动控件）
-    --    第二批留到下一帧铺列之前再算（见 OnUpdate），把"品种数 × 决策成本"摊到两帧
-    pendingByBatch, cursorByBatch, batchDone = { {}, {} }, { 1, 1 }, { true, false }
+    -- ③ 决策第一批（石头 / 告示板）：名额闸门 → 投放决策 → 位置生成 ⇒ 待显形清单（只登记，不显形、不动控件）
+    --    第二、三批留到后面的帧、铺列之前再算（见 OnUpdate），既摊开决策成本，也让后一批看见前一批的已决定表
+    pendingByBatch, cursorByBatch, batchDone = { {}, {}, {} }, { 1, 1, 1 }, { true, false, false }
     placedByKind, shownByKind = {}, {}
     poolUsed = {}
     decideEntities(1)
@@ -753,7 +754,7 @@ function OnInit()
     ready, pendingX0, fitStage = false, nil, nil
     activeEntities, effects = {}, {}
     summary = nil
-    pendingByBatch, cursorByBatch, batchDone, poolUsed = { {}, {} }, { 1, 1 }, { false, false }, {}
+    pendingByBatch, cursorByBatch, batchDone, poolUsed = { {}, {}, {} }, { 1, 1, 1 }, { false, false, false }, {}
     placedByKind, shownByKind = {}, {}
     liveList = {}
     prepStage, prepAcc, prepCursor, nextSummary = nil, nil, 0, nil
@@ -791,10 +792,13 @@ function OnUpdate(dt)
     end
 
     if fitStage == 'cols' then
-        -- 第二批决策：回绕帧只算第一批，第二帧在「铺列之前」补算 —— 此时本段一列都还没兑现，不会漏项
+        -- 第二/三批决策：回绕帧只算第一批，之后每帧在「铺列之前」补一批 —— 此时本段一列都还没兑现，不会漏项
         if not batchDone[2] then
             batchDone[2] = true
             decideEntities(2)
+        elseif not batchDone[3] then
+            batchDone[3] = true
+            decideEntities(3)
         end
         fitColumns(dt)
     end

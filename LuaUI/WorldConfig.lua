@@ -190,12 +190,16 @@ M.Entities = {
     maxPerChunk = 3,
     globalMax = 3,     -- 跨全部地形块；回绕时先决策的块先占满，后决策的块本轮没份
     spawnChance = 1.0, -- 1.0 = 本块必出跳台；全场总数仍受 globalMax 限制（跨块先到先得）
-    minSpacing = 520,
+    minSpacing = 1200, -- 跳台之间的最小中心距（px）：同一段内、以及相邻段块缝两侧都算（见 RampSlots 的三段窗口）
     width = 170,
     height = 34,
     tiltUpDeg = 24, -- 相对地表的上扬倾角（度）
+    maxSlopeDeg = 20, -- 陡坡阈值（度）：板面整块所在坡道下坡角超过它就不生成（24° 上扬 - 20° 坡 = 只剩 4° 世界仰角）
+    rockMinGap = 700, -- 石头与跳台的最小中心距（px）：石头前、后都要留够，避免石头贴着跳台把金币生成搅乱
+    signMinGap = 700, -- 路牌与跳台的最小中心距（px）：牌子前、后都要留够，块缝两侧也算（跳台在第二批避让）
     seed = 11,      -- 坐标哈希盐：改它 = 换一批跳台位置（石头避让会自动跟随，不用同步改）
     safeX = 300,    -- 出生点前多少 px 内不生成跳台（避免开局撞台）
+    batch = 2,      -- 生成批次：跳台在第二批（能看见第一批的石头/告示板已决定表）
     anim = 'ramp',  -- 外观数据（LuaUI/RampAnim.lua 烘出来的那份）；美术模板建好后换成 template = <索引>（二者互斥）
   },
   Rock = {
@@ -208,35 +212,33 @@ M.Entities = {
     height = 50,
     seed = 21,        -- 坐标哈希盐：改它 = 换一批石头位置
     safeX = 420,      -- 出生点前多少 px 内不生成石头
-    rampGuard = 140,  -- 石头与跳台的额外避让间距（px）：跳台半宽 + 石头半宽 + 该值 = 安全区
     rampNudge = 40,   -- 被跳台挤开后向右顺延的兜底偏移（px）
     sinkRatio = 0.45, -- 垂直摆放比例：0.5 = 中心贴地表，越小埋得越深
     anim = 'rock',    -- 外观数据（LuaUI/RockAnim.lua 烘出来的那份）；美术模板建好后换成 template = <索引>（二者互斥）
   },
-  -- 金币：密度型实体（不是稀缺实体），所以全局上限取「块池位 × 4」近似不限，
-  -- 密度只由 maxPerChunk × 每块组数 × 每组颗数控制；全局上限字段保留，以后真要限流再用。
+  -- 金币：密度由 spawnChance / 每块组数 / 每组颗数 / 段间 60 米共同决定；
+  -- 池位（maxPerChunk / globalMax）只是上限，不追求填满，也不参与密度计算。
   Coin = {
     id = 'coin',
-    maxPerChunk = 40,   -- 单块最多同时几颗（最坏：3 组 × 10 颗 + 跳台直线 + 余量）
-    globalMax = 160,    -- = maxPerChunk × 4：4 块同时在场才不至于互相抢名额（详见渲染编排 §八）
-    spawnChance = 0.85, -- 本块要不要出金币
+    maxPerChunk = 72,   -- 单块上限（只当上限，不追求填满；按 60 米段间距，一块通常只放得下 1–2 段）
+    globalMax = 288,    -- = maxPerChunk × 4：4 块同时在场才不至于互相抢名额（详见渲染编排 §八）
+    spawnChance = 0.85, -- 本块要不要出金币：一次概率同时决定石头/跳台/贴地的组数，不再各抽一套
     groupsMin = 1,      -- 每块最少几组
     groupsMax = 3,      -- 每块最多几组
-    countMin = 5,       -- 每组最少几颗（策划要的 5~10 颗）
-    countMax = 10,      -- 每组最多几颗
-    gap = 46,           -- 组内间隔（px）
-    groupGap = 240,     -- 组间间隔（px）
-    lineLen = 240,      -- 跳台直线长度（px）：真实弹道是抛物线，直线只覆盖起跳后的前段
-    lineAngleScale = 0.6, -- 跳台直线仰角 = 起跳方向 × 该系数（1 = 沿起跳方向，越小越贴弹道）
-    arcChance = 0.25,   -- 一组金币长成「装饰弧线」的概率（其余为贴地串）
-    arcCount = 6,       -- 装饰弧线几颗
-    arcSpan = 260,      -- 装饰弧线水平跨度（px）
-    arcRise = 90,       -- 装饰弧线拱高（px）
+    countMin = 5,       -- 每组最少几颗（只用于贴地串；石头弧/跳台轨迹的颗数由几何长度 ÷ gap 算出）
+    countMax = 10,      -- 每组最多几颗（同上）
+    gap = 46,           -- 金币间距（px）：贴地串、石头弧、跳台轨迹共用这一个值，全部按它等距取样
+    segmentGapMeters = 60, -- 段与段的最小间隔（米）：上一段最后一颗到下一段第一颗；× Distance.pxPerMeter = 600px
+    obstacleMinCount = 7, -- 石头弧/跳台轨迹的最少颗数：本组随机颗数不到它就补到它（实际 7–10 颗）
+    arcClearRatio = 0.5, -- 石头弧顶：箱顶沿坡面法线到弧顶金币的固定距离 = 半颗金币 × (1 + 该值)，只跟碰撞箱有关
+    arcHalfWidth = 138, -- 石头弧在平地上的半宽（px）：曲率 = 平地弧顶高度 ÷ 该值²，坡度与颗数都不影响曲率；多余金币沿坡面往左右延展
+    approachMin = 1,    -- 跳台轨迹在台子前随机铺几颗（贴着雪面）：1–2 颗
+    approachMax = 2,
     groundRatio = 0.5,  -- 垂直摆放比例：0.5 = 外观底面正好贴地，越大越悬空
     width = 22,
     height = 22,
     safeX = 260,        -- 出生点前多少 px 内不生成金币
-    batch = 2,          -- 生成批次：金币放第二批（回绕首帧算跳台/石头，次帧算金币）
+    batch = 3,          -- 生成批次：金币在第三批（能看见第一批石头/告示板与第二批跳台的已决定表）
     anim = 'coin',      -- 外观数据（LuaUI/CoinAnim.lua 烘出来的那份，暂时是占位方块）
   },
   Penguin = {
@@ -376,9 +378,19 @@ function M.Hash(x, salt)
   return frac(math.sin(x * 12.9898 + (salt or 1) * 78.233) * 43758.5453)
 end
 
--- 某段地形上跳台的 X 坐标清单（纯函数）。
--- 跳台管理器自产、石头管理器避让都调用这一份 ⇒ 位置计算只有一处，不会漂移。
-function M.RampSlots(x0, x1)
+-- 陡坡过滤：整块板面按 20px 采样取最大下坡角，超过 Ramp.maxSlopeDeg 的候选直接不产出
+-- （板面在世界里的上扬角 = tiltUpDeg - 坡角，再陡就变成下坡板）。石头避让因此自动跟随，不用另写一套。
+local function rampSlopeOk(x, halfW, maxSlopeDeg)
+  local n = math.ceil(halfW * 2 / 20)
+  for i = 0, n do
+    local wx = x - halfW + (halfW * 2) * i / n
+    if M.SlopeDegAt(wx) > maxSlopeDeg then return false end
+  end
+  return true
+end
+
+-- 某一段地形上的「原始」跳台候选（未做跨块缝的最小间距过滤）
+local function rampSlotsRaw(x0, x1)
   local E = M.Entities.Ramp
   local out = {}
   if M.Hash(x0, E.seed + 5) > E.spawnChance then return out end
@@ -387,8 +399,56 @@ function M.RampSlots(x0, x1)
   local x = math.max(x0, E.safeX) + halfW + M.Hash(x0, E.seed + 1) * E.minSpacing * 0.5
   for _ = 1, count do
     if x > x1 - halfW then break end
-    out[#out + 1] = x
+    if rampSlopeOk(x, halfW, E.maxSlopeDeg) then out[#out + 1] = x end
     x = x + E.minSpacing
+  end
+  return out
+end
+
+-- 某段地形上跳台的 X 坐标清单（纯函数）。
+-- 跳台管理器自产、石头管理器避让都调用这一份 ⇒ 位置计算只有一处，不会漂移。
+-- 最小间距跨块缝也严格：把左/中/右三段候选合起来按 x 排序，左边先占，右边的必须离它 ≥ minSpacing
+-- 才留下 ⇒ 缝两侧的那一对里只有左边那个会生成，两边各算一次结果也一致（右边的块看到左边那个是邻居）。
+function M.RampSlots(x0, x1)
+  local E = M.Entities.Ramp
+  local w = x1 - x0
+  local xs = {}
+  local windows = { { x0 - w, x0 }, { x0, x1 }, { x1, x1 + w } }
+  for k = 1, #windows do
+    local s = rampSlotsRaw(windows[k][1], windows[k][2])
+    for i = 1, #s do xs[#xs + 1] = s[i] end
+  end
+  table.sort(xs)
+
+  local out, last = {}, nil
+  for i = 1, #xs do
+    local x = xs[i]
+    if last == nil or x - last >= E.minSpacing then
+      last = x
+      if x >= x0 and x <= x1 then out[#out + 1] = x end
+    end
+  end
+  return out
+end
+
+-- 某段地形上的里程路牌位置（纯函数）：只由里程表 + 跑图起点决定，不吃概率、不吃坐标哈希。
+-- 牌子含立柱约 ±(width/2)：「块只负责自己范围内的遮挡」，压在块边界上的牌子必须整块留在本块里，
+-- 所以夹紧到本块内侧；区间判定仍用里程原值（半开区间 ⇒ 边界上的牌子只归一个块）。
+-- 跳台管理器避让路牌也调这一份（含相邻两段），两处不会漂移。
+function M.SignSlots(x0, x1, originX)
+  local E = M.Entities.Sign
+  local PX = M.Distance.pxPerMeter
+  local margin = E.width * 0.5 + 5
+  local out = {}
+  local i = M.FirstMileIndexAtOrAbove((x0 - originX) / PX)
+  while true do
+    local mile = M.MileAt(i)
+    local worldX = originX + mile * PX
+    if worldX >= x1 then break end
+    if worldX < x0 + margin then worldX = x0 + margin end
+    if worldX > x1 - margin then worldX = x1 - margin end
+    out[#out + 1] = { worldX = worldX, mile = mile }
+    i = i + 1
   end
   return out
 end
