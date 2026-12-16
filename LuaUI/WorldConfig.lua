@@ -116,14 +116,14 @@ M.Character = {
 -- 距离分：每前进 distanceStepPx 像素加「distanceBasePoints × 当前倍率」，
 -- 等价于每像素 (distanceBasePoints × 当前倍率) / distanceStepPx。
 M.Reward = {
-  distanceStepPx = 100,     -- 每前进多少像素结算一次距离分（公式里的 m）
-  distanceBasePoints = 10,  -- 每结算一次的基础分，再乘当前倍率
-  initialMultiplier = 1,    -- 开局倍率
-  maxMultiplier = 3,        -- 倍率上限
-  multiplierStep = 0.5,     -- 每次特殊操作增加的倍率
-  crashMultiplier = 1,      -- 倒地后回到的倍率：1 = 清掉额外叠加；要真回到 0 就改 0
-  landingMinFlips = 1,      -- 落地至少转几圈才给翻滚落地奖励
-  baseScores = {            -- 每种特殊操作的独立基础分（键名与奖励事件名一致）
+  distanceStepPx = 100,    -- 每前进多少像素结算一次距离分（公式里的 m）
+  distanceBasePoints = 10, -- 每结算一次的基础分，再乘当前倍率
+  initialMultiplier = 1,   -- 开局倍率
+  maxMultiplier = 3,       -- 倍率上限
+  multiplierStep = 0.5,    -- 每次特殊操作增加的倍率
+  crashMultiplier = 1,     -- 倒地后回到的倍率：1 = 清掉额外叠加；要真回到 0 就改 0
+  landingMinFlips = 1,     -- 落地至少转几圈才给翻滚落地奖励
+  baseScores = {           -- 每种特殊操作的独立基础分（键名与奖励事件名一致）
     landing = 100,
     mount = 50,
     coin_group = 30,
@@ -175,7 +175,7 @@ M.Miles.FlatLevels = {
   -- coreHalfPx  = 平台半宽：里程点两侧这么宽内坡度压到 targetDeg（150px = 15 米，正好罩住 15 米宽的牌子）
   -- blendHalfPx = 过渡终点：从这里往外恢复原坡度；两者之间用平滑曲线过渡（两端导数为 0 ⇒ 坡度、曲率都连续）
   -- targetDeg   = 平台目标坡度：要低于地形天然最缓坡度（原型段最小值 4°），否则压平会把缓坡反而抬陡
-  { coreHalfPx = 150, blendHalfPx = 800, targetDeg = 3 }, -- 1 轻度（当前）
+  { coreHalfPx = 150, blendHalfPx = 800,  targetDeg = 3 }, -- 1 轻度（当前）
   { coreHalfPx = 300, blendHalfPx = 1050, targetDeg = 2 }, -- 2 中度
   { coreHalfPx = 450, blendHalfPx = 1200, targetDeg = 1 }, -- 3 重度
 }
@@ -194,14 +194,14 @@ M.Entities = {
     minSpacing = 1200, -- 跳台之间的最小中心距（px）：同一段内、以及相邻段块缝两侧都算（见 RampSlots 的三段窗口）
     width = 170,
     height = 34,
-    tiltUpDeg = 24, -- 相对地表的上扬倾角（度）
+    tiltUpDeg = 24,   -- 相对地表的上扬倾角（度）
     maxSlopeDeg = 20, -- 陡坡阈值（度）：板面整块所在坡道下坡角超过它就不生成（24° 上扬 - 20° 坡 = 只剩 4° 世界仰角）
     rockMinGap = 700, -- 石头与跳台的最小中心距（px）：石头前、后都要留够，避免石头贴着跳台把金币生成搅乱
     signMinGap = 700, -- 路牌与跳台的最小中心距（px）：牌子前、后都要留够，块缝两侧也算（跳台在第二批避让）
-    seed = 11,      -- 坐标哈希盐：改它 = 换一批跳台位置（石头避让会自动跟随，不用同步改）
-    safeX = 300,    -- 出生点前多少 px 内不生成跳台（避免开局撞台）
-    batch = 2,      -- 生成批次：跳台在第二批（能看见第一批的石头/告示板已决定表）
-    anim = 'ramp',  -- 外观数据（LuaUI/RampAnim.lua 烘出来的那份）；美术模板建好后换成 template = <索引>（二者互斥）
+    seed = 11,        -- 坐标哈希盐：改它 = 换一批跳台位置（石头避让会自动跟随，不用同步改）
+    safeX = 300,      -- 出生点前多少 px 内不生成跳台（避免开局撞台）
+    batch = 2,        -- 生成批次：跳台在第二批（能看见第一批的石头/告示板已决定表）
+    anim = 'ramp',    -- 外观数据（LuaUI/RampAnim.lua 烘出来的那份）；美术模板建好后换成 template = <索引>（二者互斥）
   },
   Rock = {
     id = 'rock',
@@ -221,25 +221,25 @@ M.Entities = {
   -- 池位（maxPerChunk / globalMax）只是上限，不追求填满，也不参与密度计算。
   Coin = {
     id = 'coin',
-    maxPerChunk = 72,   -- 单块上限（只当上限，不追求填满；按 60 米段间距，一块通常只放得下 1–2 段）
-    globalMax = 288,    -- = maxPerChunk × 4：4 块同时在场才不至于互相抢名额（详见渲染编排 §八）
-    spawnChance = 0.85, -- 本块要不要出金币：一次概率同时决定石头/跳台/贴地的组数，不再各抽一套
-    groupsMin = 1,      -- 每块最少几组
-    groupsMax = 3,      -- 每块最多几组
-    countMin = 5,       -- 每组最少几颗（只用于贴地串；石头弧/跳台轨迹的颗数由几何长度 ÷ gap 算出）
-    countMax = 10,      -- 每组最多几颗（同上）
-    gap = 46,           -- 金币间距（px）：贴地串、石头弧、跳台轨迹共用这一个值，全部按它等距取样
+    maxPerChunk = 72,      -- 单块上限（只当上限，不追求填满；按 60 米段间距，一块通常只放得下 1–2 段）
+    globalMax = 288,       -- = maxPerChunk × 4：4 块同时在场才不至于互相抢名额（详见渲染编排 §八）
+    spawnChance = 0.85,    -- 本块要不要出金币：一次概率同时决定石头/跳台/贴地的组数，不再各抽一套
+    groupsMin = 1,         -- 每块最少几组
+    groupsMax = 3,         -- 每块最多几组
+    countMin = 5,          -- 每组最少几颗（只用于贴地串；石头弧/跳台轨迹的颗数由几何长度 ÷ gap 算出）
+    countMax = 10,         -- 每组最多几颗（同上）
+    gap = 46,              -- 金币间距（px）：贴地串、石头弧、跳台轨迹共用这一个值，全部按它等距取样
     segmentGapMeters = 60, -- 段与段的最小间隔（米）：上一段最后一颗到下一段第一颗；× Distance.pxPerMeter = 600px
-    obstacleMinCount = 7, -- 石头弧/跳台轨迹的最少颗数：本组随机颗数不到它就补到它（实际 7–10 颗）
-    arcClearRatio = 0.5, -- 石头弧顶：箱顶沿坡面法线到弧顶金币的固定距离 = 半颗金币 × (1 + 该值)，只跟碰撞箱有关
-    arcHalfWidth = 138, -- 石头弧在平地上的半宽（px）：曲率 = 平地弧顶高度 ÷ 该值²，坡度与颗数都不影响曲率；多余金币沿坡面往左右延展
-    approachMin = 1,    -- 跳台轨迹在台子前随机铺几颗（贴着雪面）：1–2 颗
+    obstacleMinCount = 7,  -- 石头弧/跳台轨迹的最少颗数：本组随机颗数不到它就补到它（实际 7–10 颗）
+    arcClearRatio = 0.5,   -- 石头弧顶：箱顶沿坡面法线到弧顶金币的固定距离 = 半颗金币 × (1 + 该值)，只跟碰撞箱有关
+    arcHalfWidth = 138,    -- 石头弧在平地上的半宽（px）：曲率 = 平地弧顶高度 ÷ 该值²，坡度与颗数都不影响曲率；多余金币沿坡面往左右延展
+    approachMin = 1,       -- 跳台轨迹在台子前随机铺几颗（贴着雪面）：1–2 颗
     approachMax = 2,
-    groundRatio = 0.5,  -- 垂直摆放比例：0.5 = 外观底面正好贴地，越大越悬空
+    groundRatio = 0.5,     -- 垂直摆放比例：0.5 = 外观底面正好贴地，越大越悬空
     width = 22,
     height = 22,
-    safeX = 260,        -- 出生点前多少 px 内不生成金币
-    batch = 3,          -- 生成批次：金币在第三批（能看见第一批石头/告示板与第二批跳台的已决定表）
+    safeX = 260,           -- 出生点前多少 px 内不生成金币
+    batch = 3,             -- 生成批次：金币在第三批（能看见第一批石头/告示板与第二批跳台的已决定表）
     template = 1073741889, -- 客户端控件模板索引（= M.Templates.CoinArt，美术手动摆放；与 anim 互斥）
   },
   Penguin = {
@@ -274,9 +274,9 @@ M.Entities = {
   -- 里程路牌：位置由里程算（不吃概率 / 间距 / 哈希），撞一次只受击一次、牌子常驻
   Sign = {
     id = 'sign',
-    width = 150,        -- 碰撞箱 = 牌面尺寸（立柱不参与碰撞）
+    width = 150,          -- 碰撞箱 = 牌面尺寸（立柱不参与碰撞）
     height = 64,
-    centerHeight = 260, -- 牌面中心离地高度（px）：牌面底边 98，高于角色/坐骑箱在任何坡度下的顶边（最坏约 91）⇒ 站地面永远从下方滑过
+    centerHeight = 260,   -- 牌面中心离地高度（px）：牌面底边 98，高于角色/坐骑箱在任何坡度下的顶边（最坏约 91）⇒ 站地面永远从下方滑过
     textPath = 'Mileage', -- 模板里写里程数字的文本控件路径（相对模板根）
     -- 模板索引：美术建好「里程路牌」客户端控件模板后填这里；没填 = 本实体不生成（模拟器由存档生成器注入测试模板）
     template = 1073741876,

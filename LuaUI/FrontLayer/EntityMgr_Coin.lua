@@ -214,8 +214,8 @@ local function buildRockArc(rock, count, x0, limitX)
             wx = rx + u * ct -- 弧外：沿坡面继续往左右延展（贴本地地表）
             wy = W.HeightAt(wx) + ground
         end
-        if wx < x0 + coinHalfW or wx > limitX then return nil end          -- 越出本块 ⇒ 放弃
-        local cu = (wx - rx) * ct - (wy - baseY) * st                      -- 该颗在坡面坐标里的位置
+        if wx < x0 + coinHalfW or wx > limitX then return nil end -- 越出本块 ⇒ 放弃
+        local cu = (wx - rx) * ct - (wy - baseY) * st             -- 该颗在坡面坐标里的位置
         local cw = (wx - rx) * st + (wy - baseY) * ct
         if math.abs(cu - uBox) < rockHalfW and math.abs(cw - wBox) < rockHalfH then
             return nil -- 金币中心落进旋转后的碰撞箱 ⇒ 放弃
