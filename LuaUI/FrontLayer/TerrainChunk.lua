@@ -23,8 +23,9 @@ local OFFSCREEN = 1e6 -- 建池期板的临时 y：远在画外，首次回填�
 
 local BOARD_W = T.boardWidth  -- 板宽（切向）：所有列完全相同
 local BOARD_LEN = T.boardLen  -- 板长（法向）：所有列完全相同
--- 板不许被染色：配色已经烘进图里（Rect 模板自带颜色，不显式写白会被乘成别的色）
-local BOARD_TINT = Color.FromRGBA(255, 255, 255, 255)
+-- 冰层色：雪层素材还没解决，先用冰层纯色 #7397A9 占位（取自原游戏取色的最深段）。
+-- 注意这是乘色：最终颜色 = 图 × 该色，所以图本身必须是白色/中性色才能得到准确颜色。
+local BOARD_TINT = Color.FromRGBA(0x73, 0x97, 0xA9, 255)
 
 -- ===== 状态 =====
 local chunkW = 1600
@@ -195,7 +196,7 @@ local function fetchRegistry()
     end
 end
 
--- 一块板 = 一列的地形（冰色 + 雪渐变烘在同一张不透明图里）。
+-- 一块板 = 一列的地形（纯色块占位；等素材问题解决再换回渐变图）。
 -- 尺寸恒定（boardWidth × boardLen），只在建池时写一次；回填只写 y 与旋转角。
 -- 相邻板沿切向重叠 6 倍（24px 板 / 4px 列距）⇒ 列间没有缝，也永远看不到板的两侧边。
 local function setupColumn(c, i)
