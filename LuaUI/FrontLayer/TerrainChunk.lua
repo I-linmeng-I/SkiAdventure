@@ -739,6 +739,8 @@ end
 
 function OnInit()
     chunkW = game.GetUICanvasSize()
+    -- 里程缓坡窗口以跑图起点为原点，必须和路牌用同一个值（本脚本是独立沙箱，各设各的）
+    W.SetRunOrigin(chunkW * T.playerAnchorX)
 
     colW, colLen = T.colWidth, T.colLen
     left = -chunkW * 0.5

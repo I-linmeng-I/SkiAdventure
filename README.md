@@ -38,6 +38,7 @@ LuaUI/            客户端 Lua（== 地图的 external_lua_file，junction）
   sim-workspace/          测试台存档（*.save.json）
 工具/             仓库工具（不参与游戏运行）
   anim-bake.mjs           动画烘焙器：二维合并 + 逐帧配槽 + 等价断言
+  terrain-check.mjs       地形离线断言（fengari 跑真 Lua）：单调 / 里程缓坡平台 / 窗口外不变 / 曲率护栏
   sim-sync.ps1            把 LuaUI/ 脚本同步进模拟器存档（否则试玩跑的还是旧代码）
 .lua-defs/        Lua 类型定义（IDE 补全 / 悬停签名，MIT；**不要放进 LuaUI/**）
   library/                 game / script / Enum / 控件 的 LuaCATS 声明
@@ -83,6 +84,7 @@ const config: GstsConfig = {
 | `npm run maps` | 列出最近保存的地图 |
 | `npm run backup` | 打开备份目录 |
 | `npm run anim:bake` | 烘焙 `LuaUI/*Anim.lua` → `LuaUI/AnimBaked.lua`（改动画数据后必须重跑） |
+| `npm run terrain:check` | 地形离线断言（改 `WorldConfig.lua` 的地形数学 / 缓坡档位后必须重跑） |
 | `npm run sim` | 起网页渲染测试台（`http://127.0.0.1:4400`，浏览器直渲染 `LuaUI/` 脚本） |
 
 改完 `LuaUI/` 的脚本后，先 `pwsh -File 工具/sim-sync.ps1 -Port <端口>` 把脚本写进模拟器存档，再试玩。

@@ -38,6 +38,10 @@ M.Terrain = {
   -- 右边管前瞻：让块和野生坐骑在进屏前就准备好，别等露头才补。
   viewMarginLeft = 120,
   viewMarginRight = 120,
+  -- 跑图起点世界 x（= 画布宽 × playerAnchorX）：里程缓坡窗口与里程路牌共用这一个原点。
+  -- 每个会查地形的脚本都要在 OnInit 里调 M.SetRunOrigin 设一次（各脚本是独立沙箱，各有一份模块）。
+  -- 没设就查地形 = 当场 nil 错，不静默兜底。
+  runOriginX = nil,
 }
 
 -- ===== 镜头随离地高度缩放与上移（作用在 FrontRoot 容器自身）=====
@@ -160,6 +164,20 @@ function M.FirstMileIndexAtOrAbove(meters)
   if k < 0 then k = 0 end
   return #head + 1 + k
 end
+
+-- ===== 里程碑缓坡窗口（路牌脚下的地形处理）=====
+-- 路牌位置由里程定死、牌子世界竖直摆放：落在陡坡中途时，牌面离地高度不变而地面急降，看起来会「凸起」。
+-- 这里在里程点附近把坡度平滑压向目标值：平台只盖住牌子本身，再往外缓慢接回原坡度（牌子允许站在平台边缘）。
+-- 只压坡度、不改其它结构 ⇒ 仍然严格单调下降；坡度连续 ⇒ 以后用导数拟合的阴影不会看到硬折角。
+M.Miles.FlatLevel = 1 -- 0 = 关闭；1 = 轻度（默认）；2 / 3 = 更宽更平（数字见下表）
+M.Miles.FlatLevels = {
+  -- coreHalfPx  = 平台半宽：里程点两侧这么宽内坡度压到 targetDeg（150px = 15 米，正好罩住 15 米宽的牌子）
+  -- blendHalfPx = 过渡终点：从这里往外恢复原坡度；两者之间用平滑曲线过渡（两端导数为 0 ⇒ 坡度、曲率都连续）
+  -- targetDeg   = 平台目标坡度：要低于地形天然最缓坡度（原型段最小值 4°），否则压平会把缓坡反而抬陡
+  { coreHalfPx = 150, blendHalfPx = 800, targetDeg = 3 }, -- 1 轻度（当前）
+  { coreHalfPx = 300, blendHalfPx = 1050, targetDeg = 2 }, -- 2 中度
+  { coreHalfPx = 450, blendHalfPx = 1200, targetDeg = 1 }, -- 3 重度
+}
 
 -- 实体管理器默认配置（单块容量 / 投放概率 / 跨块全局上限 / 间距 / 尺寸与占位配色）
 -- 概率决定"这一段地形要不要出"，块池位决定"单块最多几个"，全局上限决定"同一时刻总共几个"。
@@ -285,6 +303,9 @@ M.ReadyTargetCount = 5
 
 -- ===== 地形高度函数 h(x)：随机参数化样条原型段库 + Catmull-Rom 插值 =====
 local STEP = 40
+-- 缓坡窗口「只封顶不抬坡」的软过渡带（度）：坡度在目标值以上这么宽的区间内逐渐受封顶影响，
+-- 两端导数为 0 ⇒ 缓坡段（起点弯入、天然 4° 缓段）原样保留，不会出现坡度折点。
+local FLAT_GATE_DEG = 1
 
 local PROTOS = {
   { 'super_drop', 1300, 1900, 0.28, {
@@ -446,21 +467,67 @@ local function segAt(x)
   return getSeg(ans)
 end
 
+-- 里程点缓坡窗口的压平程度：0 = 完全用原坡度，1 = 完全压到目标坡度（平台中心）。
+-- 窗口中心 = 路牌世界 x = 起点 + 里程 × pxPerMeter；里程点改密导致窗口重叠时，取压得最狠的那一个。
+local function flattenWeightAt(x)
+  local level = M.Miles.FlatLevel
+  if level == nil or level <= 0 then return 0 end
+  local cfg = M.Miles.FlatLevels[level]
+  local core, blend = cfg.coreHalfPx, cfg.blendHalfPx
+  local PX = M.Distance.pxPerMeter
+  local origin = M.Terrain.runOriginX
+  local i = M.FirstMileIndexAtOrAbove((x - origin) / PX)
+  local best = 0
+  for j = i - 1, i do -- 最近的里程点只可能是 i-1 或 i（head 是固定点，尾段等差）
+    if j >= 1 then
+      local d = math.abs(x - (origin + M.MileAt(j) * PX))
+      if d < blend then
+        local w
+        if d <= core then
+          w = 1
+        else
+          local u = (d - core) / (blend - core)
+          w = 1 - u * u * (3 - 2 * u) -- 平滑过渡：两端导数为 0 ⇒ 坡度与曲率都连续
+        end
+        if w > best then best = w end
+      end
+    end
+  end
+  return best
+end
+
 -- 查询 x 处地表下坡角（度，正值 = 向下倾斜，0 = 水平）
 function M.SlopeDegAt(x)
   if x <= 0 then return 0 end
   local sg = segAt(x)
   local t = (x - sg.x0) / sg.L
-  if t <= 0 then return sg.ds[1] end
-  local ts, ds = sg.ts, sg.ds
-  for m = 1, #ts - 1 do
-    if t <= ts[m + 1] then
-      local u = (t - ts[m]) / (ts[m + 1] - ts[m])
-      local su = u * u * (3 - 2 * u)
-      return ds[m] + (ds[m + 1] - ds[m]) * su
+  local deg
+  if t <= 0 then
+    deg = sg.ds[1]
+  else
+    local ts, ds = sg.ts, sg.ds
+    deg = ds[#ds]
+    for m = 1, #ts - 1 do
+      if t <= ts[m + 1] then
+        local u = (t - ts[m]) / (ts[m + 1] - ts[m])
+        local su = u * u * (3 - 2 * u)
+        deg = ds[m] + (ds[m + 1] - ds[m]) * su
+        break
+      end
     end
   end
-  return ds[#ds]
+  local w = flattenWeightAt(x)
+  if w > 0 then
+    local target = M.Miles.FlatLevels[M.Miles.FlatLevel].targetDeg
+    -- 只封顶、不抬坡：本来就比目标缓的坡段原样保留（起点弯入段 / 天然 4° 缓段），避免反被压陡。
+    -- u 在 0~1 之间用 smoothstep 软过渡（两端导数为 0）⇒ 封顶的起止都不留折点。
+    local u = (deg - target) / FLAT_GATE_DEG
+    if u > 0 then
+      if u > 1 then u = 1 end
+      deg = deg + (target - deg) * (w * u * u * (3 - 2 * u))
+    end
+  end
+  return deg
 end
 
 -- 查询 x 处地表切线斜率 dh/dx（<= 0）
@@ -502,6 +569,14 @@ end
 
 -- 重置地形缓存（供重开一局显式调用，避免跨局残留旧窗口）
 function M.ResetTerrainCache()
+  resetTerrainCache()
+end
+
+-- 设置跑图起点世界 x（= 画布宽 × playerAnchorX）。里程缓坡窗口与里程路牌共用它 ⇒ 两边必须同值。
+-- 每个会查地形的脚本都在 OnInit 里调一次；值变了就复位地形缓存（同一值重复设置是空操作）。
+function M.SetRunOrigin(originX)
+  if M.Terrain.runOriginX == originX then return end
+  M.Terrain.runOriginX = originX
   resetTerrainCache()
 end
 

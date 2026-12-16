@@ -26,6 +26,8 @@ local CONFIG = {
 }
 
 function OnInit()
+    -- 本脚本在 Produce 里查地表高度（跳台金币线）：里程缓坡窗口需要起点，与路牌 / 地形块同值
+    W.SetRunOrigin(game.GetUICanvasSize() * W.Terrain.playerAnchorX)
     local front = script.object.parent:GetScripts()[1]
     front:Invoke('RegisterEntityManager', script, CONFIG)
 end
