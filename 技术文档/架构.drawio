@@ -78,7 +78,7 @@
                 <mxCell id="ovInit" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;verticalAlign=middle;align=left;fontSize=13;spacing=6;" value="&lt;b&gt;GameInit（全局冷启动 · 编辑器摆放）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;&lt;div align=&quot;left&quot;&gt;① createPrefab(管理器)　② 写命令等回执（SystemDone）&lt;br&gt;③ 创建两个执行器 → 写 VariableManager.TaskExecutors → 压 GlobalInit 任务 → 唤醒泵&lt;/div&gt;" vertex="1">
                     <mxGeometry height="100" width="540" x="20" y="200" as="geometry"/>
                 </mxCell>
-                <mxCell id="ovLegend" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;verticalAlign=top;align=left;fontSize=11;fontColor=#666666;spacingTop=4;spacingLeft=8;" value="图例：实线箭头 = 直接调用 / 事件触发　｜　虚线箭头 = 跨实体变量分发 / 回写　｜　实线方框 = 实体（上为实体名，下为变量 + / 组件 #）&lt;br&gt;分页：总览（本页）→ 流程框架 → 系统管理器 → 渲染层·编排。细节以各分页为准。" vertex="1">
+                <mxCell id="ovLegend" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#999999;verticalAlign=top;align=left;fontSize=11;fontColor=#666666;spacingTop=4;spacingLeft=8;" value="图例：实线箭头 = 直接调用 / 事件触发　｜　虚线箭头 = 跨实体变量分发 / 回写　｜　实线方框 = 实体（上为实体名，下为变量 + / 组件 #）&lt;br&gt;分页：总览（本页）→ 流程框架 → 系统管理器 → 渲染层·编排 → UI 层·架构。细节以各分页为准。" vertex="1">
                     <mxGeometry height="80" width="1080" x="20" y="710" as="geometry"/>
                 </mxCell>
                 <mxCell id="ovE9" edge="1" parent="1" source="ovInit" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#82b366;exitX=1;exitY=0.35;entryX=0;entryY=0.5;" target="ovReg" value="创建执行器 + 压栈">
@@ -88,7 +88,7 @@
         </mxGraphModel>
     </diagram>
     <diagram id="ski-adventure-arch" name="流程框架">
-        <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1100" pageHeight="1850" math="0" shadow="0">
+        <mxGraphModel dx="4383" dy="2006" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1100" pageHeight="1850" math="0" shadow="0">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
@@ -392,7 +392,7 @@
         </mxGraphModel>
     </diagram>
     <diagram id="render-orchestration" name="渲染层·编排">
-        <mxGraphModel dx="753" dy="817" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2980" pageHeight="2037" math="0" shadow="0">
+        <mxGraphModel dx="3238" dy="1978" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2980" pageHeight="2037" math="0" shadow="0">
             <root>
                 <mxCell id="0"/>
                 <mxCell id="1" parent="0"/>
@@ -509,6 +509,323 @@
                 </mxCell>
                 <mxCell id="eExtRead" edge="1" parent="1" source="clsExt" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#9673A6;strokeWidth=1.5;dashed=1;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=open;endFill=0;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="clsChar" value="按需只读各黑板 + 瞬变事件">
                     <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+    <diagram id="ui-architecture" name="UI 层·架构">
+        <mxGraphModel dx="5685" dy="3473" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="3400" pageHeight="3480" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="archTitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=16;fontStyle=1" value="UI 层 · 架构（容器层级 → 界面状态 → UIRoot 任务栈 → 按钮路由 → 服务表 → 游戏；含唯一反向订阅通道）" vertex="1">
+                    <mxGeometry height="40" width="3320" x="40" y="30" as="geometry"/>
+                </mxCell>
+                <mxCell id="archNote" parent="1" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontSize=11;fontColor=#B85450;fontStyle=1" value="硬前提：UI 单向请求；游戏只经事件黑板反向订阅；栈不认识掩码；界面互斥，只激活栈顶；一个遮罩；稳态 0 写/帧。重复操作 / 自动入栈、等秒取消不设代码限制，靠开发注意。" vertex="1">
+                    <mxGeometry height="50" width="3320" x="40" y="80" as="geometry"/>
+                </mxCell>
+                <mxCell id="hier" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;层级：同级兄弟（不换父）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; &lt;b&gt;客户端控件容器&lt;/b&gt;（服务器控件 · 画布；本体挂不上脚本）&lt;br&gt; └ &lt;b&gt;容器节点&lt;/b&gt;（GlobalRoot.lua：冻结 + 局内计时；UI 只读不拥有）&lt;br&gt; 　├ &lt;b&gt;FrontRoot&lt;/b&gt;（渲染层 · 与 UI 同级）&lt;br&gt; 　├ &lt;b&gt;InputLayer&lt;/b&gt;（游戏输入 · 全屏光标区；UI 不经过它）&lt;br&gt; 　└ &lt;b&gt;UIRoot&lt;/b&gt;（UI 根 · 与 FrontRoot 同级 · &lt;b&gt;在输入层之上&lt;/b&gt;）&lt;br&gt; &lt;br&gt;&lt;b&gt;不做控件模板：控件直接摆在容器里；交互一律用真按钮事件。&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="200" width="2080" x="60" y="150" as="geometry"/>
+                </mxCell>
+                <mxCell id="hierNote" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;层级与硬约束&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;· 三个同级：FrontRoot / InputLayer / UIRoot；UIRoot 在输入层之上；不换父&lt;br&gt;· 五个界面根各挂一个脚本；控件直接摆在容器里、不做模板&lt;br&gt;· 唯一遮罩在 UIRoot 里：HUD 不挡，开始 / 暂停 / 设置 / 商店挡&lt;br&gt;· 点击一律真按钮事件；按钮按状态表 index 派发" vertex="1">
+                    <mxGeometry height="200" width="1180" x="2160" y="150" as="geometry"/>
+                </mxCell>
+                <mxCell id="frameScreens" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#d79b00;dashed=1;verticalAlign=top;align=left;fontSize=12;fontStyle=1;fontColor=#a05a00;spacingTop=6;spacingLeft=10;" value="界面（五段游戏进程 · 每根一个脚本）" vertex="1">
+                    <mxGeometry height="1700" width="780" x="40" y="360" as="geometry"/>
+                </mxCell>
+                <mxCell id="scrHome" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;界面：开始（ScreenHome.lua）&lt;/b&gt; · 挡游戏输入：&lt;b&gt;是&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; &lt;b&gt;【私有】&lt;/b&gt;标题文本 · 开始按钮句柄 · 布局表&lt;br&gt; &lt;b&gt;【逻辑】&lt;/b&gt;「打开」摆布局、绑按钮；点开始 → 调 UIRoot「开一局」→ 栈替换为 HUD&lt;br&gt; &lt;b&gt;【接口】&lt;/b&gt;打开 / 关闭 / 恢复 / 每帧 / 按钮处理函数" vertex="1">
+                    <mxGeometry height="140" width="740" x="60" y="400" as="geometry"/>
+                </mxCell>
+                <mxCell id="scrHUD" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;界面：游戏内 HUD（ScreenHUD.lua）&lt;/b&gt; · 挡游戏输入：&lt;b&gt;否&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; &lt;b&gt;【私有】&lt;/b&gt;分数文本 · 倍率文本 · 倍率进度条 · 暂停按钮 · 上次显示值&lt;br&gt; &lt;b&gt;【逻辑】&lt;/b&gt;每帧（仅栈顶）每 0.1 秒取分数与倍率，&lt;b&gt;值变了才写&lt;/b&gt;；点暂停 → 调 UIRoot「暂停」+ 压入暂停界面&lt;br&gt; &lt;b&gt;【接口】&lt;/b&gt;打开 / 关闭 / 恢复 / 每帧 / 按钮处理函数" vertex="1">
+                    <mxGeometry height="160" width="740" x="60" y="560" as="geometry"/>
+                </mxCell>
+                <mxCell id="scrPause" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;界面：暂停（ScreenPause.lua）&lt;/b&gt; · 挡游戏输入：&lt;b&gt;是&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; &lt;b&gt;【私有】&lt;/b&gt;本局分数文本 · 继续 / 重开 / 回主页按钮 · 布局表&lt;br&gt; &lt;b&gt;【逻辑】&lt;/b&gt;自己显示分数（向 UIRoot 取）；继续 → 出栈 + 「继续」；重开 → 出栈 + 「重开一局」；回主页 → 出栈 + 「回主页」→ 再把 HUD 替换为主页&lt;br&gt; &lt;b&gt;【接口】&lt;/b&gt;打开 / 关闭 / 恢复 / 按钮处理函数" vertex="1">
+                    <mxGeometry height="170" width="740" x="60" y="740" as="geometry"/>
+                </mxCell>
+                <mxCell id="scrSettings" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;界面：设置（ScreenSettings.lua · 暂未实现）&lt;/b&gt; · 挡游戏输入：&lt;b&gt;是&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; &lt;b&gt;【私有】&lt;/b&gt;开关与按钮句柄 · 布局表&lt;br&gt; &lt;b&gt;【逻辑】&lt;/b&gt;占位；打开时摆布局、绑按钮，关闭即出栈&lt;br&gt; &lt;b&gt;【接口】&lt;/b&gt;打开 / 关闭 / 恢复 / 按钮处理函数" vertex="1">
+                    <mxGeometry height="120" width="740" x="60" y="930" as="geometry"/>
+                </mxCell>
+                <mxCell id="scrShop" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;界面：商店（ScreenShop.lua · 后续）&lt;/b&gt; · 挡游戏输入：&lt;b&gt;是&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; &lt;b&gt;【私有】&lt;/b&gt;商品列表 · 货币文本 · 购买按钮 · 布局表&lt;br&gt; &lt;b&gt;【逻辑】&lt;/b&gt;占位；打开时摆布局、绑按钮，关闭即出栈&lt;br&gt; &lt;b&gt;【接口】&lt;/b&gt;打开 / 关闭 / 恢复 / 按钮处理函数" vertex="1">
+                    <mxGeometry height="130" width="740" x="60" y="1070" as="geometry"/>
+                </mxCell>
+                <mxCell id="lifecycle" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;界面生命周期（每个界面根）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; · &lt;b&gt;打开 / 关闭 / 恢复 / 每帧&lt;/b&gt;：栈只调这四个&lt;br&gt; · &lt;b&gt;打开 / 恢复&lt;/b&gt;：界面在这里设当前状态（掩码 + 按钮名 + 处理函数）&lt;br&gt; · &lt;b&gt;按钮处理函数（按 index）&lt;/b&gt;：反过来调 UIRoot 的栈或服务表&lt;br&gt; · &lt;b&gt;每帧&lt;/b&gt;：只有栈顶收到" vertex="1">
+                    <mxGeometry height="200" width="740" x="60" y="1220" as="geometry"/>
+                </mxCell>
+                <mxCell id="contract" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;每个界面根一个脚本，一个独立沙箱；按钮不挂脚本，按钮事件在界面脚本里绑。&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; · &lt;b&gt;对外函数&lt;/b&gt;：打开（可带参数）/ 关闭 / 恢复 / 每帧 / 按钮处理函数（按 index）；都必须是裸全局函数&lt;br&gt; · &lt;b&gt;只持有自己容器里的控件&lt;/b&gt;；不碰实体、不碰游戏句柄、不碰服务器&lt;br&gt; · &lt;b&gt;界面之间不互相持有函数&lt;/b&gt;：只经 UIRoot 的栈与服务表说话&lt;br&gt; · &lt;b&gt;每帧只有栈顶收到&lt;/b&gt;；界面被盖住时停用，状态留在自己的局部变量里&lt;br&gt; · &lt;b&gt;等秒只停栈推进&lt;/b&gt;；界面内部动画用引擎 Tween，两者不混" vertex="1">
+                    <mxGeometry height="260" width="740" x="60" y="1440" as="geometry"/>
+                </mxCell>
+                <mxCell id="libs" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;公共函数库（每界面各自 require 一份）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;· 控件函数：设文本（不变不写）/ 绑按钮 / 设可用 / 显隐 + 动效 / 进度条 / 填列表行&lt;br&gt;· 布局函数：控件名 + 锚点 + 偏移 + 尺寸 + 行列；打开时算一次&lt;br&gt;· 配置：配色 / 字号 / 动效时长&lt;br&gt;&lt;b&gt;无状态、不建对象、不包装控件&lt;/b&gt;" vertex="1">
+                    <mxGeometry height="200" width="740" x="60" y="1720" as="geometry"/>
+                </mxCell>
+                <mxCell id="reg" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;界面登记表&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; 启动：id → 容器名 / 脚本路径 / 是否挡输入&lt;br&gt; 编辑器摆好的五个界面根，脚本各挂各的" vertex="1">
+                    <mxGeometry height="100" width="740" x="60" y="1940" as="geometry"/>
+                </mxCell>
+                <mxCell id="uiRootFrame" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#6c8ebf;dashed=1;verticalAlign=top;align=left;fontSize=12;fontStyle=1;fontColor=#3a6a9a;spacingTop=6;spacingLeft=10;" value="UIRoot（UIRoot.lua）—— 私有数据 / 任务栈 / 按钮路由 / 服务表 / 反向订阅" vertex="1">
+                    <mxGeometry height="2120" width="1180" x="840" y="360" as="geometry"/>
+                </mxCell>
+                <mxCell id="uiState" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;脚本类：UI 根（UIRoot.lua）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; &lt;b&gt;【私有数据（仅内部修改）】&lt;/b&gt;&lt;br&gt; · &lt;b&gt;界面栈&lt;/b&gt;：任务清单 + 游标；每项 = 界面 id · 脚本句柄 · 是否挡游戏输入 · 剩余等秒&lt;br&gt; · &lt;b&gt;界面登记表&lt;/b&gt;：id → 容器名 + 脚本路径 + 是否挡输入&lt;br&gt; · &lt;b&gt;按钮路由&lt;/b&gt;：每个界面一张状态表（掩码 + 按钮名数组 + 处理函数数组）；当前状态决定哪些按钮可点&lt;br&gt; · &lt;b&gt;全局遮罩句柄&lt;/b&gt;（唯一）· &lt;b&gt;服务表&lt;/b&gt;（唯一认识游戏的函数表）· 游戏句柄（FrontRoot / GlobalRoot）&lt;br&gt; &lt;br&gt;&lt;b&gt;【内部关键逻辑】&lt;/b&gt;&lt;br&gt; ① &lt;b&gt;只激活栈顶&lt;/b&gt;：开新界面 = 停用旧界面 → 激活新界面 → 按声明开关遮罩 → 调新界面「打开」；出栈 = 调出栈界面「关闭」→ 停用 → 激活上一个 → 调「恢复」&lt;br&gt; ② &lt;b&gt;只驱动栈顶&lt;/b&gt;：每帧只调栈顶「每帧」；「等秒」只停栈推进，不停界面动画（动画归引擎 Tween）&lt;br&gt; ③ &lt;b&gt;单向请求&lt;/b&gt;：按钮 → 界面脚本 → UIRoot → 服务表 → 游戏；&lt;b&gt;游戏层从不反向调 UI&lt;/b&gt;&lt;br&gt; ④ &lt;b&gt;按钮派发&lt;/b&gt;：界面切状态时先退订旧掩码的按钮、再按新掩码订阅；点击按 index 调当前状态的函数&lt;br&gt; &lt;br&gt;&lt;b&gt;【对外暴露接口（给界面，跨脚本同步调用）】&lt;/b&gt;&lt;br&gt; + &lt;b&gt;栈&lt;/b&gt;：压栈 / 出栈 / 替换 / 当前栈顶&lt;br&gt; + &lt;b&gt;按钮路由&lt;/b&gt;：设状态（掩码 + 按钮名 + 处理函数）/ 重订按钮&lt;br&gt; + &lt;b&gt;流程&lt;/b&gt;：等秒 / 开一局 / 暂停 / 继续 / 重开一局 / 回主页&lt;br&gt; + &lt;b&gt;只读&lt;/b&gt;：取分数与倍率 / 取局内计时&lt;br&gt; + &lt;b&gt;给游戏层：无&lt;/b&gt;（UI 单向请求的硬约束）" vertex="1">
+                    <mxGeometry height="320" width="1140" x="860" y="410" as="geometry"/>
+                </mxCell>
+                <mxCell id="stackFrame" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#d6b656;dashed=1;verticalAlign=top;align=left;fontSize=12;fontStyle=1;fontColor=#8a6d1d;spacingTop=6;spacingLeft=10;" value="任务栈（10 块：栈状态 / 入栈 / 出栈 / 替换 / 只激活栈顶 / 每帧 / 等秒 / 结果码 / 遮罩 / 登记表）" vertex="1">
+                    <mxGeometry height="800" width="1140" x="860" y="750" as="geometry"/>
+                </mxCell>
+                <mxCell id="tsState" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;栈状态（UIRoot 私有）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; · 清单：每项 = 界面 id · 脚本句柄 · 是否挡输入 · 剩余等秒&lt;br&gt; · 游标：当前栈顶；空栈 = -1&lt;br&gt; · 只存流程位置；不存界面的按钮掩码 / 处理函数（那是界面自己的）" vertex="1">
+                    <mxGeometry height="130" width="520" x="880" y="800" as="geometry"/>
+                </mxCell>
+                <mxCell id="tsPush" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;入栈（压栈）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; &lt;b&gt;触发：&lt;/b&gt;界面按钮 / 流程调 UIRoot「入栈」&lt;br&gt; &lt;b&gt;效果：&lt;/b&gt;停用旧顶 → 清单 append → 游标=末 → 激活新界面 → 按新界面声明开关遮罩 → 调新界面「打开」（界面在这里设初始状态/掩码）" vertex="1">
+                    <mxGeometry height="160" width="520" x="880" y="940" as="geometry"/>
+                </mxCell>
+                <mxCell id="tsPop" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;出栈&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; &lt;b&gt;触发：&lt;/b&gt;界面结束 / 返回调 UIRoot「出栈」&lt;br&gt; &lt;b&gt;效果：&lt;/b&gt;调顶界面「关闭」→ 停用 → 清单移除末项 → 游标=长度-1 → 激活新顶 → 调「恢复」（界面重新应用当前状态/掩码）→ 按新顶开关遮罩" vertex="1">
+                    <mxGeometry height="180" width="520" x="880" y="1110" as="geometry"/>
+                </mxCell>
+                <mxCell id="tsReplace" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;替换&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; &lt;b&gt;触发：&lt;/b&gt;开始 / 回主页&lt;br&gt; &lt;b&gt;效果：&lt;/b&gt;出栈当前顶 + 入栈新界面；栈深不变&lt;br&gt; 先按出栈的关闭/停用，再按入栈的激活/打开" vertex="1">
+                    <mxGeometry height="130" width="520" x="880" y="1300" as="geometry"/>
+                </mxCell>
+                <mxCell id="tsTop" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;只激活栈顶&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; &lt;b&gt;触发：&lt;/b&gt;入栈 / 出栈内部&lt;br&gt; &lt;b&gt;效果：&lt;/b&gt;停用所有其他界面；只激活栈顶；其他界面的「每帧」不调" vertex="1">
+                    <mxGeometry height="100" width="520" x="880" y="1440" as="geometry"/>
+                </mxCell>
+                <mxCell id="tsFrame" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;每帧驱动&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; &lt;b&gt;触发：&lt;/b&gt;每帧&lt;br&gt; &lt;b&gt;效果：&lt;/b&gt;只调栈顶「每帧」；等秒期间仍调（动画继续），但栈不推进" vertex="1">
+                    <mxGeometry height="110" width="520" x="1420" y="800" as="geometry"/>
+                </mxCell>
+                <mxCell id="tsWait" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;等秒&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; &lt;b&gt;触发：&lt;/b&gt;界面请求等秒&lt;br&gt; &lt;b&gt;效果：&lt;/b&gt;栈顶记剩余秒 → 每帧递减 → 到点继续；只停栈推进，不停动画" vertex="1">
+                    <mxGeometry height="110" width="520" x="1420" y="920" as="geometry"/>
+                </mxCell>
+                <mxCell id="tsResult" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;结果码（只有三种）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; · &lt;b&gt;继续&lt;/b&gt;：留在栈上，下一步&lt;br&gt; · &lt;b&gt;结束&lt;/b&gt;：出栈&lt;br&gt; · &lt;b&gt;等秒&lt;/b&gt;：停住，到点继续&lt;br&gt; 等玩家已删" vertex="1">
+                    <mxGeometry height="130" width="520" x="1420" y="1040" as="geometry"/>
+                </mxCell>
+                <mxCell id="tsMask" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;唯一遮罩&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; &lt;b&gt;触发：&lt;/b&gt;入栈 / 出栈&lt;br&gt; &lt;b&gt;效果：&lt;/b&gt;按新顶声明开关；只挡游戏输入；HUD 不挡" vertex="1">
+                    <mxGeometry height="110" width="520" x="1420" y="1180" as="geometry"/>
+                </mxCell>
+                <mxCell id="tsReg" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;界面登记表&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; 启动：id → 容器名 / 脚本路径 / 是否挡输入&lt;br&gt; 编辑器摆好的五个界面根，脚本各挂各的" vertex="1">
+                    <mxGeometry height="100" width="520" x="1420" y="1300" as="geometry"/>
+                </mxCell>
+                <mxCell id="routerFrame" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#82b366;dashed=1;verticalAlign=top;align=left;fontSize=12;fontStyle=1;fontColor=#4d7a3a;spacingTop=6;spacingLeft=10;" value="按钮路由（每界面一张状态表：掩码 + 按钮名 + 处理函数；点击按 index）" vertex="1">
+                    <mxGeometry height="570" width="1140" x="860" y="1570" as="geometry"/>
+                </mxCell>
+                <mxCell id="evState" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;界面状态表（每个界面一张）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; 每个状态 = { 掩码, 按钮名数组, 处理函数数组 }&lt;br&gt; · 第 i 个按钮 = &lt;b&gt;2^(i-1)&lt;/b&gt;（1、2、4、8…）&lt;br&gt; · 按钮名数组与处理函数数组等长；掩码的位只落在这些下标；初始化校验一次，运行期不兜底&lt;br&gt; · 例：暂停主状态 掩码 7 = {Resume, Restart, Home}" vertex="1">
+                    <mxGeometry height="180" width="520" x="880" y="1620" as="geometry"/>
+                </mxCell>
+                <mxCell id="evSwitch" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;切状态&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; &lt;b&gt;触发：&lt;/b&gt;界面「打开」/「恢复」/ 内部切页&lt;br&gt; &lt;b&gt;效果：&lt;/b&gt;① 按旧掩码先退订旧按钮的点击监听&lt;br&gt; ② 按新掩码：位=1 的 index → 对应控件加监听（回调只带 index）&lt;br&gt; ③ 位=1 的按钮设 interactable=true；位=0 设 interactable=false" vertex="1">
+                    <mxGeometry height="170" width="520" x="880" y="1810" as="geometry"/>
+                </mxCell>
+                <mxCell id="evClick" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;点击派发&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; &lt;b&gt;触发：&lt;/b&gt;按钮点击&lt;br&gt; &lt;b&gt;效果：&lt;/b&gt;回调带 index → 查当前状态 handlers[index] → 执行&lt;br&gt; 处理函数里调：UIRoot 的栈（入栈/出栈/替换）或服务表（开一局/暂停/重开/付款）" vertex="1">
+                    <mxGeometry height="140" width="520" x="880" y="1990" as="geometry"/>
+                </mxCell>
+                <mxCell id="evReuse" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;多页 / 多状态复用&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; · 不同界面的同名按钮是不同控件（各自容器、各自脚本），天然不冲突&lt;br&gt; · 同一控件跨状态复用：当前状态的数组/处理函数决定 index 的含义&lt;br&gt; · 设置页 A/B 的返回可都是 index 1 → 同一个返回处理函数" vertex="1">
+                    <mxGeometry height="150" width="520" x="1420" y="1620" as="geometry"/>
+                </mxCell>
+                <mxCell id="evPay" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;统一付款&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; 购买按钮的 handler 把当前商品 id 传给服务表；&lt;br&gt; 不用给每个商品建按钮，也不改服务表接口" vertex="1">
+                    <mxGeometry height="110" width="520" x="1420" y="1780" as="geometry"/>
+                </mxCell>
+                <mxCell id="evBoundary" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;与总线的边界&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; · 这套只管&lt;b&gt;按钮&lt;/b&gt;：掩码 → 下标 → 处理函数&lt;br&gt; · 跨界面的事由界面直接调 UIRoot 的栈/服务表&lt;br&gt; · &lt;b&gt;暂不建通用事件总线&lt;/b&gt;；等出现非按钮的跨界面事件再加" vertex="1">
+                    <mxGeometry height="150" width="520" x="1420" y="1900" as="geometry"/>
+                </mxCell>
+                <mxCell id="svc" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;服务表（UIRoot 私有）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; + 开一局 / 暂停 / 继续 / 重开一局 / 回主页&lt;br&gt; + 取分数与倍率 / 取局内计时&lt;br&gt; + 以后只加：取局状态（局终）/ 取货币 / 取商品表 / 购买 / 历史最高分&lt;br&gt; 按钮处理函数只调这里，不直接碰游戏句柄" vertex="1">
+                    <mxGeometry height="150" width="1100" x="880" y="2160" as="geometry"/>
+                </mxCell>
+                <mxCell id="revSub" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;反向订阅入口（UI 根 · 唯一订阅者）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;· 初始化时向雪崩事件黑板登记：句柄 + &lt;b&gt;OnGameEvent&lt;/b&gt;&lt;br&gt;· 事件到点：`avalanche_near` → 转给栈顶 HUD 显示警示；`avalanche_caught` → 栈顶转结算（后续）&lt;br&gt;· 只做游戏事件；UI 之间不跨界面通知；屏幕不直接订阅游戏" vertex="1">
+                    <mxGeometry height="140" width="1100" x="880" y="2330" as="geometry"/>
+                </mxCell>
+                <mxCell id="gameFrame" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=none;strokeColor=#d79b00;dashed=1;verticalAlign=top;align=left;fontSize=12;fontStyle=1;fontColor=#a05a00;spacingTop=6;spacingLeft=10;" value="游戏侧（UI 单向请求；唯一反向黑板）" vertex="1">
+                    <mxGeometry height="620" width="1320" x="2040" y="360" as="geometry"/>
+                </mxCell>
+                <mxCell id="game" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;游戏侧（单向邻居）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; · FrontRoot：奖励 / 冻结 / 重置 / 世界就绪&lt;br&gt; · GlobalRoot：冻结 / 计时 / 归零&lt;br&gt; · Character：重开复位&lt;br&gt; · InputLayer：被唯一遮罩挡住&lt;br&gt; 游戏从不调 UI；UI 只经服务表发请求&lt;br&gt;&lt;b&gt;单写者：&lt;/b&gt;UI 服务表唯一写 frozen / run；游戏只报 ready / fit / score / clock" vertex="1">
+                    <mxGeometry height="260" width="1280" x="2060" y="400" as="geometry"/>
+                </mxCell>
+                <mxCell id="board" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;雪崩事件黑板（游戏 → UI 唯一反向通道）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;· 发布：FrontRoot 雪崩层写 &lt;b&gt;avalanche_near&lt;/b&gt;（距离 / 等级）/ &lt;b&gt;avalanche_caught&lt;/b&gt;（局终）&lt;br&gt;· 订阅：UI 根是唯一订阅者（句柄 + OnGameEvent）；事件到点回调&lt;br&gt;· 分发：UI 根转给当前栈顶界面：HUD 警示；局终压入结算（后续）&lt;br&gt;· 黑板放 WorldRoot；游戏不直接调任何界面" vertex="1">
+                    <mxGeometry height="240" width="1280" x="2060" y="700" as="geometry"/>
+                </mxCell>
+                <mxCell id="why" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#999999;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;为什么这样分层&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; · 栈不认识掩码：换按钮/换状态不用改栈&lt;br&gt; · 界面不认识游戏：只认服务表&lt;br&gt; · 掩码只认按钮：跨界面事件不混进来&lt;br&gt; · 状态表在界面里：加按钮只改界面，不动 UIRoot" vertex="1">
+                    <mxGeometry height="240" width="1280" x="2060" y="1020" as="geometry"/>
+                </mxCell>
+                <mxCell id="open" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;未实现 / 待确认&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; · 设置、商店、结算、局终状态&lt;br&gt; · 商店多组状态数组（到时候再讨论）&lt;br&gt; · 列表行若用引擎滚动，会碰到行模板；到商店实现时再确认&lt;br&gt; · 兄弟脚本初始化顺序待探针定死&lt;br&gt; · 按钮与游戏输入区的命中顺序待真机确认" vertex="1">
+                    <mxGeometry height="300" width="1280" x="2060" y="1300" as="geometry"/>
+                </mxCell>
+                <mxCell id="reuse" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;换游戏复用&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; · 拷框架文件：UIStack / UILayout / UIWidgets / UIConfig&lt;br&gt; · 摆五个界面容器 + 唯一遮罩 + 五个界面脚本&lt;br&gt; · 写自己的服务表&lt;br&gt; · 每个界面写状态表 + 按钮名数组 + 处理函数" vertex="1">
+                    <mxGeometry height="200" width="1280" x="2060" y="1640" as="geometry"/>
+                </mxCell>
+                <mxCell id="seq" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;时序：栈 + 按钮路由&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; 启动：压入开始（栈顶=开始；开始界面打开 → 设状态：掩码 1，按钮 {Start}）&lt;br&gt; 点开始：index 1 → 开一局 + 替换为 HUD（HUD 打开 → 掩码 1，按钮 {Pause}）&lt;br&gt; 点暂停：index 1 → 暂停 + 压入暂停（暂停打开 → 掩码 7，按钮 {Resume,Restart,Home}）&lt;br&gt; 继续：index 1 → 出栈 + 继续（暂停关闭 → HUD 恢复 → HUD 重设掩码 1）；重开：index 2 → 出栈 + 重开一局；回主页：index 3 → 出栈 + 回主页 → 替换为开始&lt;br&gt;&lt;b&gt;雪崩：&lt;/b&gt;avalanche_near → 黑板 → UI 根 → HUD 警示；avalanche_caught → 黑板 → UI 根 → 压入结算（后续）" vertex="1">
+                    <mxGeometry height="240" width="3280" x="60" y="2580" as="geometry"/>
+                </mxCell>
+                <mxCell id="chains" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;三条链（顺箭头读）&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt;① &lt;b&gt;点击&lt;/b&gt;：按钮 → 当前状态表（掩码 / index）→ 处理函数 → UIRoot 栈 / 服务表 → 游戏 → 同步返回&lt;br&gt;② &lt;b&gt;反向&lt;/b&gt;：FrontRoot 雪崩 / 接近 → 事件黑板 → UI 根唯一订阅 → 当前界面（HUD 警示 / 推结算）&lt;br&gt;③ &lt;b&gt;状态&lt;/b&gt;：入栈 / 出栈 → 界面打开 / 关闭 / 恢复 → 设状态（掩码 / 按钮 / 处理函数）→ 重订按钮 → 遮罩按栈顶开关" vertex="1">
+                    <mxGeometry height="220" width="3280" x="60" y="2840" as="geometry"/>
+                </mxCell>
+                <mxCell id="rules" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;verticalAlign=top;align=left;fontSize=12;spacing=8;" value="&lt;b&gt;铁律&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; · 栈只调界面生命周期；栈不认识掩码，界面不认识游戏&lt;br&gt; · 只有栈顶激活/驱动；遮罩按栈顶声明&lt;br&gt; · 按钮路由只认当前状态掩码；跨界面通知暂不建总线&lt;br&gt; · 掩码用 2 的幂 + 算术；切状态先退订再订阅；按钮名数组与处理函数数组等长，掩码位落在这些下标&lt;br&gt; · 掩码同时驱动 interactable；否则看着能点没反应&lt;br&gt; · 等秒只停栈推进，不停动画；等玩家已删&lt;br&gt; &lt;br&gt;&lt;b&gt;坑 / 判据&lt;/b&gt;&lt;hr size=&quot;1&quot;/&gt; · 重订前不退订 → 重复监听，点一下触发多次&lt;br&gt; · 掩码/按钮名/处理函数错位 → 初始化校验，运行期不兜底&lt;br&gt; · 同名按钮在不同界面是不同控件；同一控件跨状态用当前状态的 index&lt;br&gt; · 列表行的引擎实例化留到商店实现再定&lt;br&gt; · 兄弟脚本初始化顺序待真机探针；按钮与游戏输入区的命中顺序待真机确认&lt;br&gt;&lt;br&gt;&lt;b&gt;定稿决定&lt;/b&gt;&lt;br&gt;· 单写者：UI 服务表唯一写 frozen / run；游戏只报 ready / fit / score / clock&lt;br&gt;· 重复操作 / 自动入栈、等秒取消不设代码限制，靠开发注意&lt;br&gt;· 状态表单一来源；缺按钮 / 控件 / 界面 id 初始化直接报错&lt;br&gt;· 不做跨界面通知；反向通道只给游戏事件（雪崩 / 接近），UI 根唯一订阅" vertex="1">
+                    <mxGeometry height="350" width="3280" x="60" y="3080" as="geometry"/>
+                </mxCell>
+                <mxCell id="aHierRoot" edge="1" parent="1" source="hier" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7F7F7F;strokeWidth=1.5;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=none;exitX=0.5;exitY=1;entryX=0.22;entryY=0;" target="uiRootFrame" value="UIRoot（同级 · 输入层之上）">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="aShopLife" edge="1" parent="1" source="scrShop" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7F7F7F;strokeWidth=1.5;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=none;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="lifecycle" value="五个界面实现">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="aStatePush" edge="1" parent="1" source="tsState" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7F7F7F;strokeWidth=1.5;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=none;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="tsPush" value="读写清单 / 游标">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="aPushTop" edge="1" parent="1" source="tsPush" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=1;entryY=0.5;" target="tsTop" value="停用旧顶 / 激活新">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1405" y="1020"/>
+                            <mxPoint x="1405" y="1490"/>
+                        </Array>
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="aPopTop" edge="1" parent="1" source="tsPop" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=1;entryY=0.5;" target="tsTop" value="移除末项 / 激活新顶">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1410" y="1200"/>
+                            <mxPoint x="1410" y="1490"/>
+                        </Array>
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="aResultWait" edge="1" parent="1" source="tsResult" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0.5;exitY=0;entryX=0.5;entryY=1;" target="tsWait" value="等秒">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="aStateSwitch" edge="1" parent="1" source="evState" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="evSwitch" value="取掩码 / 数组 / 处理函数">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="aSwitchClick" edge="1" parent="1" source="evSwitch" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="evClick" value="订阅后的按钮监听">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="aClickStack" edge="1" parent="1" source="evClick" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=0;entryY=0.5;" target="stackFrame" value="处理函数：入栈 / 出栈 / 替换（调 UIRoot）">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="850" y="2060"/>
+                            <mxPoint x="850" y="1150"/>
+                        </Array>
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="aClickSvc" edge="1" parent="1" source="evClick" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="svc" value="开一局 / 暂停 / 重开 / 付款">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="aPaySvc" edge="1" parent="1" source="evPay" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="svc" value="传 itemId">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="aLifeState" edge="1" parent="1" source="lifecycle" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="evState" value="按钮点击 → 当前状态表">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="825" y="1320"/>
+                            <mxPoint x="825" y="1710"/>
+                        </Array>
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="aStateLife" edge="1" parent="1" source="evState" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="lifecycle" value="打开 / 恢复设状态 / 重订按钮">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="835" y="1710"/>
+                            <mxPoint x="835" y="1320"/>
+                        </Array>
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="aStackLife" edge="1" parent="1" source="stackFrame" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.5;" target="lifecycle" value="栈调：打开 / 关闭 / 恢复 / 每帧">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="815" y="1150"/>
+                            <mxPoint x="815" y="1320"/>
+                        </Array>
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="aSvcGame" edge="1" parent="1" source="svc" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#007FFF;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="game" value="开始 / 暂停 / 重开 / 取分数 / 计时；单写冻结 / 开局">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="2020" y="2235"/>
+                            <mxPoint x="2020" y="530"/>
+                        </Array>
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="aGameSvc" edge="1" parent="1" source="game" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#9673A6;strokeWidth=1.5;dashed=1;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=open;endFill=0;exitX=0;exitY=0.75;entryX=1;entryY=0.8;" target="svc" value="同步返回，不反向调用">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="2030" y="595"/>
+                            <mxPoint x="2030" y="2280"/>
+                        </Array>
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="aGameBoard" edge="1" parent="1" source="game" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#b85450;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="board" value="发布 avalanche_near / avalanche_caught">
+                    <mxGeometry relative="1" as="geometry">
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="aRevBoard" edge="1" parent="1" source="revSub" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#82b366;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" target="board" value="订阅（句柄 + OnGameEvent，唯一）">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="2000" y="2400"/>
+                            <mxPoint x="2000" y="820"/>
+                        </Array>
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="aBoardRev" edge="1" parent="1" source="board" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#b85450;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0;exitY=0.75;entryX=1;entryY=0.8;" target="revSub" value="回调 OnGameEvent">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="2010" y="880"/>
+                            <mxPoint x="2010" y="2440"/>
+                        </Array>
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="aRevLife" edge="1" parent="1" source="revSub" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#b85450;strokeWidth=2;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=block;endFill=1;exitX=0;exitY=0.5;entryX=1;entryY=0.8;" target="lifecycle" value="转给当前界面：HUD 警示 / 推结算">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="805" y="2400"/>
+                            <mxPoint x="805" y="1380"/>
+                        </Array>
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="aMaskGame" edge="1" parent="1" source="tsMask" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#7F7F7F;strokeWidth=1.5;fontSize=11;labelBackgroundColor=#FFFFFF;endArrow=none;exitX=1;exitY=0.5;entryX=0;entryY=0.75;" target="game" value="开关遮罩 → 挡 InputLayer">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1990" y="1235"/>
+                            <mxPoint x="1990" y="595"/>
+                        </Array>
+                        <mxPoint as="sourcePoint"/>
+                        <mxPoint as="targetPoint"/>
+                    </mxGeometry>
                 </mxCell>
             </root>
         </mxGraphModel>
