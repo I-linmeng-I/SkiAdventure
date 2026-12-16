@@ -723,6 +723,8 @@ end
 function OnInit()
     script:EnableUpdate(true)
     chunkW = game.GetUICanvasSize()
+    -- 里程缓坡窗口以跑图起点为原点，必须和路牌用同一个值（本脚本是独立沙箱，各设各的）
+    WC.SetRunOrigin(chunkW * T.playerAnchorX)
     scroll = 0
     playerBody.worldX = chunkW * T.playerAnchorX
     for i = 1, CHUNK_N do
