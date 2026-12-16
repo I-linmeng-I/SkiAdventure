@@ -375,20 +375,26 @@ if (!columnRect) throw new Error('基底存档缺少 client 列矩形模板 n16'
 clientRoot.children = [columnRect, ...clientTemplates]
 save.assets.client.meta.giaNextAssetIndex = 18
 
-// 模拟器专用：把石头的拟合外观换成手动摆放模板，验证模板建池路径。
-// 仓库里的 WorldConfig.lua 仍走 anim —— 真机还没建这个测试模板，配置不能提前切。
-// 路牌同理：仓库里 Entities.Sign.template 必须是 nil（真机模板还没建），存档里换成测试模板。
+// 模拟器专用：把仓库里的真机模板索引换成测试台自带的模板，验证模板建池路径。
+// 基线把石头 / 跳台都切成了 template = <真机模板索引>，而模拟器只有石头 / 路牌的测试模板，
+// 所以在存档快照里：石头换成 ROCK_ART_TEMPLATE，跳台退回拟合外观（anim），路牌换成 SIGN_ART_TEMPLATE。
+// 只改内嵌快照，仓库里的 WorldConfig.lua 不动。
 function patchWorldConfigForDemo(src) {
   const rockPatched = src.replace(
-    /(Rock\s*=\s*\{[\s\S]*?)anim\s*=\s*'rock',[^\n]*/,
+    /(Rock\s*=\s*\{[\s\S]*?)template\s*=\s*\d+,[^\n]*/,
     `$1template = ${ROCK_ART_TEMPLATE}, -- 模拟器测试模板（美术手动摆放）`
   )
   if (rockPatched === src) throw new Error('模拟器存档：未能把 Entities.Rock 切换到测试模板')
-  const signPatched = rockPatched.replace(
+  const rampPatched = rockPatched.replace(
+    /(Ramp\s*=\s*\{[\s\S]*?)template\s*=\s*\d+,[^\n]*/,
+    `$1anim = 'ramp', -- 模拟器专用：测试台没有跳台模板，退回拟合外观`
+  )
+  if (rampPatched === rockPatched) throw new Error('模拟器存档：未能把 Entities.Ramp 退回拟合外观')
+  const signPatched = rampPatched.replace(
     /(Sign\s*=\s*\{[\s\S]*?)template\s*=\s*[^,\n]+,/,
     `$1template = ${SIGN_ART_TEMPLATE}, -- 模拟器测试模板（美术手动摆放）`
   )
-  if (signPatched === rockPatched) throw new Error('模拟器存档：未能把 Entities.Sign 切换到测试模板')
+  if (signPatched === rampPatched) throw new Error('模拟器存档：未能把 Entities.Sign 切换到测试模板')
   return signPatched
 }
 
@@ -450,7 +456,9 @@ console.log(
   `  服务端节点 ${trees.server.size} 个 / 客户端模板 ${trees.client.size} 个 / 脚本 ${save.assets.scripts.length} 条`
 )
 if (STRESS_N > 0) console.log(`  压力测试实体 ${STRESS_N} 个（Mgr_Stress1..${STRESS_N} → 各自独立种类标识）`)
-console.log(`  手动摆放模板：石头 → ${ROCK_ART_TEMPLATE}，里程路牌 → ${SIGN_ART_TEMPLATE}（仅模拟器存档；仓库配置仍走 anim / 空模板）`)
+console.log(
+  `  手动摆放模板：石头 → ${ROCK_ART_TEMPLATE}，里程路牌 → ${SIGN_ART_TEMPLATE}；跳台退回拟合外观（测试台无跳台模板）`
+)
 console.log(
   `  挂载：${save.assets.scripts
     .filter((s) => s.controlId)
