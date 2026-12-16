@@ -25,16 +25,40 @@ local CONFIG = {
 }
 
 function OnInit()
+    -- 本脚本经 WorldConfig.RampSlots 查地表坡度（陡坡过滤）：里程缓坡窗口需要起点，与路牌 / 地形块 / 金币管理器同值
+    W.SetRunOrigin(game.GetUICanvasSize() * W.Terrain.playerAnchorX)
     local front = script.object.parent:GetScripts()[1]
     front:Invoke('RegisterEntityManager', script, CONFIG)
 end
 
--- 与已决定实体的间距检查：石头用「最小中心距」，告示板用「跳台宽 + 对方碰撞宽」的一半（不重叠）。
-local function clearOf(x, rec, minGap)
+-- 与已决定石头的间距：中心距 ≥ rockMinGap（石头前后都算）
+local function clearOfRocks(x, rec)
     if rec == nil then return true end
-    local need = minGap or (E.width + rec.w) * 0.5
     for i = 1, #rec.items do
-        if math.abs(x - rec.items[i].worldX) < need then return false end
+        if math.abs(x - rec.items[i].worldX) < E.rockMinGap then return false end
+    end
+    return true
+end
+
+-- 路牌：位置是里程点的纯函数，左/中/右三段一起算 ⇒ 块缝两侧也不会留出跳台（块内 placed 表看不到邻块的牌子）。
+-- 牌子没配模板时整局不生成路牌，这里直接给空表，省掉无用避让。
+local function signXsNear(x0, x1, originX)
+    if W.Entities.Sign.template == nil then return {} end
+    local w = x1 - x0
+    local xs = {}
+    local function add(a, b)
+        local slots = W.SignSlots(a, b, originX)
+        for i = 1, #slots do xs[#xs + 1] = slots[i].worldX end
+    end
+    add(x0 - w, x0)
+    add(x0, x1)
+    add(x1, x1 + w)
+    return xs
+end
+
+local function clearOfSigns(x, xs)
+    for i = 1, #xs do
+        if math.abs(x - xs[i]) < E.signMinGap then return false end
     end
     return true
 end
@@ -45,12 +69,13 @@ end
 function Produce(x0, x1, summary, quota, placed)
     if quota <= 0 then return {} end
     local xs = W.RampSlots(x0, x1) -- 候选位置已按陡坡过滤（见 WorldConfig.RampSlots）
+    local signs = signXsNear(x0, x1, summary.originX)
     local out = {}
     for i = 1, #xs do
         if #out >= quota then break end
         local x = xs[i]
-        -- 石头前后都要留 rockMinGap 的最小中心距；告示板按半宽之和判不重叠
-        if clearOf(x, placed and placed.rock, E.rockMinGap) and clearOf(x, placed and placed.sign) then
+        -- 石头前后都要留 rockMinGap；路牌前后都要留 signMinGap（含块缝两侧）
+        if clearOfRocks(x, placed and placed.rock) and clearOfSigns(x, signs) then
             out[#out + 1] = { worldX = x, offsetY = E.height * 0.5 }
         end
     end

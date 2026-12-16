@@ -41,22 +41,13 @@ function OnInit()
     front:Invoke('RegisterEntityManager', script, CONFIG)
 end
 
--- 产出：本块区间覆盖了哪几个里程点就产哪几个（半开区间 ⇒ 压在块边界上的牌子只归一个块）
--- 里程点可能正好压在块边界上，而「块只负责自己范围内的遮挡」：牌子（含立柱约 ±75）必须整块留在本块里，
--- 否则伸到相邻块地盘的那截只能被下层地形遮 ⇒ 柱子会露出来。这里夹紧到本块内侧，区间判定仍用原值。
+-- 产出：本块区间覆盖了哪几个里程点就产哪几个（位置/夹紧规则见 WorldConfig.SignSlots）
 function Produce(x0, x1, summary, quota)
-    local origin = summary.originX
     local out = {}
-    local margin = E.width * 0.5 + 5 -- 半块牌子 + 余量
-    local i = W.FirstMileIndexAtOrAbove((x0 - origin) / PX)
-    while #out < quota do
-        local mile = W.MileAt(i)
-        local worldX = origin + mile * PX
-        if worldX >= x1 then break end
-        if worldX < x0 + margin then worldX = x0 + margin end
-        if worldX > x1 - margin then worldX = x1 - margin end
-        out[#out + 1] = { worldX = worldX, offsetY = E.centerHeight, text = tostring(mile) .. 'm' }
-        i = i + 1
+    local slots = W.SignSlots(x0, x1, summary.originX)
+    for i = 1, #slots do
+        if #out >= quota then break end
+        out[#out + 1] = { worldX = slots[i].worldX, offsetY = E.centerHeight, text = tostring(slots[i].mile) .. 'm' }
     end
     return out
 end

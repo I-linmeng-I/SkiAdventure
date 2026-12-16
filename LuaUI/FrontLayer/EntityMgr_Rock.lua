@@ -24,6 +24,8 @@ local CONFIG = {
 }
 
 function OnInit()
+    -- 本脚本经 WorldConfig.RampSlots 查地表坡度（石头避让跳台）：里程缓坡窗口需要起点，与路牌 / 地形块 / 金币管理器同值
+    W.SetRunOrigin(game.GetUICanvasSize() * W.Terrain.playerAnchorX)
     local front = script.object.parent:GetScripts()[1]
     front:Invoke('RegisterEntityManager', script, CONFIG)
 end
