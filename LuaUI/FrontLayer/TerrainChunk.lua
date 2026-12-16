@@ -26,8 +26,10 @@ local function parseColor(hex)
 end
 
 local SNOW_COLOR = parseColor(T.snowColor)
+local ICE_COLOR = parseColor(T.iceColor)
 local SNOW_DEPTH = T.snowDepth
 local SNOW_RIM_DEPTH = T.snowRimDepth
+local SNOW_LIFT = T.snowLift
 
 -- ===== 状态 =====
 local chunkW = 1600
@@ -206,6 +208,7 @@ local function setupColumn(c, i)
     c.sizeDeltaY = colLen     -- 向下拉固定长度（建池时定死）
     c.anchoredPositionX = left + (i - 0.5) * colW
     c.anchoredPositionY = OFFSCREEN
+    c.imageColor = ICE_COLOR  -- 冰层颜色由配置决定（对齐官方截图，不依赖模板自带色）
     c:SetVisible(true)
 end
 
@@ -222,12 +225,12 @@ local function spawnColumns()
 end
 
 -- 雪身：轴向列矩形，竖直渐变，覆盖本列。
--- 宽度要比一列宽出 16%：渐变图元左右各有 1/16 的透明边，少补一点接缝就露出冰色（实测会看到每列一条暗缝）；
--- 补够了透明边被邻列盖住，只剩一条 0.6px 的淡亮线（远看是雪面纹理，可接受）。
+-- 宽度正好一列：贴图是项目自己的 assets/snow-gradient.png —— 左右不留透明边，
+-- 所以相邻两条可以严丝合缝地拼（同一容器内共享边，光栅化不会双重覆盖）。
 local function setupSnowBody(c, i)
     c:SetActive(true)
     c:SetPivot(0.5, 1) -- 顶边：anchoredPositionY = 本列地表高度
-    c.sizeDeltaX = colW * 1.16
+    c.sizeDeltaX = colW
     c.sizeDeltaY = SNOW_DEPTH -- 回填时按坡度补偿（÷cosθ），保证法向厚度恒定
     c.anchoredPositionX = left + (i - 0.5) * colW
     c.anchoredPositionY = OFFSCREEN
@@ -622,13 +625,13 @@ local function fitColumns(dt)
         local deg = math.deg(math.atan(dh / colW))
         colPool[fitCursor].anchoredPositionY = h
         local body = snowBody[fitCursor]
-        body.anchoredPositionY = h
+        body.anchoredPositionY = h + SNOW_LIFT
         body.sizeDeltaY = SNOW_DEPTH / math.cos(math.rad(deg)) -- 按坡度补偿 ⇒ 法向厚度恒定
         local rim = snowRim[fitCursor]
-        rim.anchoredPositionY = h
+        rim.anchoredPositionY = h + SNOW_LIFT
         rim.localRotationZ = -deg
-        -- 弦长再放大 16%：图元两端各有 1/16 透明边，不放大就会在每列交界处露出一条蓝色细缝
-        rim.sizeDeltaX = math.sqrt(colW * colW + dh * dh) * 1.16
+        -- 弦长 + 1px：让相邻雪缘在共角处互相越界盖住（顶边是不透明白，重叠不会叠亮）
+        rim.sizeDeltaX = math.sqrt(colW * colW + dh * dh) + 1
         n = n + 1
     end
 
