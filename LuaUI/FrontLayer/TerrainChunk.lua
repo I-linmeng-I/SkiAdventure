@@ -1,7 +1,8 @@
 -- 地形块（同一脚本挂在 TerrainChunk1/2/3 上，各自独立沙箱）。
--- 直属控件数组：列矩形池（冰层）+ 雪身池 + 雪缘池 + 每个实体管理器的视觉 / 碰撞箱池，
--- 全部直接挂在块控件下，不套中间子容器；建池顺序 = 冰 → 雪身 → 雪缘 → 实体 ⇒ 雪盖冰、实体盖雪。
--- 坐标口径：列与实体的局部 y 都存「世界绝对高度」h(x)（向下为负）；x 相对块中心。
+-- 直属控件数组：雪板池（每列一块 24×1500 的不透明合并图，冰色 + 雪渐变烘在同一张）+ 每个实体管理器的视觉 / 碰撞箱池，
+-- 全部直接挂在块控件下，不套中间子容器；建池顺序 = 雪板 → 实体 ⇒ 实体盖地形。
+-- 板沿切线摆、尺寸恒定：回填每列只写 anchoredPositionY 与 localRotationZ 两个字段。
+-- 坐标口径：板与实体的局部 y 都存「世界绝对高度」h(x)（向下为负）；x 相对块中心。
 -- ⚠️ Fit / CheckSAT / PlayChunkEffect 必须是裸全局函数 —— Invoke 按函数名查找，写成 local 找不到。
 
 local W = require('WorldConfig')
@@ -18,26 +19,18 @@ local SurfaceNormalAt = W.SurfaceNormalAt
 local SatHit = W.SatHit
 local BuildOBB = W.BuildOBB
 
-local OFFSCREEN = 1e6 -- 建池期列的临时 y：远在画外，首次回填后才有真值
+local OFFSCREEN = 1e6 -- 建池期板的临时 y：远在画外，首次回填后才有真值
 
-local function parseColor(hex)
-    return Color.FromRGBA(tonumber(string.sub(hex, 1, 2), 16), tonumber(string.sub(hex, 3, 4), 16),
-        tonumber(string.sub(hex, 5, 6), 16), tonumber(string.sub(hex, 7, 8), 16))
-end
-
-local SNOW_COLOR = parseColor(T.snowColor)
-local ICE_COLOR = parseColor(T.iceColor)
-local SNOW_DEPTH = T.snowDepth
-local SNOW_RIM_DEPTH = T.snowRimDepth
-local SNOW_LIFT = T.snowLift
+local BOARD_W = T.boardWidth  -- 板宽（切向）：所有列完全相同
+local BOARD_LEN = T.boardLen  -- 板长（法向）：所有列完全相同
+-- 板不许被染色：配色已经烘进图里（Rect 模板自带颜色，不显式写白会被乘成别的色）
+local BOARD_TINT = Color.FromRGBA(255, 255, 255, 255)
 
 -- ===== 状态 =====
 local chunkW = 1600
 local colW = T.colWidth
-local colLen = T.colLen
 local left = -800
 local colPool, colCount, colCursor = {}, 0, 0
-local snowBody, snowRim, snowCursor = {}, {}, 0 -- 雪身 / 雪缘两套池，与冰层列一一对应
 
 local entityPools = {}    -- mgrId -> { mgrId, mgrHandle, cfg, anim, template, max, w, h, hasCollider, oneShot, isRamp, isFx, duration, visual, views, collider }
 local entityPoolList = {} -- 建池 / 回填的遍历顺序
@@ -202,14 +195,18 @@ local function fetchRegistry()
     end
 end
 
+-- 一块板 = 一列的地形（冰色 + 雪渐变烘在同一张不透明图里）。
+-- 尺寸恒定（boardWidth × boardLen），只在建池时写一次；回填只写 y 与旋转角。
+-- 相邻板沿切向重叠 6 倍（24px 板 / 4px 列距）⇒ 列间没有缝，也永远看不到板的两侧边。
 local function setupColumn(c, i)
     c:SetActive(true)
-    c:SetPivot(0.5, 1)        -- 顶边：anchoredPositionY 就是地表高度
-    c.sizeDeltaX = colW + 0.5 -- 多 0.5px 防列间缝
-    c.sizeDeltaY = colLen     -- 向下拉固定长度（建池时定死）
+    c:SetPivot(0.5, 1)        -- 顶边中点：anchoredPositionY 就是地表高度，旋转也绕这一点
+    c.sizeDeltaX = BOARD_W
+    c.sizeDeltaY = BOARD_LEN
     c.anchoredPositionX = left + (i - 0.5) * colW
     c.anchoredPositionY = OFFSCREEN
-    c.imageColor = ICE_COLOR  -- 冰层颜色由配置决定（对齐官方截图，不依赖模板自带色）
+    c:SetImage(Enum.ImageSource.StaticReference, TPL.SnowColumn)
+    c.imageColor = BOARD_TINT
     c:SetVisible(true)
 end
 
@@ -223,50 +220,6 @@ local function spawnColumns()
         n = n + 1
     end
     return colCursor >= colCount
-end
-
--- 雪身：轴向列矩形，竖直渐变，覆盖本列。
--- 宽度正好一列：贴图是项目自己的 assets/snow-gradient.png —— 左右不留透明边，
--- 所以相邻两条可以严丝合缝地拼（同一容器内共享边，光栅化不会双重覆盖）。
-local function setupSnowBody(c, i)
-    c:SetActive(true)
-    c:SetPivot(0.5, 1) -- 顶边：anchoredPositionY = 本列地表高度
-    c.sizeDeltaX = colW
-    c.sizeDeltaY = SNOW_DEPTH -- 回填时按坡度补偿（÷cosθ），保证法向厚度恒定
-    c.anchoredPositionX = left + (i - 0.5) * colW
-    c.anchoredPositionY = OFFSCREEN
-    c:SetImage(Enum.ImageSource.StaticReference, TPL.SnowGradient)
-    c.imageColor = SNOW_COLOR
-    c:SetVisible(true)
-end
-
--- 雪缘：pivot 取右上角 = 本列右上角，顶边从这里往左上走、落到左邻列的右上角。
--- 旋转后这条顶边就是相邻两列顶点的连线（差商），天然比阶梯平滑；宽度回填时写弦长 ×1.16（同雪身，盖住图元透明边）。
-local function setupSnowRim(c, i)
-    c:SetActive(true)
-    c:SetPivot(1, 1)
-    c.sizeDeltaX = colW
-    c.sizeDeltaY = SNOW_RIM_DEPTH
-    c.anchoredPositionX = left + i * colW -- 本列右边缘
-    c.anchoredPositionY = OFFSCREEN
-    c:SetImage(Enum.ImageSource.StaticReference, TPL.SnowGradient)
-    c.imageColor = SNOW_COLOR
-    c:SetVisible(true)
-end
-
-local function spawnSnow()
-    local n = 0
-    while snowCursor < colCount and n < T.spawnBatch do
-        snowCursor = snowCursor + 1
-        local b = game.InstantiateClientUIControl(TPL.Rect, script.object)
-        local r = game.InstantiateClientUIControl(TPL.Rect, script.object)
-        snowBody[snowCursor] = b
-        snowRim[snowCursor] = r
-        setupSnowBody(b, snowCursor)
-        setupSnowRim(r, snowCursor)
-        n = n + 1
-    end
-    return snowCursor >= colCount
 end
 
 local function spawnEntities()
@@ -621,18 +574,12 @@ local function fitColumns(dt)
         fitCursor = fitCursor + 1
         local cx = fitX0 + (fitCursor - 0.5) * colW
         local h = HeightAt(cx)
-        -- 雪缘顶边 = 左邻列右上角 → 本列右上角，两端高度差就是两个列心的 h 差
+        -- 板的顶边要贴在该点切线上：角度取相邻两列的高度差（与原来的雪缘同一套差分）
         local dh = HeightAt(cx - colW) - h -- > 0 = 下坡
         local deg = math.deg(math.atan(dh / colW))
-        colPool[fitCursor].anchoredPositionY = h
-        local body = snowBody[fitCursor]
-        body.anchoredPositionY = h + SNOW_LIFT
-        body.sizeDeltaY = SNOW_DEPTH / math.cos(math.rad(deg)) -- 按坡度补偿 ⇒ 法向厚度恒定
-        local rim = snowRim[fitCursor]
-        rim.anchoredPositionY = h + SNOW_LIFT
-        rim.localRotationZ = -deg
-        -- 弦长 + 1px：让相邻雪缘在共角处互相越界盖住（顶边是不透明白，重叠不会叠亮）
-        rim.sizeDeltaX = math.sqrt(colW * colW + dh * dh) + 1
+        local b = colPool[fitCursor]
+        b.anchoredPositionY = h
+        b.localRotationZ = -deg
         n = n + 1
     end
 
@@ -814,11 +761,10 @@ function OnInit()
     -- 里程缓坡窗口以跑图起点为原点，必须和路牌用同一个值（本脚本是独立沙箱，各设各的）
     W.SetRunOrigin(chunkW * T.playerAnchorX)
 
-    colW, colLen = T.colWidth, T.colLen
+    colW = T.colWidth
     left = -chunkW * 0.5
     colCount = math.ceil(chunkW / colW)
     colPool, colCursor = {}, 0
-    snowBody, snowRim, snowCursor = {}, {}, 0
 
     entityPools, entityPoolList, jobs, jobCursor = {}, {}, {}, 0
     viewJobs, viewCursor = {}, 0
@@ -840,10 +786,6 @@ function OnUpdate(dt)
 
     if bootPhase == 'cols' then
         if not spawnColumns() then return end
-        bootPhase = 'snow'
-    end
-    if bootPhase == 'snow' then
-        if not spawnSnow() then return end
         bootPhase = 'fetch'
     end
     if bootPhase == 'fetch' then
