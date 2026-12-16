@@ -20,7 +20,7 @@ local CONFIG = {
     width = E.width,
     height = E.height,
     minSpacing = E.minSpacing,
-    batch = 1, -- 生成批次：回绕首帧算第一批
+    batch = 1, -- 生成批次：石头与告示板同批，先于跳台决策（跳台要看这张已决定表避让）
 }
 
 function OnInit()
@@ -38,17 +38,25 @@ function Produce(x0, x1, summary, quota)
 
     local out = {}
     local halfW = E.width * 0.5
-    local ramp = W.Entities.Ramp
-    -- 本块跳台坐标：与跳台管理器共用 WorldConfig.RampSlots，避免两处哈希种子漂移导致避让漏掉某个跳台
-    local rampXs = W.RampSlots(x0, x1)
+    local minGap = W.Entities.Ramp.rockMinGap
+    -- 左/中/右三段的候选跳台位置都避让：块缝两侧的跳台也不会和石头贴在一起。
+    -- 与跳台管理器共用 WorldConfig.RampSlots，避免两处哈希种子漂移导致避让漏掉某个跳台。
+    local chunkW = x1 - x0
+    local rampXs = {}
+    local function addSlots(a, b)
+        local xs = W.RampSlots(a, b)
+        for i = 1, #xs do rampXs[#rampXs + 1] = xs[i] end
+    end
+    addSlots(x0 - chunkW, x0)
+    addSlots(x0, x1)
+    addSlots(x1, x1 + chunkW)
 
     local x = math.max(x0, E.safeX) + halfW + W.Hash(x0, E.seed + 1) * E.minSpacing * 0.5
     for _ = 1, count do
-        -- 若当前位置落在跳台安全区内，顺延到跳台右侧空地再放置
+        -- 若当前位置落在跳台最小间距内，顺延到跳台右侧空地再放置
         for i = 1, #rampXs do
-            local guard = ramp.width * 0.5 + halfW + E.rampGuard
-            if math.abs(x - rampXs[i]) < guard then
-                x = rampXs[i] + guard + E.rampNudge
+            if math.abs(x - rampXs[i]) < minGap then
+                x = rampXs[i] + minGap + E.rampNudge
             end
         end
         if x > x1 - halfW then break end

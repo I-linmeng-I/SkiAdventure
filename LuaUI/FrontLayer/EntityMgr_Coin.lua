@@ -2,13 +2,20 @@
 -- 契约见 TerrainChunk.lua：Produce / OnCollide 必须是裸全局函数（Invoke 按函数名查找）。
 -- 外观不在这里画：由 WorldConfig.Entities.Coin.anim 指向的外观数据统一驱动。
 -- 金币是一次性实体：TerrainChunk 先隐藏控件再回调 OnCollide，天然防重复触发。
--- 摆放走「按块概率自产」：一次调用里定完「要不要、几组、每组几颗、摆在哪」，不跨块续接
--- （同一段世界只归一个块、只决策一次，见 技术文档/渲染编排.md §八），所以这里允许 math.random。
--- 摆放依据是地形块的「实际摆放表」：只按表里真正摆出来的跳台铺直线，并让开表里已占的位置。
+-- 摆放走「统一概率」，一块地形只抽一次：
+--   ① 这块出几组（spawnChance + groupsMin/Max）
+--   ② 每组几颗（countMin/Max，只用于贴地串）
+--   ③ 每组位置：块内完全随机，组与组之间按整段跨度留 segmentGapMeters（60 米）
+--   ④ 逐组拿「贴地串跨度」比本块石头/跳台：重合就整组按最近的障碍物转成弧/轨迹（一组只转一种）
+--   ⑤ 弧/轨迹的颗数就是这一组的颗数（补到 obstacleMinCount，即 7–10 颗），间距固定 E.gap；
+--      本趟池额度不够 ⇒ 整组放弃（不占额度、不记录）
+-- 间距全局只有一个来源：E.gap。贴地串、石头弧、跳台轨迹相邻两颗的横向距离都严格等于它。
+-- 石头弧的弧顶由石头碰撞箱推出来，跳台轨迹由台面/真实起跳参数推出来，两者都不写死高度。
 
 local W = require('WorldConfig')
 local E = W.Entities.Coin
 local P = W.Physics
+local PX = W.Distance.pxPerMeter
 
 local CONFIG = {
     id = E.id,
@@ -22,7 +29,7 @@ local CONFIG = {
     isEffect = false,
     width = E.width,
     height = E.height,
-    batch = E.batch, -- 生成批次：回绕首帧算第一批，次帧算第二批（金币放第二批）
+    batch = 3, -- 生成批次：金币最后算（要看见第一批石头/告示板与第二批跳台的已决定表）
 }
 
 function OnInit()
@@ -36,106 +43,252 @@ local function groundOffset()
 end
 
 -- ===== 摆放用的「已占位置」清单 =====
--- 来源两处：本块「实际摆放表」（跳台/石头/前面批次的金币）+ 本趟刚生成的金币。
--- 判定口径：两中心距 < 各自半宽之和 ⇒ 视为重叠，金币让开（金币之间就是「一个金币宽」）。
+-- 来源：本块「实际摆放表」（石头 / 告示板 / 跳台）+ 本趟已经排好的金币。
+-- 判定是二维的：横向比「各自半宽之和」、高度比「各自半高之和」。
+-- 自己所属的石头 / 跳台用 kind + x 精确跳过（金币本来就要贴着自己的障碍物排）。
 
 local function collectOccupied(placed)
     local occupied = {}
-    if placed == nil then return occupied end
-    for _, rec in pairs(placed) do
-        local w = rec.w or 0
+    for kind, rec in pairs(placed) do
         for i = 1, #rec.items do
-            occupied[#occupied + 1] = { x = rec.items[i].worldX, w = w }
+            occupied[#occupied + 1] = {
+                kind = kind,
+                x = rec.items[i].worldX,
+                y = rec.items[i].offsetY,
+                w = rec.w,
+                h = rec.h,
+            }
         end
     end
     return occupied
 end
 
-local function isClear(occupied, wx)
-    local half = E.width * 0.5
+local function isClear(occupied, wx, wy, skipKind, skipX)
+    local halfW, halfH = E.width * 0.5, E.height * 0.5
     for i = 1, #occupied do
         local o = occupied[i]
-        if math.abs(wx - o.x) < half + o.w * 0.5 then return false end
+        if not (skipKind ~= nil and o.kind == skipKind and o.x == skipX)
+            and math.abs(wx - o.x) < halfW + o.w * 0.5
+            and math.abs(wy - o.y) < halfH + o.h * 0.5 then
+            return false
+        end
     end
     return true
 end
 
 local function pushCoin(out, occupied, wx, offsetY)
     out[#out + 1] = { worldX = wx, offsetY = offsetY }
-    occupied[#occupied + 1] = { x = wx, w = E.width } -- 同一趟里后面的金币立刻能看到它
+    occupied[#occupied + 1] = { kind = 'coin', x = wx, y = offsetY, w = E.width, h = E.height }
 end
 
--- 跳台直线：从板面右端沿一条固定仰角的直线射出。
--- 真实轨迹是抛物线（离台时被硬给一个向上的速度），直线只覆盖起跳后能吃到的那一段，
--- 所以长度与仰角都进配置：仰角 = 起跳方向 × lineAngleScale（1 = 沿起跳方向，越小越贴弹道）。
--- 只有本块真的摆出了跳台才铺；整条线越过块末就一条都不铺（不截半条）。
-local function emitRampLine(out, occupied, rampX, limitX, quota)
-    local R = W.Entities.Ramp
-    local halfW = R.width * 0.5
-    local rotDeg = R.tiltUpDeg - W.SlopeDegAt(rampX)
-    local exitX = rampX + halfW * math.cos(math.rad(rotDeg))
-    local exitY = W.HeightAt(rampX) + R.height * 0.5 + halfW * math.sin(math.rad(rotDeg))
-    local launchDeg = math.deg(math.atan(P.rampLaunchMinVy, P.baseMaxSpeedX)) * E.lineAngleScale
-    local tanA = math.tan(math.rad(launchDeg))
+-- ===== 段与段的最小间隔 =====
+-- 单位是米，按项目唯一换算口（Distance.pxPerMeter）换成 px；比较口径是「上一段最后一颗到下一段第一颗」。
+local SEG_GAP = E.segmentGapMeters * PX
 
-    local n = math.floor(E.lineLen / E.gap)
-    if exitX + n * E.gap > limitX then return end
-    for i = 1, n do
-        if #out >= quota then return end
-        local wx = exitX + i * E.gap
-        if isClear(occupied, wx) then
-            pushCoin(out, occupied, wx, exitY + (wx - exitX) * tanA - W.HeightAt(wx))
+local function spanOk(segments, sx, ex)
+    for i = 1, #segments do
+        local s = segments[i]
+        if not (ex + SEG_GAP <= s.sx or sx >= s.ex + SEG_GAP) then return false end
+    end
+    return true
+end
+
+-- 这一组贴地串的跨度穿过了哪些石头/跳台？返回离组中心最近的那个（一组只转一种形态）。
+local function nearestObstacle(rocks, ramps, gx, spanW)
+    local coinHalf = E.width * 0.5
+    local sx, ex = gx - coinHalf, gx + spanW + coinHalf
+    local center = (sx + ex) * 0.5
+    local bestKind, best, bestDist
+
+    local function consider(kind, item, half)
+        local osx = item.worldX - half - coinHalf
+        local oex = item.worldX + half + coinHalf
+        if ex >= osx and sx <= oex then
+            local d = math.abs(item.worldX - center)
+            if bestDist == nil or d < bestDist then
+                bestKind, best, bestDist = kind, item, d
+            end
         end
     end
+
+    for i = 1, #ramps do consider('ramp', ramps[i], W.Entities.Ramp.width * 0.5) end
+    for i = 1, #rocks do consider('rock', rocks[i], W.Entities.Rock.width * 0.5) end
+    return bestKind, best
 end
 
--- 产出（自产清单）：一趟算完 —— 要不要出、出几组、每组几颗、摆在哪。
--- 入参 quota = 环境容器给的本次剩余名额（也可能是本块池位数，取小）。
--- 入参 placed = 本块「已决定」的实际摆放表（只读，结构 { kind = { w, items } }）。
+-- 跳台轨迹：把「台前贴地 → 台面 → 离台弹道」当成一条连续路径，沿 x 每隔 E.gap 放一颗。
+-- 颗数就是这一组的颗数（7–10，见 Produce），间距固定 E.gap ⇒ 三段天然同距，衔接点也不会被跳过。
+-- 起点是台子左端之前随机 1–2 颗；往后铺到颗数用完为止——弹道按抛物线算，能飞多高就多高，
+-- 不要求落回地面，半空中铺完就停。
+local function buildRampTrail(ramp, count, x0, limitX)
+    local R = W.Entities.Ramp
+    local halfW, halfH = R.width * 0.5, R.height * 0.5
+    local coinHalf = E.width * 0.5
+    local rotDeg = R.tiltUpDeg - W.SlopeDegAt(ramp.worldX)
+    local si, co = math.sin(math.rad(rotDeg)), math.cos(math.rad(rotDeg))
+    local tan = si / co
+
+    local topCx = ramp.worldX + halfH * si
+    local topCy = W.HeightAt(ramp.worldX) + halfH + halfH * co -- 台面（顶面）中心的世界高度
+    local leftX = topCx - halfW * co
+    local rightX = topCx + halfW * co
+    local lipY = topCy + halfW * si -- 台沿顶面（离台点）的世界高度
+
+    local vx = P.baseMaxSpeedX + P.rampLaunchVx
+    local vy0 = math.max(vx * tan, P.rampLaunchMinVy)
+    local lipOffset = lipY - W.HeightAt(rightX)
+
+    local approach = E.approachMin + math.floor(math.random() * (E.approachMax - E.approachMin + 1))
+    local startX = leftX - approach * E.gap
+    local endX = startX + (count - 1) * E.gap
+    if startX < x0 + coinHalf or endX > limitX then return nil end -- 整段放不下本块就不生成
+
+    -- 同一 x 处的离地高度：台前贴地 / 台面贴板 / 离台弹道，三段在同一条路径上连续
+    local function yAt(x)
+        if x < leftX then return groundOffset() end
+        if x <= rightX then
+            local y = topCy + (x - topCx) * tan + coinHalf - W.HeightAt(x)
+            if y < groundOffset() then y = groundOffset() end -- 台子左端被雪埋住的那截落回地面
+            return y
+        end
+        local t = (x - rightX) / vx
+        local y = lipOffset + coinHalf + vy0 * t + 0.5 * P.gravity * t * t
+        if y < groundOffset() then y = groundOffset() end -- 弹道钻进雪面的极少情况贴着雪面
+        return y
+    end
+
+    local pts = {}
+    for i = 0, count - 1 do
+        local x = startX + i * E.gap
+        pts[#pts + 1] = { x, yAt(x) }
+    end
+    return pts
+end
+
+-- 石头弧：整个弧在「坡面坐标系」里画 —— 原点取石头处的地表点，+u 沿坡向下，+w 是**坡面法线**方向。
+-- 碰撞箱是**随坡旋转的斜矩形**（显形时 rotDeg = -坡度，视觉与碰撞体同角度）：它的中心在
+-- (u = -埋深·sin, w = 埋深·cos)，顶面中心再沿法线抬 rockHalfH。
+-- 弧顶 = 旋转后箱顶面中心 + 法线方向固定距离 apexD（只有碰撞箱能改它）⇒ 峰在石头的法线方向上，弧相对石头居中。
+-- 曲率也是固定的：k = 平地弧顶高度 ÷ arcHalfWidth²，与坡度、颗数都无关。
+-- 金币沿坡每 E.gap 一颗；弧外的那些金币（w 会落到地面以下）改为贴本坡地表，沿坡向左右延展。
+-- 埋雪、插进碰撞箱、越出本块 ⇒ 整组放弃（不做“整体抬弧”，那会改掉弧顶距离与曲率）。
+local function buildRockArc(rock, count, x0, limitX)
+    local R = W.Entities.Rock
+    local coinHalfW, coinHalfH = E.width * 0.5, E.height * 0.5
+    local rockHalfW, rockHalfH = R.width * 0.5, R.height * 0.5
+    local ground = groundOffset()
+
+    local rx = rock.worldX
+    local th = math.rad(W.SlopeDegAt(rx))
+    local ct, st = math.cos(th), math.sin(th)
+    local baseY = W.HeightAt(rx)
+
+    -- 旋转后碰撞箱在坡面坐标里的中心（埋深 = 石头中心离地表的高度）
+    local uBox, wBox = -rock.offsetY * st, rock.offsetY * ct
+    local apexD = coinHalfH * (1 + E.arcClearRatio) -- 箱顶面 → 弧顶金币的固定法线距离（只跟碰撞箱有关）
+    -- 弧的对称轴过「旋转后箱顶面中心」：u 与箱心相同，w 加半高与 apexD
+    local uA, wA = uBox, wBox + rockHalfH + apexD
+    -- 固定曲率：平地上弧顶离地 (埋深 + 半高 + apexD)，在 arcHalfWidth 处落回地面
+    local k = (rock.offsetY + rockHalfH + apexD) / (E.arcHalfWidth * E.arcHalfWidth)
+
+    local pts = {}
+    -- 弧顶永远放一颗（s=0），其余按 46px 向两侧交替展开：奇数颗左右对称，偶数颗下坡侧多一颗
+    local sList, j = { 0 }, 1
+    while #sList < count do
+        sList[#sList + 1] = j
+        if #sList < count then sList[#sList + 1] = -j end
+        j = j + 1
+    end
+    for i = 1, #sList do
+        local s = sList[i] * E.gap
+        local u = uA + s
+        local w = wA - k * s * s
+        local wx, wy
+        if w > 0 then
+            wx = rx + u * ct + w * st
+            wy = baseY - u * st + w * ct
+        else
+            wx = rx + u * ct -- 弧外：沿坡面继续往左右延展（贴本地地表）
+            wy = W.HeightAt(wx) + ground
+        end
+        if wx < x0 + coinHalfW or wx > limitX then return nil end          -- 越出本块 ⇒ 放弃
+        local cu = (wx - rx) * ct - (wy - baseY) * st                      -- 该颗在坡面坐标里的位置
+        local cw = (wx - rx) * st + (wy - baseY) * ct
+        if math.abs(cu - uBox) < rockHalfW and math.abs(cw - wBox) < rockHalfH then
+            return nil -- 金币中心落进旋转后的碰撞箱 ⇒ 放弃
+        end
+        local off = wy - W.HeightAt(wx)
+        if off < ground then return nil end -- 埋进雪面 ⇒ 放弃
+        pts[#pts + 1] = { wx, off }
+    end
+    return pts
+end
+
+-- 整段点列是否都不压别的实体（被挡住 ⇒ 整组不生成）
+local function layoutClear(occupied, pts, skipKind, skipX)
+    for i = 1, #pts do
+        if not isClear(occupied, pts[i][1], pts[i][2], skipKind, skipX) then return false end
+    end
+    return true
+end
+
+-- 产出（自产清单）：一块地形只抽一次概率 —— 组数 → 每组颗数 → 随机位置（段间 60 米）→ 重合转形态。
+-- 入参 quota = 环境容器给的本次剩余名额（总池与块池取小，已扣掉本趟已排掉的）。
+-- 入参 placed = 本块「已决定」的实际摆放表（只读，结构 { kind = { w, h, items } }）。
 function Produce(x0, x1, summary, quota, placed)
     if quota <= 0 then return {} end
-    if math.random() > E.spawnChance then return {} end -- 这一段地形不出金币
+    if math.random() > E.spawnChance then return {} end
+
+    local groups = E.groupsMin + math.floor(math.random() * (E.groupsMax - E.groupsMin + 1))
+    local rocks = placed.rock and placed.rock.items or {}
+    local ramps = placed.ramp and placed.ramp.items or {}
 
     local out = {}
     local occupied = collectOccupied(placed)
-    local halfW = E.width * 0.5
-    local limitX = x1 - halfW -- 单颗金币允许的最右位置；整组越过它就不生成
-
-    -- 跳台直线优先铺：只认表里真正摆出来的跳台（被名额裁掉的块没有直线）
-    local ramps = placed ~= nil and placed.ramp ~= nil and placed.ramp.items or nil
-    if ramps ~= nil and #ramps > 0 then
-        emitRampLine(out, occupied, ramps[1].worldX, limitX, quota)
-    end
-
-    local groups = E.groupsMin + math.floor(math.random() * (E.groupsMax - E.groupsMin + 1))
-    local x = math.max(x0, E.safeX) + halfW
+    local segments = {}
+    local limitX = x1 - E.width * 0.5
+    local leftBound = math.max(x0, E.safeX) + E.width * 0.5
 
     for _ = 1, groups do
-        if #out >= quota then break end
-        if math.random() < E.arcChance then
-            -- 装饰弧：最后一颗越过块末就整组不生成
-            if x + E.arcSpan > limitX then break end
-            local n = E.arcCount
-            local denom = math.max(n - 1, 1) -- 只有 1 颗时不能除 0
-            for i = 1, n do
-                if #out >= quota then return out end
-                local t = (i - 1) / denom
-                local wx = x + t * E.arcSpan
-                if isClear(occupied, wx) then
-                    pushCoin(out, occupied, wx, groundOffset() + E.arcRise * 4 * t * (1 - t))
+        local n = E.countMin + math.floor(math.random() * (E.countMax - E.countMin + 1))
+        local spanW = (n - 1) * E.gap
+        if leftBound + spanW > limitX then break end -- 这一段连一组贴地串都放不下
+
+        for _ = 1, 8 do
+            local gx = leftBound + math.random() * (limitX - spanW - leftBound)
+            local kind, item = nearestObstacle(rocks, ramps, gx, spanW)
+
+            local pts, skipKind, skipX
+            if kind == nil then
+                pts = {}
+                for i = 0, n - 1 do pts[#pts + 1] = { gx + i * E.gap, groundOffset() } end
+            elseif kind == 'rock' then
+                pts = buildRockArc(item, math.max(n, E.obstacleMinCount), x0, limitX)
+                skipKind, skipX = 'rock', item.worldX
+            else
+                pts = buildRampTrail(item, math.max(n, E.obstacleMinCount), x0, limitX)
+                skipKind, skipX = 'ramp', item.worldX
+            end
+
+            if pts == nil then
+                -- 这一段在这个位置放不下（贴块缝），换个位置重试
+            elseif #out + #pts > quota then
+                -- 池额度不够这一段（含补足到下限后的颗数）⇒ 整组放弃：不占额度、不记录，后面的组照常
+                break
+            elseif not layoutClear(occupied, pts, skipKind, skipX) then
+                -- 被别的实体挡住，换个位置重试
+            else
+                local sx, ex = pts[1][1], pts[1][1]
+                for i = 2, #pts do
+                    if pts[i][1] < sx then sx = pts[i][1] end
+                    if pts[i][1] > ex then ex = pts[i][1] end
+                end
+                if spanOk(segments, sx, ex) then
+                    for i = 1, #pts do pushCoin(out, occupied, pts[i][1], pts[i][2]) end
+                    segments[#segments + 1] = { sx = sx, ex = ex }
+                    break
                 end
             end
-            x = x + E.arcSpan + E.groupGap
-        else
-            local n = E.countMin + math.floor(math.random() * (E.countMax - E.countMin + 1))
-            -- 贴地串：最后一颗越过块末就整组不生成（不截半串）
-            if x + (n - 1) * E.gap > limitX then break end
-            for _ = 1, n do
-                if #out >= quota then return out end
-                if isClear(occupied, x) then pushCoin(out, occupied, x, groundOffset()) end
-                x = x + E.gap
-            end
-            x = x + E.groupGap
         end
     end
     return out
