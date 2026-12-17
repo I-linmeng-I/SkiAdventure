@@ -303,7 +303,6 @@ function bakeAppearance(name, raw, stats) {
   const canvas = raw.canvas
   const palette = raw.palette
   if (!Array.isArray(palette) || palette.length === 0) fail(where, '缺少 palette')
-  if (palette.length > 16) fail(where, `palette 最多 16 色，实际 ${palette.length}`)
   for (const s of palette) {
     if (typeof s !== 'string' || !/^[0-9a-fA-F]{8}$/.test(s))
       fail(where, `调色板元素必须是 8 位十六进制 rrggbbaa，实际是 ${String(s)}`)

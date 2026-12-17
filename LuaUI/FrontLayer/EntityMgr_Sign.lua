@@ -8,12 +8,12 @@ local PX = W.Distance.pxPerMeter
 
 local CONFIG = {
     id = E.id,
+    renderLayer = E.renderLayer,
     template = E.template, -- 客户端控件模板索引（美术手摆；路牌没有 anim 拟合路径）
     maxPerChunk = 1,       -- OnInit 里按屏宽与最小里程间隔重算
     hasCollider = true,
     isRamp = false,
     upright = true,        -- 世界竖直：牌面高度恒定，站地面永远从下面滑过（碰撞只发生在牌面高度）
-    behindTerrain = true,  -- 置底：整块牌子画在列池下面，立柱伸到地表以下的部分被雪挡住
     oneShot = false,       -- 撞不碎：牌子常驻
     hitOnce = true,        -- 一面牌子只触发一次受击
     isEffect = false,

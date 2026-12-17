@@ -1,6 +1,7 @@
 -- 地形块（同一脚本挂在 TerrainChunk1/2/3 上，各自独立沙箱）。
--- 直属控件数组：雪板池（每列一块 24×1500 的不透明合并图，冰色 + 雪渐变烘在同一张）+ 每个实体管理器的视觉 / 碰撞箱池，
--- 全部直接挂在块控件下，不套中间子容器；建池顺序 = 雪板 → 实体 ⇒ 实体盖地形。
+-- 直属控件数组：雪板池 + 每个实体管理器的视觉 / 碰撞箱池，全部直接挂在块控件下，不套中间子容器；
+-- 冰层池挂在 IceChunkN（与块同级的专用冰层容器，不挂脚本）下 ⇒ 跨块覆盖顺序由容器先后定死，不再受建池先后影响。
+-- 建池顺序 = 雪板 → 实体 ⇒ 实体盖地形。
 -- 板沿切线摆、尺寸恒定：回填每列只写 anchoredPositionY 与 localRotationZ 两个字段。
 -- 坐标口径：板与实体的局部 y 都存「世界绝对高度」h(x)（向下为负）；x 相对块中心。
 -- ⚠️ Fit / CheckSAT / PlayChunkEffect 必须是裸全局函数 —— Invoke 按函数名查找，写成 local 找不到。
@@ -30,6 +31,7 @@ local BOARD_W = T.boardWidth         -- 板宽（切向）：所有列完全相�
 local RIM_THICKNESS = T.rimThickness -- 雪缘层厚度（法向）：所有列完全相同
 local ICE_DEPTH = T.iceDepth         -- 冰层向下拉长长度（竖直）：所有矩形相同
 local ICE_MAX_DIST = T.iceMaxDist    -- 冰层顶边到雪面的最大竖直距离
+local ICE_MAX_GAP = T.iceMaxGap      -- 允许在雪缘底边之下露出的冰色深度（px）
 -- 雪缘层颜色：纯白。
 -- 注意这是乘色：最终颜色 = 图 × 该色，所以图本身必须是白色/中性色才能得到准确颜色。
 local RIM_COLOR = Color.FromRGBA(0xFF, 0xFF, 0xFF, 255)
@@ -42,14 +44,16 @@ local left = -800
 local colPool, colCount, colCursor = {}, 0, 0
 local icePool, iceCount, iceCursor = {}, 0, 0
 local iceUsed = 0         -- 本段实际用到的冰层矩形数（收尾时隐藏多余槽位）
+local iceCtl = nil       -- 本块的冰层专用容器 IceChunkN（OnInit 按名字取；位置由 FrontRoot 每帧写）
 
-local entityPools = {}    -- mgrId -> { mgrId, mgrHandle, cfg, anim, template, max, w, h, hasCollider, oneShot, isRamp, isFx, duration, visual, views, collider }
+local entityPools = {}    -- mgrId -> { mgrId, mgrHandle, cfg, anim, template, max, w, h, hasCollider, oneShot, isRamp, isFx, duration, renderLayer, visual, views, collider }
 local entityPoolList = {} -- 建池 / 回填的遍历顺序
-local jobs = {}           -- 分帧建控任务 { pool, slot, kind = 'v' | 'c' }
+local registryFetched = false
+local jobs = {}           -- 当前渲染层的分帧建控任务 { pool, slot, kind = 'v' | 'c' }
 local jobCursor = 0
-local viewJobs = {}       -- 待建像素槽位的 View 列表（每个视觉池位一个）
+local viewJobs = {}       -- 当前渲染层的待建像素槽位 View 列表
 local viewCursor = 0
-local bootPhase = 'cols'  -- cols → fetch → ents → views → done
+local buildStage = nil    -- nil | 'ice' | 'rim' | 'ents' | 'views'（只在开局按渲染顺序表跑一次）
 
 local ready = false
 local pendingX0 = nil
@@ -178,10 +182,10 @@ local function normalize(e)
     oneShot = cfg.oneShot,
     hitOnce = cfg.hitOnce,             -- 撞一次就失效但留在场上（路牌）
     upright = cfg.upright,             -- 世界竖直摆放：不贴坡旋转（牌面高度恒定，地面滑行永远从下面过）
-    behindTerrain = cfg.behindTerrain, -- 置底：让列池盖住它（路牌伸到地表以下的立柱被雪挡住）
     textPath = cfg.textPath,           -- 模板实体显形时要写一次文字的子控件路径
     isRamp = cfg.isRamp,
     batch = cfg.batch or 1,            -- 生成批次：缺省第一批（石头/告示板=1，跳台=2，金币=3）
+    renderLayer = cfg.renderLayer,     -- 全局渲染顺序表层号（由 FrontRoot 逐层放行建池）
     visual = {},
     views = {},
     collider = {},
@@ -189,8 +193,9 @@ local function normalize(e)
 end
 
 local function fetchRegistry()
-  entityPools, entityPoolList, jobs, jobCursor = {}, {}, {}, 0
-  viewJobs, viewCursor = {}, 0
+  if registryFetched then return end
+  registryFetched = true
+  entityPools, entityPoolList = {}, {}
   local reg = callScript(getParent(), 'GetEntityRegistry')
   for _, e in pairs(reg) do
     -- 动态实体（如野生坐骑）直挂 FrontRoot 对象池，地形块只管静态实体与块内特效
@@ -198,6 +203,18 @@ local function fetchRegistry()
       local p = normalize(e)
       entityPools[p.mgrId] = p
       entityPoolList[#entityPoolList + 1] = p
+    end
+  end
+end
+
+-- 把属于指定渲染层的静态实体池位加入当前建池任务队列
+local function enqueueEntityLayer(layer)
+  fetchRegistry()
+  jobs, jobCursor = {}, 0
+  viewJobs, viewCursor = {}, 0
+  for k = 1, #entityPoolList do
+    local p = entityPoolList[k]
+    if p.renderLayer == layer then
       for i = 1, p.max do
         jobs[#jobs + 1] = { pool = p, slot = i, kind = 'v' }
         if p.hasCollider then jobs[#jobs + 1] = { pool = p, slot = i, kind = 'c' } end
@@ -233,16 +250,22 @@ local function setupIce(c)
   c:SetVisible(false)
 end
 
--- 建池顺序 = 冰层 → 雪缘层（后建的盖在上面）
-local function spawnColumns()
+-- 分帧建冰层池（由渲染顺序表 ICE 层触发，只跑一次；控件挂在 IceChunkN 下）
+local function spawnIce()
   local n = 0
   while iceCursor < iceCount and n < T.spawnBatch do
     iceCursor = iceCursor + 1
-    local c = game.InstantiateClientUIControl(TPL.Rect, script.object)
+    local c = game.InstantiateClientUIControl(TPL.Rect, iceCtl)
     icePool[iceCursor] = c
     setupIce(c)
     n = n + 1
   end
+  return iceCursor >= iceCount
+end
+
+-- 分帧建雪缘层池（由渲染顺序表 RIM 层触发，只跑一次）
+local function spawnRim()
+  local n = 0
   while colCursor < colCount and n < T.spawnBatch do
     colCursor = colCursor + 1
     local c = game.InstantiateClientUIControl(TPL.Rect, script.object)
@@ -250,7 +273,7 @@ local function spawnColumns()
     setupColumn(c, colCursor)
     n = n + 1
   end
-  return iceCursor >= iceCount and colCursor >= colCount
+  return colCursor >= colCount
 end
 
 local function spawnEntities()
@@ -283,8 +306,6 @@ local function spawnEntities()
         pool.collider[j.slot] = c
       end
     end
-    -- 声明 behindTerrain 的品种（路牌）置底：列池画在它上面，伸到地表以下的立柱被雪挡住
-    if j.kind == 'v' and pool.behindTerrain then pool.visual[j.slot]:SetAsFirstSibling() end
     n = n + 1
   end
   return jobCursor >= #jobs
@@ -593,15 +614,15 @@ local iceNext = 1   -- 下一个待落位的冰层矩形下标
 
 -- 本段冰层布局：贪心切分。每段同时满足两条约束：
 --   1) 段内落差 ≤ ICE_MAX_DIST（冰块顶边到雪面的竖直距离不超过上限，冰色不至于太厚）；
---   2) 段内每一点 x：h(x) - yH ≤ (RIM_THICKNESS-1) / cosθ(x)
+--   2) 段内每一点 x：h(x) - yH ≤ (RIM_THICKNESS-1 + ICE_MAX_GAP) / cosθ(x)
 --      （雪缘板沿切线摆放，上下两条平行边的竖直截距 = 法向厚度 ÷ cosθ；陡坡竖直覆盖更深；
---       不满足就会在雪缘底边下露出冰色三角）。要求 yH ≥ max_x ( h(x) - (RIM_THICKNESS-1)/cosθ(x) )。
+--       超出这层厚度就会在雪缘底边下露出冰色，ICE_MAX_GAP 就是允许露出的那一点深度）。
 -- 冰块右端贴 h(xR)（顶边不高于雪面）。
 local function buildIceRects(x0)
   iceRects = {}
   local x1 = x0 + chunkW
   local xL = x0
-  local limit = RIM_THICKNESS - 1
+  local limit = RIM_THICKNESS - 1 + ICE_MAX_GAP
   while xL < x1 - 1e-6 do
     local hL = HeightAt(xL)
     local minY = hL - limit / math.cos(math.rad(SlopeDegAt(xL)))
@@ -711,10 +732,6 @@ local function beginFit(x0)
   startPrep(x0 + CHUNK_N * chunkW)
   fitStage = 'cols'
   script:EnableUpdate(true)
-end
-
-local function reportReady()
-  callScript(getParent(), 'ReportPoolReady', script.object.name)
 end
 
 local function updateEffects(dt)
@@ -849,6 +866,31 @@ function GetPlacedCounts()
   return out
 end
 
+-- FrontRoot 渲染顺序表轮到本块某层时调用：开始分帧建该层池（只在开局跑一次）
+function BuildRenderPool(layer, key)
+  if key == 'ice' then
+    -- 冰层容器与 TerrainChunk 同口径：尺寸 = 一屏宽（位置由 FrontRoot 每帧与块同步写）
+    iceCtl.sizeDeltaX = chunkW
+    buildStage = 'ice'
+  elseif key == 'rim' then
+    buildStage = 'rim'
+  else
+    enqueueEntityLayer(layer)
+    buildStage = 'ents'
+  end
+  script:EnableUpdate(true)
+end
+
+-- 全部渲染层建池完毕后由 FrontRoot 通知：标记就绪并触发首填
+function OnAllPoolsReady()
+  ready = true
+  if pendingX0 ~= nil then
+    local x0 = pendingX0
+    pendingX0 = nil
+    beginFit(x0)
+  end
+end
+
 function OnInit()
   chunkW = game.GetUICanvasSize()
   -- 里程缓坡窗口以跑图起点为原点，必须和路牌用同一个值（本脚本是独立沙箱，各设各的）
@@ -863,9 +905,10 @@ function OnInit()
   iceUsed, iceNext = 0, 1
   iceRects = {}
 
-  entityPools, entityPoolList, jobs, jobCursor = {}, {}, {}, 0
+  entityPools, entityPoolList, registryFetched = {}, {}, false
+  jobs, jobCursor = {}, 0
   viewJobs, viewCursor = {}, 0
-  bootPhase = 'cols'
+  buildStage = nil
   ready, pendingX0, fitStage = false, nil, nil
   activeEntities, effects = {}, {}
   summary = nil
@@ -875,33 +918,44 @@ function OnInit()
   prepStage, prepAcc, prepCursor, nextSummary = nil, nil, 0, nil
   lastBatch = 0
 
-  script:EnableUpdate(true)
+  -- 本块的冰层专用容器（名字表在 WorldConfig.Terrain.iceChunks，与 chunks 一一对应）
+  for i = 1, #T.chunks do
+    if T.chunks[i] == script.object.name then iceCtl = script.object.parent:GetChild(T.iceChunks[i]) end
+  end
+
+  -- OnInit 只向 FrontRoot 登记本块的地形渲染层（冰层 / 雪缘），不建控件，等主控按顺序表放行
+  local front = getParent()
+  local RL = W.RenderLayers
+  callScript(front, 'RegisterRender', RL.ICE, script, 'ice')
+  callScript(front, 'RegisterRender', RL.RIM, script, 'rim')
 end
 
 function OnUpdate(dt)
   updateEffects(dt)
 
-  if bootPhase == 'cols' then
-    if not spawnColumns() then return end
-    bootPhase = 'fetch'
-  end
-  if bootPhase == 'fetch' then
-    fetchRegistry()
-    bootPhase = 'ents'
-  end
-  if bootPhase == 'ents' then
-    if not spawnEntities() then return end
-    bootPhase = 'views'
-  end
-  if bootPhase == 'views' then
-    if not spawnViews() then return end
-    bootPhase = 'done'
-    ready = true
-    reportReady()
-    if pendingX0 ~= nil then
-      local x0 = pendingX0
-      pendingX0 = nil
-      beginFit(x0)
+  -- 开局按渲染顺序表建池（只在开局跑一次，每层建完调一次无参 NextLayer）
+  if buildStage ~= nil then
+    if buildStage == 'ice' then
+      if not spawnIce() then return end
+      buildStage = nil
+      script:EnableUpdate(false)
+      callScript(getParent(), 'NextLayer')
+      return
+    elseif buildStage == 'rim' then
+      if not spawnRim() then return end
+      buildStage = nil
+      script:EnableUpdate(false)
+      callScript(getParent(), 'NextLayer')
+      return
+    elseif buildStage == 'ents' then
+      if not spawnEntities() then return end
+      buildStage = 'views'
+    end
+    if buildStage == 'views' then
+      if not spawnViews() then return end
+      buildStage = nil
+      script:EnableUpdate(false)
+      callScript(getParent(), 'NextLayer')
       return
     end
   end

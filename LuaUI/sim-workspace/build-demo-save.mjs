@@ -175,6 +175,11 @@ const FRONT_CHILDREN = [
   containerNode('n14', 'TerrainChunk2', 1073741902, { scriptMappingIds: mountOf('n14') }),
   containerNode('n15', 'TerrainChunk3', 1073741903, { scriptMappingIds: mountOf('n15') }),
   containerNode('n26', 'TerrainChunk4', 1073741916, { scriptMappingIds: mountOf('n26') }),
+  // 冰层专用容器 ×4（不挂脚本，与 TerrainChunk1~4 一一对应；排在块之后 = 画在块下面）
+  containerNode('n40', 'IceChunk1', 1073741947),
+  containerNode('n41', 'IceChunk2', 1073741948),
+  containerNode('n42', 'IceChunk3', 1073741949),
+  containerNode('n43', 'IceChunk4', 1073741950),
   containerNode('n20', 'Character', 1073741910, { scriptMappingIds: mountOf('n20') }),
   containerNode('n21', 'Mgr_Ramp', 1073741911, { scriptMappingIds: mountOf('n21') }),
   containerNode('n22', 'Mgr_Rock', 1073741912, { scriptMappingIds: mountOf('n22') }),
@@ -390,11 +395,16 @@ function patchWorldConfigForDemo(src) {
     `$1anim = 'ramp', -- 模拟器专用：测试台没有跳台模板，退回拟合外观`
   )
   if (rampPatched === rockPatched) throw new Error('模拟器存档：未能把 Entities.Ramp 退回拟合外观')
-  const signPatched = rampPatched.replace(
+  const coinPatched = rampPatched.replace(
+    /(Coin\s*=\s*\{[\s\S]*?)template\s*=\s*\d+,[^\n]*/,
+    `$1anim = 'coin', -- 模拟器专用：测试台没有金币模板，退回拟合外观`
+  )
+  if (coinPatched === rampPatched) throw new Error('模拟器存档：未能把 Entities.Coin 退回拟合外观')
+  const signPatched = coinPatched.replace(
     /(Sign\s*=\s*\{[\s\S]*?)template\s*=\s*[^,\n]+,/,
     `$1template = ${SIGN_ART_TEMPLATE}, -- 模拟器测试模板（美术手动摆放）`
   )
-  if (signPatched === rampPatched) throw new Error('模拟器存档：未能把 Entities.Sign 切换到测试模板')
+  if (signPatched === coinPatched) throw new Error('模拟器存档：未能把 Entities.Sign 切换到测试模板')
   return signPatched
 }
 

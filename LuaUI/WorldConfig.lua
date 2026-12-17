@@ -34,7 +34,8 @@ M.Terrain = {
   rimThickness = 100, -- 雪缘层厚度（法向，px）：板从地表往下的厚度；调薄后屏下会露背景，后续由冰层补齐
   -- ===== 冰层（底层）：竖直矩形（不旋转），右上角贴该处 h(x)；列宽按区间落差自适应 =====
   -- 顶边藏在雪缘层白色覆盖里（不会从白板下面冒出来），向下一直拉到屏外。
-  iceMaxDist = 130,      -- 冰层顶边到雪面的最大竖直距离（px）：越大矩形越少，超过雪缘覆盖深度就会露冰
+  iceMaxDist = 300,     -- 冰层顶边到雪面的最大竖直距离（px）：越大矩形越少，超过雪缘覆盖深度就会露冰
+  iceMaxGap = 60,       -- 允许露出量（px）：雪缘底边之下可以露出多少冰色的竖直深度；越大冰层矩形越少越宽
   iceDepth = 3200,       -- 冰层向下拉长长度（px）：盖住最宽画布 + 58° 陡坡（≈1436/cos58° ≈ 2710）+ 余量
   iceMaxColumns = 48,    -- 单块冰层矩形池上限（最陡坡下约 20 块）
   iceColor = '84AAB7FF', -- 冰层颜色（rrggbbaa）
@@ -47,6 +48,9 @@ M.Terrain = {
   fitBootBatch = 80,     -- 启动期冻结状态首填批量（冻结期玩家看不到毛刺，尽快就绪）
   fitLeadRatio = 0.5,    -- 目标提前量：屏幕右缘进入本块前（或本块露出过半前）即已完成大半，留出 0.5 块安全余量
   chunks = { 'TerrainChunk1', 'TerrainChunk2', 'TerrainChunk3', 'TerrainChunk4' },
+  -- 每块地形一个冰层专用容器（与 chunks 一一对应，不挂脚本，排在 TerrainChunk 之后 = 画在块下面）：
+  -- 跨块覆盖顺序由编辑器里容器的固定先后决定；块内层级（雪缘/实体）仍由全局渲染顺序表定建池先后。
+  iceChunks = { 'IceChunk1', 'IceChunk2', 'IceChunk3', 'IceChunk4' },
   playerAnchorX = -0.25, -- 玩家在画布水平锚点（左偏 25%，右侧留 75% 前瞻视野）
   surfaceOffset = 0,     -- 玩家脚下地表相对画布中心的垂直偏移
   -- 视野判定的左右额外余量（世界 px）：算出的可视边界再往外扩这么多，块才判"出屏"。
@@ -201,9 +205,28 @@ M.Miles.FlatLevels = {
 -- ⚠️ 全局上限在回绕决策时**先到先得**：先回绕的块把它占满，后回绕的块这一轮就没份 ⇒
 --    块与块之间疏密不均是设计，不是失误（实体跟着地形块生灭，详见 技术文档/渲染编排.md §八）。
 --    想让某实体「每块必有」：全局上限设成 ≥ 块池位 × 块数（或干脆不写 = 不限），再用块池位限量。
+-- ===== 全局渲染顺序表（建池顺序 = 绘制层序，从底到顶；只在开局跑一次）=====
+-- 层号越小越先建、画在越下面；新增实体/层只改这张表，不动 FrontRoot 推进逻辑。
+M.RenderLayers = {
+  TREE = 1,     -- 树（未做，占位）
+  SIGN = 2,     -- 路牌（在地形之下，立柱自然被雪遮住，不再用 behindTerrain / SetAsFirstSibling）
+  RAMP = 3,     -- 跳台（紧随路牌吸取：路牌要显示在跳台之后）
+  ICE = 4,      -- 冰层
+  RIM = 5,      -- 雪缘
+  BODY = 6,     -- 雪身（未做，占位）
+  COIN = 7,     -- 金币
+  CHAR = 8,     -- 角色
+  ROCK = 9,     -- 石头
+  ROCK_FX = 10, -- 碎石特效（块内一次性特效）
+  MOUNT = 11,   -- 坐骑（动态实体，穿过石头和跳台，画在最上）
+  STRESS = 12,  -- 压测实体（仅压测存档用，平时无参与者自动跳过）
+}
+M.RenderLayerCount = 12
+
 M.Entities = {
   Ramp = {
     id = 'ramp',
+    renderLayer = M.RenderLayers.RAMP,
     maxPerChunk = 3,
     globalMax = 3,     -- 跨全部地形块；回绕时先决策的块先占满，后决策的块本轮没份
     spawnChance = 1.0, -- 1.0 = 本块必出跳台；全场总数仍受 globalMax 限制（跨块先到先得）
@@ -221,6 +244,7 @@ M.Entities = {
   },
   Rock = {
     id = 'rock',
+    renderLayer = M.RenderLayers.ROCK,
     maxPerChunk = 4,
     globalMax = 2,     -- 跨全部地形块：全场同时最多 2 块；回绕时先决策的块先占满，后决策的块本轮没份
     spawnChance = 0.8, -- 投放概率：本块有 80% 概率出石头（出几块再由生成函数按间距铺）
@@ -236,6 +260,7 @@ M.Entities = {
   -- 金币：密度由 spawnChance / 每块组数 / 每组颗数 / 段间 60 米共同决定；
   -- 池位（maxPerChunk / globalMax）只是上限，不追求填满，也不参与密度计算。
   Coin = {
+    renderLayer = M.RenderLayers.COIN,
     id = 'coin',
     maxPerChunk = 72,      -- 单块上限（只当上限，不追求填满；按 60 米段间距，一块通常只放得下 1–2 段）
     globalMax = 288,       -- = maxPerChunk × 4：4 块同时在场才不至于互相抢名额（详见渲染编排 §八）
@@ -260,6 +285,7 @@ M.Entities = {
   },
   Penguin = {
     id = 'penguin',
+    renderLayer = M.RenderLayers.MOUNT,
     isDynamic = true,  -- 动态实体：直挂 FrontRoot 对象池，与角色共用物理步进，穿过所有固定实体
     maxActive = 4,     -- 同屏动态池容量（出左屏自动隐藏入池）
     globalMax = 1,     -- 全局上限：全场同时只算 1 份（角色正骑着的也算这一份 ⇒ 踩着企鹅时不再刷野生企鹅）
@@ -281,6 +307,7 @@ M.Entities = {
   },
   RockFx = {
     id = 'rock_fx',
+    renderLayer = M.RenderLayers.ROCK_FX,
     maxPerChunk = 1, -- 一次性特效单块容量 = 1
     duration = 0.45,
     width = 96,
@@ -290,6 +317,7 @@ M.Entities = {
   -- 里程路牌：位置由里程算（不吃概率 / 间距 / 哈希），撞一次只受击一次、牌子常驻
   Sign = {
     id = 'sign',
+    renderLayer = M.RenderLayers.SIGN,
     width = 150,          -- 碰撞箱 = 牌面尺寸（立柱不参与碰撞）
     height = 64,
     centerHeight = 260,   -- 牌面中心离地高度（px）：牌面底边 98，高于角色/坐骑箱在任何坡度下的顶边（最坏约 91）⇒ 站地面永远从下方滑过
@@ -301,6 +329,7 @@ M.Entities = {
   -- 它不走地形生成，只在每块地形上摆一个占位块，纯粹用来压"投放决策 + 生成函数"这条链的吞吐。
   Stress = {
     id = 'stress',
+    renderLayer = M.RenderLayers.STRESS,
     maxPerChunk = 1,
     globalMax = 2,     -- 每种 stress 实体全场最多 2 份（压力测试里断言上限是否被正确限制）
     spawnChance = 0.6, -- 投放概率（用来同时测"概率是否生效、数量是否达 0"）

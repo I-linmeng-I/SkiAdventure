@@ -8,6 +8,7 @@ local E = W.Entities.RockFx
 
 local CONFIG = {
     id = E.id,
+    renderLayer = E.renderLayer,
     anim = E.anim, -- 外观数据键（AnimBaked.lua 里的项）
     maxPerChunk = E.maxPerChunk,
     hasCollider = false,

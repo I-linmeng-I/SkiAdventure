@@ -19,6 +19,7 @@ local PX = W.Distance.pxPerMeter
 
 local CONFIG = {
     id = E.id,
+    renderLayer = E.renderLayer,
     anim = E.anim,         -- 外观数据键（AnimBaked.lua 里的项）
     template = E.template, -- 客户端控件模板索引（美术手动摆放；与 anim 互斥）
     maxPerChunk = E.maxPerChunk,

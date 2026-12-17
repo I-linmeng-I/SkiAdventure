@@ -21,6 +21,7 @@ local function config()
     myId, myIndex = idFromName(script.object.name)
     cfgCache = {
         id = myId,
+        renderLayer = BASE.renderLayer,
         anim = BASE.anim, -- 压测实体借用石头外观
         maxPerChunk = BASE.maxPerChunk,
         globalMax = BASE.globalMax,

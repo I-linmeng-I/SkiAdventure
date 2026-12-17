@@ -7,33 +7,49 @@ local PixelView = require('PixelView')
 local DEF = require('AnimBaked').char
 
 local BUILD_BATCH = 32 -- 每帧最多建几个槽位（InstantiateClientUIControl ≈ 92~150µs/个）
+local CHUNK_N = #WC.Terrain.chunks
 
 local view = nil
+local building = false
 local ready = false
-local reported = false
 
--- 汇报建池完成（FrontRoot 靠凑满 ReadyTargetCount 个名字解冻，漏报会一直冻结）
-local function reportOnce()
-    if reported then return end
-    reported = true
-    WC.GetScript(script.object.parent, 'FrontLayer/FrontRoot'):Invoke('ReportPoolReady', script.object.name)
+-- 建完后连续调 Chunk 数量次 NextLayer()，把 FrontRoot 的层计数器减到 0
+local function finishBuild()
+    local front = WC.GetScript(script.object.parent, 'FrontLayer/FrontRoot')
+    for _ = 1, CHUNK_N do
+        front:Invoke('NextLayer')
+    end
 end
 
 function OnInit()
-    script:EnableUpdate(true)
-    -- 角色容器的中心就是画布原点（脚底中心），所以不额外偏移
+    -- 角色容器的中心就是画布原点（脚底中心），所以不额外偏移；OnInit 只注册、不建池
     view = PixelView.new(script.object, DEF, 0, 0)
     view:setAction(WC.Character.action)
+    building = false
+    ready = false
+    local front = WC.GetScript(script.object.parent, 'FrontLayer/FrontRoot')
+    front:Invoke('RegisterRender', WC.RenderLayers.CHAR, script, 'char')
+end
+
+-- FrontRoot 渲染顺序表轮到角色层时调用：开始分帧建角色像素池（只跑一次）
+function BuildRenderPool(layer, key)
+    building = true
+    script:EnableUpdate(true)
 end
 
 function OnUpdate(dt)
-    if not ready then
+    if building then
         if not view:step(BUILD_BATCH) then return end
+        building = false
         ready = true
         view:apply() -- 建满后补一次写入
         local _, built, n = view:state()
         print(string.format('[ANIM] 池建满 %d / %d', built, n))
-        reportOnce()
+        finishBuild()
+    end
+    if not ready then
+        script:EnableUpdate(false)
+        return
     end
     if view:static() then
         script:EnableUpdate(false) -- 单帧动作：不注册帧更新
@@ -50,7 +66,7 @@ function SetAction(name)
     view:setAction(name)
     local next_ = view:state()
     if next_ ~= prev then print(string.format('[ANIM] 动作 %s → %s', prev, next_)) end
-    if not view:static() then script:EnableUpdate(true) end
+    if ready and not view:static() then script:EnableUpdate(true) end
 end
 
 -- 供测试 / 调试：当前动作名与槽位状态

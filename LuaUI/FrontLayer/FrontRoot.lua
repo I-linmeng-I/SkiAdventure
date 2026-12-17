@@ -104,11 +104,17 @@ end
 local tempAccels = {}   -- { { ax, ay }, ... }
 local tempImpulses = {} -- { { dvx, dvy }, ... }
 
--- ===== 建池就绪 / 瞬变事件 / 实体注册表 =====
-local readyNames = {}
-local readyCount = 0
+-- ===== 瞬变事件 / 实体注册表 / 全局渲染顺序表 =====
+-- 渲染顺序表只在游戏开局跑一次：所有需要建池的脚本 OnInit 只登记，FrontRoot 按层号逐层放行；
+-- 每层计数器初值 = CHUNK_N，参与者建完调无参 NextLayer() 减 1，归零启动下一层。
 local transientEvents = {}
 local registry = {}
+local renderBuckets = {} -- layer -> { { handle, key }, ... }
+local renderStarted = false
+local renderDone = false
+local curLayer = 0
+local layerRemain = 0
+local buildingDyn = false -- 当前是否轮到 FrontRoot 自己建动态坐骑层（MOUNT）
 
 -- ===== 环境黑板②：场上实体激活数量 + 每种实体的跨块全局上限 =====
 -- 口径 = 此刻真正在场且已激活的份数（含角色骑着的坐骑），不是对象池里建了几个控件。
@@ -209,6 +215,8 @@ local function placeChunks()
         local c = chunks[i]
         c.ctl.anchoredPositionX = c.x0 + chunkW * 0.5 - scroll
         c.ctl.anchoredPositionY = y
+        c.iceCtl.anchoredPositionX = c.ctl.anchoredPositionX
+        c.iceCtl.anchoredPositionY = y
         if c.fit == nil then c.fit = WC.GetScript(c.ctl, 'FrontLayer/TerrainChunk') end
         if c.fitted then
             if c.x0 + chunkW < viewLeft then
@@ -720,6 +728,95 @@ local function stepDynamicEntities(dt)
     end
 end
 
+-- ===== 全局渲染顺序表推进（只在开局跑一次）=====
+
+-- 启动下一层（跳过空桶）；全部层走完后通知 4 块就绪并解冻
+local function startNextLayer()
+    while curLayer < WC.RenderLayerCount do
+        curLayer = curLayer + 1
+        local bucket = renderBuckets[curLayer]
+        if bucket ~= nil and #bucket > 0 then
+            layerRemain = CHUNK_N
+            print(string.format('[FRONT] 渲染顺序表 → 启动第 %d 层（参与者 %d）', curLayer, #bucket))
+            if curLayer == WC.RenderLayers.MOUNT then
+                buildingDyn = true
+            else
+                for i = 1, #bucket do
+                    local entry = bucket[i]
+                    entry.handle:Invoke('BuildRenderPool', curLayer, entry.key)
+                end
+            end
+            return
+        end
+    end
+    -- 所有层全部建完（只在开局触发一次）
+    renderDone = true
+    for i = 1, #chunks do
+        local c = chunks[i]
+        if c.fit == nil then c.fit = WC.GetScript(c.ctl, 'FrontLayer/TerrainChunk') end
+        c.fit:Invoke('OnAllPoolsReady')
+    end
+    callGlobal('SetFrozen', false) -- 解冻的真相在 GlobalRoot，本地只同步镜像
+    gFrozen = false
+    print('[FRONT] 渲染顺序表全部建池完成，自动解冻开始滑行')
+end
+
+-- 第一帧 OnUpdate 时所有子脚本 OnInit 均已结束：把静态/动态 EntityMgr 汇总进对应层桶
+local function finalizeRenderBuckets()
+    for i = 1, #chunks do
+        local c = chunks[i]
+        if c.fit == nil then c.fit = WC.GetScript(c.ctl, 'FrontLayer/TerrainChunk') end
+    end
+    local seenStaticLayer = {}
+    for i = 1, #registry do
+        local cfg = registry[i].config
+        local layer = cfg.renderLayer
+        if layer ~= nil then
+            if cfg.isDynamic == true then
+                if renderBuckets[layer] == nil then renderBuckets[layer] = {} end
+                if #renderBuckets[layer] == 0 then
+                    renderBuckets[layer][1] = { handle = script, key = 'mount' }
+                end
+            elseif not seenStaticLayer[layer] then
+                seenStaticLayer[layer] = true
+                if renderBuckets[layer] == nil then renderBuckets[layer] = {} end
+                local bucket = renderBuckets[layer]
+                for ci = 1, #chunks do
+                    bucket[#bucket + 1] = { handle = chunks[ci].fit, key = 'entity' }
+                end
+            end
+        end
+    end
+end
+
+-- 动态坐骑层（MOUNT）分帧建池：全部槽位 + 像素槽位建满后连续调 CHUNK_N 次 NextLayer()
+local function stepBuildDynPools()
+    local allDone = true
+    for pIdx = 1, #dynPools do
+        local pool = dynPools[pIdx]
+        ensureDynPoolSlots(pool)
+        if not pool.built then allDone = false end
+    end
+    buildDynViews(T.viewSpawnBatch)
+    if allDone then
+        for pIdx = 1, #dynPools do
+            local slots = dynPools[pIdx].slots
+            for sIdx = 1, #slots do
+                if not slots[sIdx].view:builtAll() then
+                    allDone = false
+                    break
+                end
+            end
+            if not allDone then break end
+        end
+    end
+    if not allDone then return end
+    buildingDyn = false
+    for _ = 1, CHUNK_N do
+        NextLayer()
+    end
+end
+
 function OnInit()
     script:EnableUpdate(true)
     chunkW = game.GetUICanvasSize()
@@ -731,13 +828,27 @@ function OnInit()
         local ctl = script.object:GetChild(T.chunks[i])
         ctl.sizeDeltaX = chunkW
         -- 起始覆盖画布中心两侧：x0 = -W, 0, W, 2W
-        chunks[i] = { ctl = ctl, fit = nil, x0 = (i - 2) * chunkW, fitted = false }
+        chunks[i] = {
+            ctl = ctl,
+            iceCtl = script.object:GetChild(T.iceChunks[i]),
+            fit = nil,
+            x0 = (i - 2) * chunkW,
+            fitted = false,
+        }
     end
 end
 
 function OnUpdate(dt)
     playerBody.worldX = scroll + chunkW * T.playerAnchorX
     syncGlobal()    -- 冻结与计时取自上层的 GlobalRoot
+    if not renderStarted then
+        finalizeRenderBuckets()
+        renderStarted = true
+        startNextLayer()
+    end
+    if buildingDyn then
+        stepBuildDynPools()
+    end
     if gFrozen then -- 冻结期间仍要定位 4 块并触发首次 Fit（建池与首填不能等解冻）
         groundY = HeightAt(playerBody.worldX)
         slopeDeg = SlopeDegAt(playerBody.worldX)
@@ -928,17 +1039,19 @@ function DumpEntityCounts()
     print(string.format('[COUNT] x0=%.0f %s', scroll, table.concat(parts, ' ')))
 end
 
--- 汇报建池完成：按名字去重计数，报齐自动解冻
-function ReportPoolReady(name)
-    if readyNames[name] then return end
-    readyNames[name] = true
-    readyCount = readyCount + 1
-    print(string.format('[FRONT] 建池汇报 %s (%d/%d)', tostring(name), readyCount, WC.ReadyTargetCount))
-    if readyCount >= WC.ReadyTargetCount then
-        callGlobal('SetFrozen', false) -- 解冻的真相在 GlobalRoot，本地只同步镜像
-        gFrozen = false
-        print(string.format('[FRONT] 建池报齐(%d/%d)，自动解冻开始滑行', readyCount, WC.ReadyTargetCount))
-    end
+-- 登记渲染参与者（OnInit 里调用，按层号直接放进对应桶，不排序）
+function RegisterRender(layer, handle, key)
+    if renderBuckets[layer] == nil then renderBuckets[layer] = {} end
+    local bucket = renderBuckets[layer]
+    bucket[#bucket + 1] = { handle = handle, key = key }
+end
+
+-- 无参回调：当前层一名参与者建池完成 → 计数器减 1，归零立刻启动下一层
+function NextLayer()
+    if renderDone then return end
+    layerRemain = layerRemain - 1
+    if layerRemain > 0 then return end
+    startNextLayer()
 end
 
 -- 玩家输入（同步 Invoke 分发）：未冻结 + 在地上 + 冷却结束 → 起跳
