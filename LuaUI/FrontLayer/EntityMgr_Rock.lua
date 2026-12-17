@@ -74,5 +74,5 @@ function OnCollide(chunkObj, ctrl, collider, data, cx, cy, topCos)
     local chunk = chunkObj:GetScripts()[1]
     chunk:Invoke('PlayChunkEffect', 'rock_fx', cx, cy + 20)
     local ch = W.GetScript(chunkObj.parent:GetChild('Character'), 'FrontLayer/Character')
-    ch:Invoke('OnEntityInteract', 'hit_rock', data, topCos)
+    ch:Invoke('OnEntityInteract', 'hit_rock', data, topCos, E.fallDeg)
 end

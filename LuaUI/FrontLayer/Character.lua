@@ -13,6 +13,7 @@ local VISUAL_PATH = 'FrontLayer/PixelPlayer' -- 同容器上的动画脚本（�
 -- ===== 私有状态（不暴露写接口）=====
 local pressed = false
 local rotDeg = 0     -- 当前旋转角（逆时针为正，度）
+local fallDeg = nil  -- 撞到实体后要倒到的角度（度）；nil = 正常朝合力方向转
 local flipAccum = 0  -- 空中累计旋转角（满 360° 折一次空翻）
 local flipCount = 0  -- 空翻计数（落地清零）
 local mountMask = 0  -- 坐骑位掩码
@@ -107,6 +108,7 @@ function OnUpdate(dt)
     if frozen then return end
 
     if not grounded and pressed then
+        fallDeg = nil -- 起跳 / 空翻 = 起身，摔倒目标作废
         -- 空中按住：后空翻，每满 360° 记一次空翻（纯表现，不影响速度）
         local delta = P.flipSpeedDeg * dt
         rotDeg = rotDeg + delta
@@ -117,9 +119,12 @@ function OnUpdate(dt)
             print(string.format('[CHAR] 完成空翻 x%d！', flipCount))
         end
     else
-        -- 转向：朝合力方向限幅旋转，永远不越过目标（是否加速由环境主控按对齐门槛决定）
+        -- 转向：朝目标方向限幅旋转，永远不越过目标（是否加速由环境主控按对齐门槛决定）
+        -- 有摔倒目标（fallDeg）就先朝它转，转到后归零，下一帧自动继续朝合力方向转
         local step = P.turnDegPerSec * dt
-        local diff = normDeg(forceDeg - rotDeg)
+        local target = fallDeg or forceDeg
+        local diff = normDeg(target - rotDeg)
+        if fallDeg ~= nil and math.abs(diff) <= step then fallDeg = nil end
         if diff > step then diff = step elseif diff < -step then diff = -step end
         rotDeg = normDeg(rotDeg + diff)
         if grounded then flipCount, flipAccum = 0, 0 end
@@ -176,7 +181,7 @@ end
 
 -- 实体交互入口：撞障碍（石头 / 路牌）/ 拾取坐骑（payload = 坐骑位）
 -- topCos = 接触法线与该实体顶面法线的余弦（判踩顶用）
-function OnEntityInteract(evtType, payload, topCos)
+function OnEntityInteract(evtType, payload, topCos, fallDegArg)
     local hitName = nil
     if evtType == 'hit_rock' then
         hitName = '石头'
@@ -201,7 +206,10 @@ function OnEntityInteract(evtType, payload, topCos)
             callFront('ApplyImpulse', P.rockBounceVx, P.rockBounceVy)
             callFront('ApplyReward', 'rock_safe', 'mount')
         else
-            -- 没坐骑：走唯一惩罚函数（强度 = 配置固定值，与朝向无关）
+            -- 没坐骑：惩罚 = 两件独立的事
+            --   ① 速度惩罚（唯一入口，速度住在环境主控那边）
+            --   ② 姿态惩罚（表现层自己的 fallDeg，相对当前朝向转过去）
+            if fallDegArg ~= nil and fallDegArg ~= 0 then fallDeg = normDeg(rotDeg + fallDegArg) end
             print(string.format('[CHAR] 撞%s → 施加固定惩罚 %.2f', hitName, P.penaltyOnRock))
             callFront('ApplyCollisionPenalty')
             callFront('ApplyReward', 'crash')

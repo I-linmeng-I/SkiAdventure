@@ -36,15 +36,21 @@ local ICE_MAX_GAP = T.iceMaxGap      -- 允许在雪缘底边之下露出的冰�
 -- 注意这是乘色：最终颜色 = 图 × 该色，所以图本身必须是白色/中性色才能得到准确颜色。
 local RIM_COLOR = Color.FromRGBA(0xFF, 0xFF, 0xFF, 255)
 local ICE_COLOR = parseColor(T.iceColor)
+local SNOW_COL_W = T.snowColWidth            -- 雪身列宽（水平步进）
+local SNOW_WIDTH_OVERLAP = T.snowWidthOverlap -- 雪身宽度 = 列宽 + 这个数（px）
+local SNOW_SINK = T.snowSink                 -- 雪身顶边沿地表法向下沉的量（px）
+local SNOW_DEPTH = T.snowDepth               -- 雪身渐变高度（px，竖直，固定）
+local SNOW_COLOR = parseColor(T.snowColor)
 
 -- ===== 状态 =====
 local chunkW = 1600
 local colW = T.colWidth
 local left = -800
 local colPool, colCount, colCursor = {}, 0, 0
+local bodyPool, bodyCount, bodyCursor = {}, 0, 0
 local icePool, iceCount, iceCursor = {}, 0, 0
 local iceUsed = 0         -- 本段实际用到的冰层矩形数（收尾时隐藏多余槽位）
-local iceCtl = nil       -- 本块的冰层专用容器 IceChunkN（OnInit 按名字取；位置由 FrontRoot 每帧写）
+local iceCtl = nil        -- 本块的冰层专用容器 IceChunkN（OnInit 按名字取；位置由 FrontRoot 每帧写）
 
 local entityPools = {}    -- mgrId -> { mgrId, mgrHandle, cfg, anim, template, max, w, h, hasCollider, oneShot, isRamp, isFx, duration, renderLayer, visual, views, collider }
 local entityPoolList = {} -- 建池 / 回填的遍历顺序
@@ -53,7 +59,7 @@ local jobs = {}           -- 当前渲染层的分帧建控任务 { pool, slot, 
 local jobCursor = 0
 local viewJobs = {}       -- 当前渲染层的待建像素槽位 View 列表
 local viewCursor = 0
-local buildStage = nil    -- nil | 'ice' | 'rim' | 'ents' | 'views'（只在开局按渲染顺序表跑一次）
+local buildStage = nil    -- nil | 'ice' | 'rim' | 'body' | 'ents' | 'views'（只在开局按渲染顺序表跑一次）
 
 local ready = false
 local pendingX0 = nil
@@ -180,12 +186,12 @@ local function normalize(e)
     duration = cfg.duration,
     hasCollider = cfg.hasCollider,
     oneShot = cfg.oneShot,
-    hitOnce = cfg.hitOnce,             -- 撞一次就失效但留在场上（路牌）
-    upright = cfg.upright,             -- 世界竖直摆放：不贴坡旋转（牌面高度恒定，地面滑行永远从下面过）
-    textPath = cfg.textPath,           -- 模板实体显形时要写一次文字的子控件路径
+    hitOnce = cfg.hitOnce,         -- 撞一次就失效但留在场上（路牌）
+    upright = cfg.upright,         -- 世界竖直摆放：不贴坡旋转（牌面高度恒定，地面滑行永远从下面过）
+    textPath = cfg.textPath,       -- 模板实体显形时要写一次文字的子控件路径
     isRamp = cfg.isRamp,
-    batch = cfg.batch or 1,            -- 生成批次：缺省第一批（石头/告示板=1，跳台=2，金币=3）
-    renderLayer = cfg.renderLayer,     -- 全局渲染顺序表层号（由 FrontRoot 逐层放行建池）
+    batch = cfg.batch or 1,        -- 生成批次：缺省第一批（石头/告示板=1，跳台=2，金币=3）
+    renderLayer = cfg.renderLayer, -- 全局渲染顺序表层号（由 FrontRoot 逐层放行建池）
     visual = {},
     views = {},
     collider = {},
@@ -274,6 +280,33 @@ local function spawnRim()
     n = n + 1
   end
   return colCursor >= colCount
+end
+
+-- 雪身层：竖直渐变板，永远不旋转（半透明渐变沿切线倾斜会凹坑漏缝、凸坑叠色）。
+-- 宽度 = 列宽 + 重叠量（贴图左右各 1px 透明，靠越界压住）；高度在回填时按坡度动态写（法向 ÷cosθ）。
+local function setupBody(c, i)
+  c:SetActive(true)
+  c:SetPivot(0.5, 1) -- 顶边中点：anchoredPositionY 就是板顶边高度
+  c.sizeDeltaX = SNOW_COL_W + SNOW_WIDTH_OVERLAP
+  c.sizeDeltaY = SNOW_DEPTH
+  c.anchoredPositionX = left + (i - 0.5) * SNOW_COL_W
+  c.anchoredPositionY = OFFSCREEN
+  c:SetImage(Enum.ImageSource.StaticReference, TPL.SnowGradient)
+  c.imageColor = SNOW_COLOR
+  c:SetVisible(true)
+end
+
+-- 分帧建雪身层池（由渲染顺序表 BODY 层触发，只跑一次）
+local function spawnBody()
+  local n = 0
+  while bodyCursor < bodyCount and n < T.spawnBatch do
+    bodyCursor = bodyCursor + 1
+    local c = game.InstantiateClientUIControl(TPL.Rect, script.object)
+    bodyPool[bodyCursor] = c
+    setupBody(c, bodyCursor)
+    n = n + 1
+  end
+  return bodyCursor >= bodyCount
 end
 
 local function spawnEntities()
@@ -611,6 +644,7 @@ end
 
 local iceRects = {} -- 本段冰层布局（决策数据）：{ xL, xR, yH }
 local iceNext = 1   -- 下一个待落位的冰层矩形下标
+local bodyNext = 1  -- 下一个待落位的雪身列下标（列宽与雪缘列宽不同，单独计数）
 
 -- 本段冰层布局：贪心切分。每段同时满足两条约束：
 --   1) 段内落差 ≤ ICE_MAX_DIST（冰块顶边到雪面的竖直距离不超过上限，冰色不至于太厚）；
@@ -691,6 +725,19 @@ local function fitColumns(dt)
     placeIce(iceRects[iceNext])
   end
 
+  -- 雪身层：竖直板不旋转；下沉量与高度都按地表法向定义，÷cosθ 换算成竖直量（陡坡自动更沉更长）
+  -- +高度/64 补偿渐变图第 0 行全透明（64 行里占 1 行）
+  while bodyNext <= bodyCount do
+    local cx = fitX0 + (bodyNext - 0.5) * SNOW_COL_W
+    if cx > frontier + 1e-6 then break end
+    local b = bodyPool[bodyNext]
+    local cos = math.cos(math.rad(SlopeDegAt(cx)))
+    local bodyH = SNOW_DEPTH / cos
+    b.sizeDeltaY = bodyH
+    b.anchoredPositionY = HeightAt(cx) - SNOW_SINK / cos + bodyH / 64
+    bodyNext = bodyNext + 1
+  end
+
   -- 同一帧里：本帧铺好的这部分地形上，凡清单里有实体落在这个 x 区间就当场兑现显形
   -- （先列后实体 ⇒ 地形与实体同批出现，不会出现"地形出了、实体隔几帧才蹦出来"）
   local placed = materializeUpTo(fitX0 + fitCursor * colW)
@@ -717,6 +764,7 @@ local function beginFit(x0)
   fitCursor = 0
   lastBatch = 0 -- 新一段回填：档位重新起算（首帧会把档位打出来）
   -- 冰层复位：隐藏上一段的全部冰层槽位，重新切分本段布局
+  bodyNext = 1 -- 雪身列随回填逐列覆盖（池不重建、不隐藏，与雪缘同逻辑）
   iceUsed, iceNext = 0, 1
   for i = 1, iceCount do
     icePool[i]:SetVisible(false)
@@ -874,6 +922,8 @@ function BuildRenderPool(layer, key)
     buildStage = 'ice'
   elseif key == 'rim' then
     buildStage = 'rim'
+  elseif key == 'body' then
+    buildStage = 'body'
   else
     enqueueEntityLayer(layer)
     buildStage = 'ents'
@@ -900,6 +950,9 @@ function OnInit()
   left = -chunkW * 0.5
   colCount = math.ceil(chunkW / colW)
   colPool, colCursor = {}, 0
+  bodyCount = math.ceil(chunkW / SNOW_COL_W)
+  bodyPool, bodyCursor = {}, 0
+  bodyNext = 1
   iceCount = T.iceMaxColumns
   icePool, iceCursor = {}, 0
   iceUsed, iceNext = 0, 1
@@ -928,6 +981,7 @@ function OnInit()
   local RL = W.RenderLayers
   callScript(front, 'RegisterRender', RL.ICE, script, 'ice')
   callScript(front, 'RegisterRender', RL.RIM, script, 'rim')
+  callScript(front, 'RegisterRender', RL.BODY, script, 'body')
 end
 
 function OnUpdate(dt)
@@ -943,6 +997,12 @@ function OnUpdate(dt)
       return
     elseif buildStage == 'rim' then
       if not spawnRim() then return end
+      buildStage = nil
+      script:EnableUpdate(false)
+      callScript(getParent(), 'NextLayer')
+      return
+    elseif buildStage == 'body' then
+      if not spawnBody() then return end
       buildStage = nil
       script:EnableUpdate(false)
       callScript(getParent(), 'NextLayer')

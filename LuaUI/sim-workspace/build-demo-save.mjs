@@ -251,8 +251,20 @@ const rockArtTemplate = makeNode({
   giaInfoIndex: 10,
   layout: center(64, 50),
   children: [
-    imageRectNode('n31', '石头主体', 1073741867, 11, { w: 40, h: 30, x: 0, y: -10, color: 0xff78808a }),
-    imageRectNode('n32', '石头高光', 1073741868, 12, { w: 24, h: 20, x: 10, y: 5, color: 0xff5a626b })
+    imageRectNode('n31', '石头主体', 1073741867, 11, {
+      w: 40,
+      h: 30,
+      x: 0,
+      y: -10,
+      color: 0xff78808a
+    }),
+    imageRectNode('n32', '石头高光', 1073741868, 12, {
+      w: 24,
+      h: 20,
+      x: 10,
+      y: 5,
+      color: 0xff5a626b
+    })
   ],
   fields: {
     isolateNavigation: false,
@@ -297,8 +309,20 @@ const signArtTemplate = makeNode({
       }
     }),
     imageRectNode('n34', '牌面', 1073741870, 14, { w: 150, h: 64, color: 0xff3a2519 }),
-    imageRectNode('n35', '立柱左', 1073741871, 15, { w: 10, h: 248, x: -60, y: -156, color: 0xff5a3d24 }),
-    imageRectNode('n36', '立柱右', 1073741872, 16, { w: 10, h: 248, x: 60, y: -156, color: 0xff5a3d24 })
+    imageRectNode('n35', '立柱左', 1073741871, 15, {
+      w: 10,
+      h: 248,
+      x: -60,
+      y: -156,
+      color: 0xff5a3d24
+    }),
+    imageRectNode('n36', '立柱右', 1073741872, 16, {
+      w: 10,
+      h: 248,
+      x: 60,
+      y: -156,
+      color: 0xff5a3d24
+    })
   ],
   fields: {
     isolateNavigation: false,
@@ -404,7 +428,8 @@ function patchWorldConfigForDemo(src) {
     /(Sign\s*=\s*\{[\s\S]*?)template\s*=\s*[^,\n]+,/,
     `$1template = ${SIGN_ART_TEMPLATE}, -- 模拟器测试模板（美术手动摆放）`
   )
-  if (signPatched === coinPatched) throw new Error('模拟器存档：未能把 Entities.Sign 切换到测试模板')
+  if (signPatched === coinPatched)
+    throw new Error('模拟器存档：未能把 Entities.Sign 切换到测试模板')
   return signPatched
 }
 
@@ -465,7 +490,8 @@ console.log(`已写入 ${SAVE_PATH}`)
 console.log(
   `  服务端节点 ${trees.server.size} 个 / 客户端模板 ${trees.client.size} 个 / 脚本 ${save.assets.scripts.length} 条`
 )
-if (STRESS_N > 0) console.log(`  压力测试实体 ${STRESS_N} 个（Mgr_Stress1..${STRESS_N} → 各自独立种类标识）`)
+if (STRESS_N > 0)
+  console.log(`  压力测试实体 ${STRESS_N} 个（Mgr_Stress1..${STRESS_N} → 各自独立种类标识）`)
 console.log(
   `  手动摆放模板：石头 → ${ROCK_ART_TEMPLATE}，里程路牌 → ${SIGN_ART_TEMPLATE}；跳台退回拟合外观（测试台无跳台模板）`
 )
