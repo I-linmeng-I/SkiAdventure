@@ -19,7 +19,7 @@ local SurfaceNormalAt = W.SurfaceNormalAt
 local SatHit = W.SatHit
 local BuildOBB = W.BuildOBB
 
-local OFFSCREEN = 1e6                -- 建池期板的临时 y：远在画外，首次回填后才有真值
+local OFFSCREEN = 1e6 -- 建池期板的临时 y：远在画外，首次回填后才有真值
 
 local function parseColor(hex)
   return Color.FromRGBA(tonumber(string.sub(hex, 1, 2), 16), tonumber(string.sub(hex, 3, 4), 16),
@@ -41,7 +41,7 @@ local colW = T.colWidth
 local left = -800
 local colPool, colCount, colCursor = {}, 0, 0
 local icePool, iceCount, iceCursor = {}, 0, 0
-local iceUsed = 0   -- 本段实际用到的冰层矩形数（收尾时隐藏多余槽位）
+local iceUsed = 0         -- 本段实际用到的冰层矩形数（收尾时隐藏多余槽位）
 
 local entityPools = {}    -- mgrId -> { mgrId, mgrHandle, cfg, anim, template, max, w, h, hasCollider, oneShot, isRamp, isFx, duration, visual, views, collider }
 local entityPoolList = {} -- 建池 / 回填的遍历顺序
@@ -93,7 +93,7 @@ local function newSummary(x0)
   return {
     x0 = x0,
     x1 = x0 + chunkW,
-    originX = chunkW * T.playerAnchorX,     -- 跑图起点世界 x：按里程算位置的实体（路牌）以它为原点
+    originX = chunkW * T.playerAnchorX, -- 跑图起点世界 x：按里程算位置的实体（路牌）以它为原点
     avgSlopeDeg = 0,
     maxSlopeDeg = 0,
     maxSlopeX = x0,
@@ -168,7 +168,7 @@ local function normalize(e)
     mgrHandle = e.handle,
     cfg = cfg,
     anim = cfg.anim,
-    template = cfg.template,     -- 美术手动摆好的客户端控件模板索引（与 anim 互斥）
+    template = cfg.template, -- 美术手动摆好的客户端控件模板索引（与 anim 互斥）
     max = cfg.maxPerChunk,
     w = cfg.width,
     h = cfg.height,
@@ -176,12 +176,12 @@ local function normalize(e)
     duration = cfg.duration,
     hasCollider = cfg.hasCollider,
     oneShot = cfg.oneShot,
-    hitOnce = cfg.hitOnce,                 -- 撞一次就失效但留在场上（路牌）
-    upright = cfg.upright,                 -- 世界竖直摆放：不贴坡旋转（牌面高度恒定，地面滑行永远从下面过）
-    behindTerrain = cfg.behindTerrain,     -- 置底：让列池盖住它（路牌伸到地表以下的立柱被雪挡住）
-    textPath = cfg.textPath,               -- 模板实体显形时要写一次文字的子控件路径
+    hitOnce = cfg.hitOnce,             -- 撞一次就失效但留在场上（路牌）
+    upright = cfg.upright,             -- 世界竖直摆放：不贴坡旋转（牌面高度恒定，地面滑行永远从下面过）
+    behindTerrain = cfg.behindTerrain, -- 置底：让列池盖住它（路牌伸到地表以下的立柱被雪挡住）
+    textPath = cfg.textPath,           -- 模板实体显形时要写一次文字的子控件路径
     isRamp = cfg.isRamp,
-    batch = cfg.batch or 1,                -- 生成批次：缺省第一批（石头/告示板=1，跳台=2，金币=3）
+    batch = cfg.batch or 1,            -- 生成批次：缺省第一批（石头/告示板=1，跳台=2，金币=3）
     visual = {},
     views = {},
     collider = {},
@@ -211,7 +211,7 @@ end
 -- 相邻板沿切向重叠 6 倍（24px 板 / 4px 列距）⇒ 列间没有缝，也永远看不到板的两侧边。
 local function setupColumn(c, i)
   c:SetActive(true)
-  c:SetPivot(0.5, 1)   -- 顶边中点：anchoredPositionY 就是地表高度，旋转也绕这一点
+  c:SetPivot(0.5, 1) -- 顶边中点：anchoredPositionY 就是地表高度，旋转也绕这一点
   c.sizeDeltaX = BOARD_W
   c.sizeDeltaY = RIM_THICKNESS
   c.anchoredPositionX = left + (i - 0.5) * colW
@@ -265,14 +265,14 @@ local function spawnEntities()
       -- 不写尺寸 / pivot / 子控件。也不建 PixelView ⇒ 模板实体没有任何 update 注册项。
       local c = game.InstantiateClientUIControl(pool.template, script.object)
       c:SetActive(true)
-      c:SetVisible(false)       -- 开局全部隐藏，回填时再显形
+      c:SetVisible(false) -- 开局全部隐藏，回填时再显形
       pool.visual[j.slot] = c
     else
       local c = game.InstantiateClientUIControl(TPL.Collider, script.object)
       c:SetActive(true)
       c.sizeDeltaX = pool.w
       c.sizeDeltaY = pool.h
-      c:SetVisible(false)       -- 开局全部隐藏，回填时再显形
+      c:SetVisible(false) -- 开局全部隐藏，回填时再显形
       if j.kind == 'v' then
         -- 视觉 = 透明容器 + 该外观的像素槽位（与角色容器同构）
         pool.visual[j.slot] = c
@@ -299,7 +299,7 @@ local function spawnViews()
     v:step(budget)
     budget = budget - (v.built - before)
     if v:builtAll() then
-      v:apply()       -- 建满即铺一次像素（此后静态外观不再有任何写入）
+      v:apply() -- 建满即铺一次像素（此后静态外观不再有任何写入）
       viewCursor = viewCursor + 1
     end
   end
@@ -323,7 +323,7 @@ local function placeEntity(p, slot, item)
   elseif p.isFx then
     rotDeg = 0
   elseif p.upright then
-    rotDeg = 0     -- 世界竖直：牌面高度恒定，任何坡度都能从牌面下方滑过
+    rotDeg = 0 -- 世界竖直：牌面高度恒定，任何坡度都能从牌面下方滑过
   end
 
   local halfW = p.w * 0.5
@@ -424,7 +424,7 @@ local function decideEntities(batchIdx)
     local p = entityPoolList[k]
     if not p.isFx and p.batch == batchIdx then
       local left = quotas[p.mgrId]
-      if left > p.max then left = p.max end       -- 同时受"本块池位数"约束
+      if left > p.max then left = p.max end -- 同时受"本块池位数"约束
       if left > 0 then
         local list = callScript(p.mgrHandle, 'Produce', fitX0, fitX0 + chunkW, summary, left, placedByKind)
         if #list > 0 then
@@ -448,7 +448,7 @@ local function decideEntities(batchIdx)
     for j = 1, g do
       local item = items[j]
       list[#list + 1] = { pool = produced[i].pool, slot = j, item = item, worldX = item.worldX }
-      registerPlaced(produced[i].pool, item)       -- 拿到名额才算"实际会摆"，立刻进表
+      registerPlaced(produced[i].pool, item) -- 拿到名额才算"实际会摆"，立刻进表
     end
   end
   table.sort(list, function(a, b) return a.worldX < b.worldX end)
@@ -470,7 +470,7 @@ local function materializeUpTo(worldRight)
         shownByKind[it.pool.mgrId] = (shownByKind[it.pool.mgrId] or 0) + 1
         placed = placed + 1
       else
-        releaseOne(it.pool.mgrId)         -- 越界没摆成 ⇒ 退还预留的名额
+        releaseOne(it.pool.mgrId) -- 越界没摆成 ⇒ 退还预留的名额
       end
     end
     cursorByBatch[b] = c
@@ -496,7 +496,7 @@ local function releaseLive()
     end
     local p = live.pool
     p.visual[live.slot]:SetVisible(false)
-    if p.collider[live.slot] ~= nil then p.collider[live.slot]:SetVisible(false) end     -- 无碰撞箱品种没有碰撞槽
+    if p.collider[live.slot] ~= nil then p.collider[live.slot]:SetVisible(false) end -- 无碰撞箱品种没有碰撞槽
   end
   if #counts > 0 then callScript(getParent(), 'ReleaseCounts', counts) end
   liveList = {}
@@ -533,7 +533,7 @@ local function finishFit()
         -- 块内一次性特效正在播，别抢它的显隐
       else
         p.visual[i]:SetVisible(false)
-        if p.collider[i] ~= nil then p.collider[i]:SetVisible(false) end         -- 无碰撞箱品种（特效）没有碰撞槽
+        if p.collider[i] ~= nil then p.collider[i]:SetVisible(false) end -- 无碰撞箱品种（特效）没有碰撞槽
       end
     end
   end
@@ -579,7 +579,7 @@ local function computeFitBatch(dt)
   if speed < 1 then speed = 1 end
   local step = dt
   if step < 1e-4 then step = 1e-4 end
-  local frames = (gap / speed) / step   -- 还有多少帧才轮到它露出来
+  local frames = (gap / speed) / step -- 还有多少帧才轮到它露出来
   if frames < 1 then frames = 1 end
 
   local batch = math.ceil(colsLeft / frames)
@@ -588,8 +588,8 @@ local function computeFitBatch(dt)
   return batch
 end
 
-local iceRects = {}   -- 本段冰层布局（决策数据）：{ xL, xR, yH }
-local iceNext = 1     -- 下一个待落位的冰层矩形下标
+local iceRects = {} -- 本段冰层布局（决策数据）：{ xL, xR, yH }
+local iceNext = 1   -- 下一个待落位的冰层矩形下标
 
 -- 本段冰层布局：贪心切分。每段同时满足两条约束：
 --   1) 段内落差 ≤ ICE_MAX_DIST（冰块顶边到雪面的竖直距离不超过上限，冰色不至于太厚）；
@@ -656,7 +656,7 @@ local function fitColumns(dt)
     local cx = fitX0 + (fitCursor - 0.5) * colW
     local h = HeightAt(cx)
     -- 板的顶边要贴在该点切线上：角度取相邻两列的高度差（与原来的雪缘同一套差分）
-    local dh = HeightAt(cx - colW) - h     -- > 0 = 下坡
+    local dh = HeightAt(cx - colW) - h -- > 0 = 下坡
     local deg = math.deg(math.atan(dh / colW))
     local b = colPool[fitCursor]
     b.anchoredPositionY = h
@@ -684,7 +684,7 @@ end
 local function beginFit(x0)
   -- ① 先把上一轮的实体全部隐藏并归还名额（先回收再生成：避免自己上一轮的残留占着名额）
   releaseLive()
-  prepStage = nil   -- 上一段的预计算若还没跑完（正常不会）就丢弃重来
+  prepStage = nil -- 上一段的预计算若还没跑完（正常不会）就丢弃重来
   -- ② 取本段摘要：上一段在屏时分帧预计算好的直接用；没有（首填）就当场一次性算
   if nextSummary ~= nil and nextSummary.x0 == x0 then
     summary = nextSummary
@@ -694,7 +694,7 @@ local function beginFit(x0)
   nextSummary = nil
   fitX0 = x0
   fitCursor = 0
-  lastBatch = 0   -- 新一段回填：档位重新起算（首帧会把档位打出来）
+  lastBatch = 0 -- 新一段回填：档位重新起算（首帧会把档位打出来）
   -- 冰层复位：隐藏上一段的全部冰层槽位，重新切分本段布局
   iceUsed, iceNext = 0, 1
   for i = 1, iceCount do
@@ -723,7 +723,7 @@ local function updateEffects(dt)
     fx.t = fx.t - dt
     if fx.t <= 0 then
       fx.ctrl:SetVisible(false)
-      releaseOne(fx.id)       -- 特效播完 = 离场，还一份
+      releaseOne(fx.id) -- 特效播完 = 离场，还一份
       table.remove(effects, i)
     end
   end
@@ -793,7 +793,7 @@ function CheckSAT(p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y, playerWorldX, extraY, 
             e.ctrl:SetVisible(false)
             e.collider:SetVisible(false)
             if not e.live.released then
-              e.live.released = true               -- 撞掉 = 离场，还一份名额
+              e.live.released = true -- 撞掉 = 离场，还一份名额
               releaseOne(e.mgrId)
             end
           end
@@ -832,7 +832,7 @@ function PlayChunkEffect(fxId, localX, localY)
   end
   if not found then
     effects[#effects + 1] = { ctrl = ctrl, t = t, id = p.mgrId }
-    claimOne(p.mgrId)     -- 特效显形也记一份（上限表里没列它的上限 ⇒ 不受限）
+    claimOne(p.mgrId) -- 特效显形也记一份（上限表里没列它的上限 ⇒ 不受限）
   end
   script:EnableUpdate(true)
 end
