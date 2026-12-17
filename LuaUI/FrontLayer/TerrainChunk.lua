@@ -21,17 +21,27 @@ local BuildOBB = W.BuildOBB
 
 local OFFSCREEN = 1e6                -- 建池期板的临时 y：远在画外，首次回填后才有真值
 
+local function parseColor(hex)
+  return Color.FromRGBA(tonumber(string.sub(hex, 1, 2), 16), tonumber(string.sub(hex, 3, 4), 16),
+    tonumber(string.sub(hex, 5, 6), 16), tonumber(string.sub(hex, 7, 8), 16))
+end
+
 local BOARD_W = T.boardWidth         -- 板宽（切向）：所有列完全相同
 local RIM_THICKNESS = T.rimThickness -- 雪缘层厚度（法向）：所有列完全相同
+local ICE_DEPTH = T.iceDepth         -- 冰层向下拉长长度（竖直）：所有矩形相同
+local ICE_MAX_DIST = T.iceMaxDist    -- 冰层顶边到雪面的最大竖直距离
 -- 雪缘层颜色：纯白。
 -- 注意这是乘色：最终颜色 = 图 × 该色，所以图本身必须是白色/中性色才能得到准确颜色。
 local RIM_COLOR = Color.FromRGBA(0xFF, 0xFF, 0xFF, 255)
+local ICE_COLOR = parseColor(T.iceColor)
 
 -- ===== 状态 =====
 local chunkW = 1600
 local colW = T.colWidth
 local left = -800
 local colPool, colCount, colCursor = {}, 0, 0
+local icePool, iceCount, iceCursor = {}, 0, 0
+local iceUsed = 0   -- 本段实际用到的冰层矩形数（收尾时隐藏多余槽位）
 
 local entityPools = {}    -- mgrId -> { mgrId, mgrHandle, cfg, anim, template, max, w, h, hasCollider, oneShot, isRamp, isFx, duration, visual, views, collider }
 local entityPoolList = {} -- 建池 / 回填的遍历顺序
@@ -196,7 +206,7 @@ local function fetchRegistry()
   end
 end
 
--- 一块板 = 一列的雪缘层（纯白矩形；冰层等后续再加）。
+-- 一块板 = 一列的雪缘层（纯白矩形）。
 -- 尺寸恒定（boardWidth × rimThickness），只在建池时写一次；回填只写 y 与旋转角。
 -- 相邻板沿切向重叠 6 倍（24px 板 / 4px 列距）⇒ 列间没有缝，也永远看不到板的两侧边。
 local function setupColumn(c, i)
@@ -211,16 +221,36 @@ local function setupColumn(c, i)
   c:SetVisible(true)
 end
 
+-- 冰层：竖直矩形，pivot 取右上角（贴 h(x) 的那一点）；宽度与位置在回填时动态写。
+local function setupIce(c)
+  c:SetActive(true)
+  c:SetPivot(1, 1)
+  c.sizeDeltaX = 1
+  c.sizeDeltaY = ICE_DEPTH
+  c.anchoredPositionX = 0
+  c.anchoredPositionY = OFFSCREEN
+  c.imageColor = ICE_COLOR
+  c:SetVisible(false)
+end
+
+-- 建池顺序 = 冰层 → 雪缘层（后建的盖在上面）
 local function spawnColumns()
   local n = 0
-  while colCursor < colCount and n < T.spawnBatch do
+  while iceCursor < iceCount and n < T.spawnBatch do
+    iceCursor = iceCursor + 1
     local c = game.InstantiateClientUIControl(TPL.Rect, script.object)
+    icePool[iceCursor] = c
+    setupIce(c)
+    n = n + 1
+  end
+  while colCursor < colCount and n < T.spawnBatch do
     colCursor = colCursor + 1
+    local c = game.InstantiateClientUIControl(TPL.Rect, script.object)
     colPool[colCursor] = c
     setupColumn(c, colCursor)
     n = n + 1
   end
-  return colCursor >= colCount
+  return iceCursor >= iceCount and colCursor >= colCount
 end
 
 local function spawnEntities()
@@ -508,6 +538,10 @@ local function finishFit()
     end
   end
   fitStage = nil
+  -- 本段没用到的冰层矩形隐藏
+  for i = iceUsed + 1, iceCount do
+    icePool[i]:SetVisible(false)
+  end
 
   -- 打一行「实际摆放表」：决定份数 / 已显形份数（两态应当相等，除非有项越界没摆成）
   local kinds = {}
@@ -554,6 +588,52 @@ local function computeFitBatch(dt)
   return batch
 end
 
+local iceRects = {}   -- 本段冰层布局（决策数据）：{ xL, xR, yH }
+local iceNext = 1     -- 下一个待落位的冰层矩形下标
+
+-- 本段冰层布局：贪心切分。每段同时满足两条约束：
+--   1) 段内落差 ≤ ICE_MAX_DIST（冰块顶边到雪面的竖直距离不超过上限，冰色不至于太厚）；
+--   2) 段内每一点 x：h(x) - yH ≤ (RIM_THICKNESS-1) / cosθ(x)
+--      （雪缘板沿切线摆放，上下两条平行边的竖直截距 = 法向厚度 ÷ cosθ；陡坡竖直覆盖更深；
+--       不满足就会在雪缘底边下露出冰色三角）。要求 yH ≥ max_x ( h(x) - (RIM_THICKNESS-1)/cosθ(x) )。
+-- 冰块右端贴 h(xR)（顶边不高于雪面）。
+local function buildIceRects(x0)
+  iceRects = {}
+  local x1 = x0 + chunkW
+  local xL = x0
+  local limit = RIM_THICKNESS - 1
+  while xL < x1 - 1e-6 do
+    local hL = HeightAt(xL)
+    local minY = hL - limit / math.cos(math.rad(SlopeDegAt(xL)))
+    local xR = xL + colW
+    if xR > x1 then xR = x1 end
+    while xR < x1 - 1e-6 do
+      local nx = xR + colW
+      if nx > x1 then nx = x1 end
+      local hN = HeightAt(nx)
+      local req = hN - limit / math.cos(math.rad(SlopeDegAt(nx)))
+      if req > minY then minY = req end
+      if hL - hN > ICE_MAX_DIST or hN < minY then break end
+      xR = nx
+    end
+    iceRects[#iceRects + 1] = { xL = xL, xR = xR, yH = HeightAt(xR) }
+    xL = xR
+  end
+end
+
+local function placeIce(r)
+  iceUsed = iceUsed + 1
+  iceNext = iceNext + 1
+  local c = icePool[iceUsed]
+  if c == nil then return end
+  -- 首段不加 0.5px 越界：越界会盖住相邻块的雪缘白板
+  local extra = (r.xL <= fitX0 + 1e-6) and 0 or 0.5
+  c.anchoredPositionX = r.xR - (fitX0 + chunkW * 0.5)
+  c.anchoredPositionY = r.yH
+  c.sizeDeltaX = (r.xR - r.xL) + extra
+  c:SetVisible(true)
+end
+
 local function fitColumns(dt)
   local batch = computeFitBatch(dt)
   if batch ~= lastBatch then
@@ -584,6 +664,12 @@ local function fitColumns(dt)
     n = n + 1
   end
 
+  -- 冰层：跟着雪缘的回填前沿逐段落位（右端 ≤ 前沿），保证冰层与雪缘同批出现
+  local frontier = fitX0 + fitCursor * colW
+  while iceNext <= #iceRects and iceRects[iceNext].xR <= frontier + 1e-6 do
+    placeIce(iceRects[iceNext])
+  end
+
   -- 同一帧里：本帧铺好的这部分地形上，凡清单里有实体落在这个 x 区间就当场兑现显形
   -- （先列后实体 ⇒ 地形与实体同批出现，不会出现"地形出了、实体隔几帧才蹦出来"）
   local placed = materializeUpTo(fitX0 + fitCursor * colW)
@@ -609,6 +695,12 @@ local function beginFit(x0)
   fitX0 = x0
   fitCursor = 0
   lastBatch = 0   -- 新一段回填：档位重新起算（首帧会把档位打出来）
+  -- 冰层复位：隐藏上一段的全部冰层槽位，重新切分本段布局
+  iceUsed, iceNext = 0, 1
+  for i = 1, iceCount do
+    icePool[i]:SetVisible(false)
+  end
+  buildIceRects(x0)
   -- ③ 决策第一批（石头 / 告示板）：名额闸门 → 投放决策 → 位置生成 ⇒ 待显形清单（只登记，不显形、不动控件）
   --    第二、三批留到后面的帧、铺列之前再算（见 OnUpdate），既摊开决策成本，也让后一批看见前一批的已决定表
   pendingByBatch, cursorByBatch, batchDone = { {}, {}, {} }, { 1, 1, 1 }, { true, false, false }
@@ -766,6 +858,10 @@ function OnInit()
   left = -chunkW * 0.5
   colCount = math.ceil(chunkW / colW)
   colPool, colCursor = {}, 0
+  iceCount = T.iceMaxColumns
+  icePool, iceCursor = {}, 0
+  iceUsed, iceNext = 0, 1
+  iceRects = {}
 
   entityPools, entityPoolList, jobs, jobCursor = {}, {}, {}, 0
   viewJobs, viewCursor = {}, 0
