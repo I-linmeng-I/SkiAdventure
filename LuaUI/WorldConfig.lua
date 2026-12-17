@@ -29,9 +29,9 @@ M.Terrain = {
   -- 图元内容（真机是美术做的雪板控件模板；占位图见 工具/snow-column-asset.mjs）：
   --   从板顶边往下：前 ~80px 纯白，之后一路缓慢过渡到 #A2C6D2（约 440px）、#7397A9（约 1000px），
   --   1000px 之后到图底保持纯色 —— 配色是从原游戏截图逐列取色、按屏宽归一后平均出来的。
-  -- 尺寸恒定：所有列共用同一块 boardWidth × boardLen 的板，回填只写位置 y 与旋转角。
+  -- 尺寸恒定：所有列共用同一块 boardWidth × rimThickness 的板，回填只写位置 y 与旋转角。
   boardWidth = 24,       -- 板宽（切向）：宽到能把凹坑处相邻板张开的缝盖住（覆盖率实测见 工具/snow-band-fit.mjs）
-  boardLen = 1500,       -- 板长（法向）：覆盖最宽画布（2100×900 实测需 1435.6px）+ 余量；见 工具/snow-band-fit.mjs
+  rimThickness = 100,    -- 雪缘层厚度（法向，px）：板从地表往下的厚度；调薄后屏下会露背景，后续由冰层补齐
   spawnBatch = 16,       -- 建列池每帧批量（4 块并行）
   entitySpawnBatch = 8,  -- 建实体池每帧批量
   viewSpawnBatch = 24,   -- 建实体像素槽位每帧批量（每个实体池位 = 若干矩形子控件）
