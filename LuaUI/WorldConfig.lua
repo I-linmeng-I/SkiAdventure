@@ -21,8 +21,8 @@ M.Templates = {
   SignArt = 1073741893,
   PenguinArt = 1073741999,
   -- 两种树模板：真机在编辑器里建好后填索引；0 = 未填（模拟器存档会替换成占位树）。
-  TreeArtA = 0,
-  TreeArtB = 0,
+  TreeArtA = 1073742005,
+  TreeArtB = 1073742007,
 }
 
 -- 兼容旧键名
