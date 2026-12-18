@@ -176,12 +176,13 @@ const FRONT_CHILDREN = [
   containerNode('n14', 'TerrainChunk2', 1073741902, { scriptMappingIds: mountOf('n14') }),
   containerNode('n15', 'TerrainChunk3', 1073741903, { scriptMappingIds: mountOf('n15') }),
   containerNode('n26', 'TerrainChunk4', 1073741916, { scriptMappingIds: mountOf('n26') }),
-  // 冰层专用容器 ×4（不挂脚本，与 TerrainChunk1~4 一一对应；排在块之后 = 画在块下面）
+  // 层级（靠后 = 更下层）：地形/实体 → 角色 → 冰层（冰 + 树）。
+  containerNode('n20', 'Character', 1073741910, { scriptMappingIds: mountOf('n20') }),
+  // 冰层专用容器 ×4（不挂脚本，与 TerrainChunk1~4 一一对应；排在角色之后 = 画在下面；树也挂这里）
   containerNode('n40', 'IceChunk1', 1073741947),
   containerNode('n41', 'IceChunk2', 1073741948),
   containerNode('n42', 'IceChunk3', 1073741949),
   containerNode('n43', 'IceChunk4', 1073741950),
-  containerNode('n20', 'Character', 1073741910, { scriptMappingIds: mountOf('n20') }),
   containerNode('n21', 'Mgr_Ramp', 1073741911, { scriptMappingIds: mountOf('n21') }),
   containerNode('n22', 'Mgr_Rock', 1073741912, { scriptMappingIds: mountOf('n22') }),
   containerNode('n23', 'Mgr_Penguin', 1073741913, { scriptMappingIds: mountOf('n23') }),

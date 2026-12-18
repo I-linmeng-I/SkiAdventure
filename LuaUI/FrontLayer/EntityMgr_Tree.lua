@@ -22,6 +22,7 @@ local function makeConfig(id, template, produce)
         width = E.width,
         height = E.height,
         batch = 1, -- 无依赖：与石头 / 告示板同批
+        iceParent = true, -- 控件挂到 IceChunkN（与冰同容器），层级由容器先后定
     }
 end
 

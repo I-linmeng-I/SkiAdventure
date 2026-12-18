@@ -315,16 +315,19 @@ local function spawnEntities()
     local j = jobs[jobCursor + 1]
     jobCursor = jobCursor + 1
     local pool = j.pool
+    -- 树（iceParent）挂到 IceChunkN：与冰同容器，靠容器先后把树放到角色/地形之下；
+    -- 其余实体仍挂本块 TerrainChunk（容器内层序不变）。
+    local parent = pool.cfg.iceParent and iceCtl or script.object
     if j.kind == 'v' and pool.template ~= nil then
       -- 手动摆放的单帧外观：模板实例的根容器直接当视觉池位，不再额外建透明容器。
       -- 模板根是容器、尺寸 = 碰撞宽高、pivot 居中（美术侧约定）；这里只建实例，
       -- 不写尺寸 / pivot / 子控件。也不建 PixelView ⇒ 模板实体没有任何 update 注册项。
-      local c = game.InstantiateClientUIControl(pool.template, script.object)
+      local c = game.InstantiateClientUIControl(pool.template, parent)
       c:SetActive(true)
       c:SetVisible(false) -- 开局全部隐藏，回填时再显形
       pool.visual[j.slot] = c
     else
-      local c = game.InstantiateClientUIControl(TPL.Collider, script.object)
+      local c = game.InstantiateClientUIControl(TPL.Collider, parent)
       c:SetActive(true)
       c.sizeDeltaX = pool.w
       c.sizeDeltaY = pool.h
