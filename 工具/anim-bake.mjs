@@ -56,8 +56,18 @@ function tokenize(src, where) {
     }
     const id = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(i))
     if (id) {
-      out.push({ t: 'id', v: id[0] })
-      i += id[0].length
+      // 配置里会出现模块引用（如 M.RenderLayers.RAMP / M.Templates.TreeArtA）：整段吃成一个 id，
+      // 由 parseValue 当作“已解析的引用”处理；校验只关心字段存在与类型，不关心引用值本身。
+      let v = id[0]
+      let j = i + id[0].length
+      while (src[j] === '.') {
+        const next = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(j + 1))
+        if (!next) break
+        v += '.' + next[0]
+        j += 1 + next[0].length
+      }
+      out.push({ t: 'id', v })
+      i = j
       continue
     }
     fail(where, `无法解析的字符 ${JSON.stringify(ch)}（位置 ${i}）`)
@@ -78,6 +88,7 @@ function parseValue(toks, p, where) {
     if (tk.v === 'true') return true
     if (tk.v === 'false') return false
     if (tk.v === 'nil') return null
+    if (tk.v.includes('.')) return 0 // 模块引用：字段存在性校验够用，值不参与烘焙
     fail(where, `不支持的标识符 ${tk.v}（只认字面量表，不认变量与函数调用）`)
   }
   fail(where, `意外的符号 ${tk.t}`)

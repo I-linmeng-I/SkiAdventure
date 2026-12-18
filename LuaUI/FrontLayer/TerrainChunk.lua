@@ -480,7 +480,9 @@ local function decideEntities(batchIdx)
       local left = quotas[p.mgrId]
       if left > p.max then left = p.max end -- 同时受"本块池位数"约束
       if left > 0 then
-        local list = callScript(p.mgrHandle, 'Produce', fitX0, fitX0 + chunkW, summary, left, placedByKind)
+        -- 默认调 Produce；多池共用一个管理器时，配置可用 produce 指定自己的产出函数（如 ProduceA / ProduceB）。
+        local produceName = p.cfg.produce or 'Produce'
+        local list = callScript(p.mgrHandle, produceName, fitX0, fitX0 + chunkW, summary, left, placedByKind)
         if #list > 0 then
           local n = #list
           if n > left then n = left end

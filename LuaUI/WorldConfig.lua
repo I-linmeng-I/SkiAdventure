@@ -19,6 +19,9 @@ M.Templates = {
   RampArt = 1073741886,
   CoinArt = 1073741889,
   SignArt = 1073741893,
+  -- 两种树模板：真机在编辑器里建好后填索引；0 = 未填（模拟器存档会替换成占位树）。
+  TreeArtA = 0,
+  TreeArtB = 0,
 }
 
 -- 兼容旧键名
@@ -267,6 +270,25 @@ M.Entities = {
     sinkRatio = 0.45,      -- 垂直摆放比例：0.5 = 中心贴地表，越小埋得越深
     template = 1073741881, -- 客户端控件模板索引（= M.Templates.RockArt，美术手动摆放；与 anim 互斥）
     fallDeg = 90,          -- 撞石头后角色的惩罚旋转角（度）：转到这个角再自己转回坡向；0 / 不写 = 只减速不摔
+  },
+  -- 树：一个实体管理器注册两个池，每个树种一个池（各 maxPerChunk 个槽位，共 8 个）。
+  -- 两个池共用同一套分层抖动生成函数；每个候选点用哈希决定进 A 池还是 B 池（各 50%）。
+  -- 树高固定；一高一低只靠纵向位置浮动：offsetY = height/2 - sinkPx ± floatPx。
+  Tree = {
+    idA = 'tree_a',
+    idB = 'tree_b',
+    renderLayer = M.RenderLayers.TREE,
+    maxPerChunk = 4,   -- 每个池的槽位数：A 池 4 个、B 池 4 个，共 8 个
+    countMin = 1,      -- 每块最少几个候选点
+    countMax = 4,      -- 每块最多几个候选点：不能超过 maxPerChunk，否则某个池装不下
+    maxSlopeDeg = 30,  -- 陡坡阈值（度）：候选点及左右树宽边缘任一点超过它就不种
+    width = 120,       -- 树模板根容器宽（px）：两个树模板都用这个尺寸
+    height = 320,      -- 树模板根容器高（px）：缩放不参与，只用来算纵向浮动基准
+    sinkPx = 80,       -- 基准埋深（px）：树根埋进雪里多少；必须大于 floatPx，保证最高的一棵也不露根
+    floatPx = 40,      -- 上下浮动幅度（px）：相邻候选点交替上浮 / 下沉，形成一根高一根低
+    seed = 31,         -- 坐标哈希盐：改它 = 换一批树位置 / 分流
+    template = M.Templates.TreeArtA,
+    template2 = M.Templates.TreeArtB,
   },
   -- 金币：密度由 spawnChance / 每块组数 / 每组颗数 / 段间 60 米共同决定；
   -- 池位（maxPerChunk / globalMax）只是上限，不追求填满，也不参与密度计算。
