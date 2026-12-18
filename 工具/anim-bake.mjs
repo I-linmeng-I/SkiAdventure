@@ -54,7 +54,7 @@ function tokenize(src, where) {
       i += num[0].length
       continue
     }
-    const id = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(i))
+    const id = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*/.exec(src.slice(i))
     if (id) {
       // 配置里会出现模块引用（如 M.RenderLayers.RAMP / M.Templates.TreeArtA）：整段吃成一个 id，
       // 由 parseValue 当作“已解析的引用”处理；校验只关心字段存在与类型，不关心引用值本身。
@@ -88,7 +88,7 @@ function parseValue(toks, p, where) {
     if (tk.v === 'true') return true
     if (tk.v === 'false') return false
     if (tk.v === 'nil') return null
-    if (tk.v.includes('.')) return 0 // 模块引用：字段存在性校验够用，值不参与烘焙
+    if (tk.v.includes('.')) return tk.v // 点号常量路径（如 M.RenderLayers.RAMP）：不参与校验，只认名字
     fail(where, `不支持的标识符 ${tk.v}（只认字面量表，不认变量与函数调用）`)
   }
   fail(where, `意外的符号 ${tk.t}`)
@@ -557,10 +557,15 @@ function checkEntityAnims(defs) {
         `Entities.${name} 必须且只能有 anim（拟合外观）或 template（客户端控件模板）之一`
       )
     if (hasTemplate) {
-      if (typeof cfg.template !== 'number')
-        fail('WorldConfig', `Entities.${name}.template 必须是客户端控件模板索引（数字）`)
-      if (cfg.isDynamic === true)
-        fail('WorldConfig', `Entities.${name} 是动态实体 —— 动态实体必须用 anim，不能用 template`)
+      // 允许直接写数字索引，也允许 M.Templates.* 引用（Lua 运行时解析成数字；烘焙器只做字段校验）
+      const isNumber = typeof cfg.template === 'number'
+      const isTemplateRef =
+        typeof cfg.template === 'string' && cfg.template.startsWith('M.Templates.')
+      if (!isNumber && !isTemplateRef)
+        fail(
+          'WorldConfig',
+          `Entities.${name}.template 必须是客户端控件模板索引（数字或 M.Templates.* 引用）`
+        )
       continue // 模板外观的内容在编辑器资产里，烘焙器读不到；由模拟器 / 真机验收
     }
     const def = defs[cfg.anim]

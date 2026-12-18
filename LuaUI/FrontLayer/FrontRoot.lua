@@ -474,20 +474,28 @@ local function ensureDynPoolSlots(pool)
         return
     end
     local w, h = cfg.width, cfg.height
-    local vis = game.InstantiateClientUIControl(TPL.Collider, script.object)
     local col = nil
     if cfg.hasCollider then col = game.InstantiateClientUIControl(TPL.Collider, script.object) end
-    vis:SetActive(true)
-    vis.sizeDeltaX = w
-    vis.sizeDeltaY = h
-    vis:SetVisible(false)
+    local vis, view
+    if cfg.template ~= nil then
+        -- 单帧模板外观：模板根直接当视觉池位，不写尺寸 / pivot、不建 PixelView（无 update 注册项）
+        vis = game.InstantiateClientUIControl(cfg.template, script.object)
+        vis:SetActive(true)
+        vis:SetVisible(false)
+    else
+        vis = game.InstantiateClientUIControl(TPL.Collider, script.object)
+        vis:SetActive(true)
+        vis.sizeDeltaX = w
+        vis.sizeDeltaY = h
+        vis:SetVisible(false)
+        view = PixelView.new(vis, APPB[cfg.anim], 0, -h * 0.5)
+    end
     if col ~= nil then
         col:SetActive(true)
         col.sizeDeltaX = w
         col.sizeDeltaY = h
         col:SetVisible(false)
     end
-    local view = PixelView.new(vis, APPB[cfg.anim], 0, -h * 0.5)
     pool.slots[i] = {
         visual = vis,
         view = view,
@@ -606,7 +614,7 @@ local function buildDynViews(budget)
         local slots = dynPools[pIdx].slots
         for sIdx = 1, #slots do
             local v = slots[sIdx].view
-            if not v:builtAll() then
+            if v ~= nil and not v:builtAll() then
                 local before = v.built
                 v:step(budget)
                 budget = budget - (v.built - before)
@@ -703,7 +711,7 @@ local function stepDynamicEntities(dt)
                         s.visual.anchoredPositionX = localX
                         s.visual.anchoredPositionY = localY
                         s.visual.localRotationZ = rotDeg
-                        s.view:update(dt) -- 单帧外观在这里直接返回，不产生任何写入
+                        if s.view ~= nil then s.view:update(dt) end -- 模板外观没有 view（零写入）
                         if s.collider ~= nil then
                             s.collider.anchoredPositionX = localX
                             s.collider.anchoredPositionY = localY
@@ -802,7 +810,8 @@ local function stepBuildDynPools()
         for pIdx = 1, #dynPools do
             local slots = dynPools[pIdx].slots
             for sIdx = 1, #slots do
-                if not slots[sIdx].view:builtAll() then
+                local v = slots[sIdx].view
+                if v ~= nil and not v:builtAll() then
                     allDone = false
                     break
                 end

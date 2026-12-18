@@ -54,9 +54,12 @@ const X0 = -7000
 const X1 = MAX_X + 7000
 const N = X1 - X0
 const H = new Float64Array(N)
-runLua(`local M = W
+runLua(
+  `local M = W
 __h = {}
-for i = 0, ${N - 1} do __h[i + 1] = M.HeightAt(${X0} + i) end`, 'fill')
+for i = 0, ${N - 1} do __h[i + 1] = M.HeightAt(${X0} + i) end`,
+  'fill'
+)
 {
   lua.lua_getglobal(L, to_luastring('__h'))
   for (let i = 0; i < N; i++) {
@@ -99,7 +102,7 @@ function screenRect(cs) {
     lx0: (-CHUNK_W / 2 - posX) / cs,
     lx1: (CHUNK_W / 2 - posX) / cs,
     ly0: (-CH / 2 - posY) / cs,
-    ly1: (CH / 2 - posY) / cs,
+    ly1: (CH / 2 - posY) / cs
   }
 }
 
@@ -142,7 +145,7 @@ function normalDist(playerX, lx, ly) {
 
 // ===== 4. 扫描：每个可视地面点的「法向深度」与「是否被板盖住」 =====
 const CAM_STATES = [1.0, CAM_MIN]
-const pts = []          // { px, cs, lx, ly, d, footX }
+const pts = [] // { px, cs, lx, ly, d, footX }
 let maxVertical = 0
 let worstPt = null
 
@@ -155,15 +158,22 @@ function footOf(px, lx, ly) {
   for (let l = lo; l <= hi; l += 32) {
     const dy = y(l) - ly
     const d2 = (l - lx) * (l - lx) + dy * dy
-    if (d2 < best) { best = d2; bestL = l }
+    if (d2 < best) {
+      best = d2
+      bestL = l
+    }
   }
-  let a = bestL - 32, b = bestL + 32
+  let a = bestL - 32,
+    b = bestL + 32
   const phi = (Math.sqrt(5) - 1) / 2
-  let c = b - phi * (b - a), d = a + phi * (b - a)
+  let c = b - phi * (b - a),
+    d = a + phi * (b - a)
   const f2 = (l) => (l - lx) * (l - lx) + (y(l) - ly) ** 2
   for (let k = 0; k < 40; k++) {
-    if (f2(c) < f2(d)) b = d; else a = c
-    c = b - phi * (b - a); d = a + phi * (b - a)
+    if (f2(c) < f2(d)) b = d
+    else a = c
+    c = b - phi * (b - a)
+    d = a + phi * (b - a)
   }
   const f = (a + b) / 2
   return { f, d: Math.sqrt(f2(f)) }
@@ -194,10 +204,12 @@ for (let px = 3000; px <= MAX_X; px += 60) {
 // 这块板就是唯一可能盖住它的候选 ⇒ |t| 必须 ≤ 板宽的一半
 const LSET = [1300, 1400, 1500]
 const SWEEP = 1600
-const SWEEP_STEP = 4
+const SWEEP_STEP = COL
 console.log(`扫描点 ${pts.length} 个`)
 console.log(`--- 需要的最大法向深度（垂直距离）---`)
-console.log(`  L_min = ${worstPt.d.toFixed(1)}px  @ playerX=${worstPt.px} cs=${worstPt.cs} 局部(${worstPt.lx.toFixed(0)},${worstPt.ly.toFixed(0)})`)
+console.log(
+  `  L_min = ${worstPt.d.toFixed(1)}px  @ playerX=${worstPt.px} cs=${worstPt.cs} 局部(${worstPt.lx.toFixed(0)},${worstPt.ly.toFixed(0)})`
+)
 console.log(`  最大竖直深度 ${maxVertical.toFixed(1)}px（参考）`)
 
 const bestT = LSET.map(() => new Float64Array(pts.length).fill(Infinity))
@@ -206,9 +218,12 @@ for (let i = 0; i < pts.length; i++) {
   for (let cx = p.lx - SWEEP; cx <= p.lx + SWEEP; cx += SWEEP_STEP) {
     const cy = surfaceY(p.px, cx)
     const phi = slopeRad(p.px - CHAR_X + cx)
-    const tx = Math.cos(phi), ty = Math.sin(phi)
-    const nx = Math.sin(phi), ny = -Math.cos(phi)
-    const vx = p.lx - cx, vy = p.ly - cy
+    const tx = Math.cos(phi),
+      ty = Math.sin(phi)
+    const nx = Math.sin(phi),
+      ny = -Math.cos(phi)
+    const vx = p.lx - cx,
+      vy = p.ly - cy
     const n = vx * nx + vy * ny
     if (n < -0.01) continue
     const t = Math.abs(vx * tx + vy * ty)
@@ -230,10 +245,14 @@ for (const W of [4, 6, 8, 10, 12, 14, 16, 20, 24, 28, 32, 40]) {
 // 最坏几个点的诊断（L=1300）
 {
   const arr = bestT[0]
-  const idx = Array.from(arr.keys()).sort((a, b) => arr[b] - arr[a]).slice(0, 5)
+  const idx = Array.from(arr.keys())
+    .sort((a, b) => arr[b] - arr[a])
+    .slice(0, 5)
   console.log('--- 最难点（L=1300，|t| 最大的 5 个）---')
   for (const i of idx) {
     const p = pts[i]
-    console.log(`  |t|=${arr[i].toFixed(1)}  d=${p.d.toFixed(0)}px @ playerX=${p.px} cs=${p.cs} 局部(${p.lx.toFixed(0)},${p.ly.toFixed(0)})`)
+    console.log(
+      `  |t|=${arr[i].toFixed(1)}  d=${p.d.toFixed(0)}px @ playerX=${p.px} cs=${p.cs} 局部(${p.lx.toFixed(0)},${p.ly.toFixed(0)})`
+    )
   }
 }

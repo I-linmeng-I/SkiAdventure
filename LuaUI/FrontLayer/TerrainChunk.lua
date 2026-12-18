@@ -36,11 +36,22 @@ local ICE_MAX_GAP = T.iceMaxGap      -- 允许在雪缘底边之下露出的冰�
 -- 注意这是乘色：最终颜色 = 图 × 该色，所以图本身必须是白色/中性色才能得到准确颜色。
 local RIM_COLOR = Color.FromRGBA(0xFF, 0xFF, 0xFF, 255)
 local ICE_COLOR = parseColor(T.iceColor)
-local SNOW_COL_W = T.snowColWidth            -- 雪身列宽（水平步进）
+local SNOW_COL_W = T.snowColWidth             -- 雪身列宽（水平步进）
 local SNOW_WIDTH_OVERLAP = T.snowWidthOverlap -- 雪身宽度 = 列宽 + 这个数（px）
-local SNOW_SINK = T.snowSink                 -- 雪身顶边沿地表法向下沉的量（px）
-local SNOW_DEPTH = T.snowDepth               -- 雪身渐变高度（px，竖直，固定）
+local SNOW_SINK = T.snowSink                  -- 雪身渐变起点相对雪缘底边再往下多少 px
+local SNOW_DEPTH = T.snowDepth                -- 雪身渐变厚度（px，垂直于雪面的真实法向厚度）
 local SNOW_COLOR = parseColor(T.snowColor)
+local SNOW_FADE_ROW = 10 / 64                 -- 渐变图从第 10 行（0 起）开始变淡，前 10 行全白
+-- 雪身底边真实等距曲线查表：地形严格单调下降，圆下包络最小值只落在右侧 u ∈ [X, X + R]，
+-- 按 2 列步长预存 sqrt(R² - d²)，回填时纯查表加减，零 sqrt / 零重复 HeightAt。
+local BODY_R = RIM_THICKNESS + SNOW_SINK + SNOW_DEPTH
+local BODY_ARC_STEP = 2
+local BODY_ARC_MAX_I = math.floor(BODY_R / SNOW_COL_W)
+local BODY_ARC_DY = {}
+for di = 0, BODY_ARC_MAX_I, BODY_ARC_STEP do
+  local d = di * SNOW_COL_W
+  BODY_ARC_DY[di] = math.sqrt(BODY_R * BODY_R - d * d)
+end
 
 -- ===== 状态 =====
 local chunkW = 1600
@@ -231,7 +242,7 @@ end
 
 -- 一块板 = 一列的雪缘层（纯白矩形）。
 -- 尺寸恒定（boardWidth × rimThickness），只在建池时写一次；回填只写 y 与旋转角。
--- 相邻板沿切向重叠 6 倍（24px 板 / 4px 列距）⇒ 列间没有缝，也永远看不到板的两侧边。
+-- 相邻板沿切向重叠 4.25 倍（34px 板 / 8px 列距）⇒ 列间没有缝，也永远看不到板的两侧边。
 local function setupColumn(c, i)
   c:SetActive(true)
   c:SetPivot(0.5, 1) -- 顶边中点：anchoredPositionY 就是地表高度，旋转也绕这一点
@@ -283,7 +294,7 @@ local function spawnRim()
 end
 
 -- 雪身层：竖直渐变板，永远不旋转（半透明渐变沿切线倾斜会凹坑漏缝、凸坑叠色）。
--- 宽度 = 列宽 + 重叠量（贴图左右各 1px 透明，靠越界压住）；高度在回填时按坡度动态写（法向 ÷cosθ）。
+-- 宽度 = 列宽 + 重叠量（贴图左右各 1px 透明，靠越界压住）；高度与位置在回填时动态写。
 local function setupBody(c, i)
   c:SetActive(true)
   c:SetPivot(0.5, 1) -- 顶边中点：anchoredPositionY 就是板顶边高度
@@ -647,14 +658,15 @@ local function computeFitBatch(dt)
   return batch
 end
 
-local iceRects = {} -- 本段冰层布局（决策数据）：{ xL, xR, yH }
-local iceNext = 1   -- 下一个待落位的冰层矩形下标
-local bodyNext = 1  -- 下一个待落位的雪身列下标（列宽与雪缘列宽不同，单独计数）
+local iceRects = {}  -- 本段冰层布局（决策数据）：{ xL, xR, yH }
+local iceNext = 1    -- 下一个待落位的冰层矩形下标
+local bodyNext = 1   -- 下一个待落位的雪身列下标（列宽与雪缘列宽不同，单独计数）
+local bodySurfY = {} -- 本段（含右侧余量 R）地表高度采样表，供雪身底边等距包络查表使用
 
 -- 本段冰层布局：贪心切分。每段同时满足两条约束：
 --   1) 段内落差 ≤ ICE_MAX_DIST（冰块顶边到雪面的竖直距离不超过上限，冰色不至于太厚）；
 --   2) 段内每一点 x：h(x) - yH ≤ (RIM_THICKNESS-1 + ICE_MAX_GAP) / cosθ(x)
---      （雪缘板沿切线摆放，上下两条平行边的竖直截距 = 法向厚度 ÷ cosθ；陡坡竖直覆盖更深；
+--      （雪缘板等厚度、沿切线摆，上下两条平行边的竖直截距 = 法向厚度 ÷ cosθ；陡坡竖直覆盖更深；
 --       超出这层厚度就会在雪缘底边下露出冰色，ICE_MAX_GAP 就是允许露出的那一点深度）。
 -- 冰块右端贴 h(xR)（顶边不高于雪面）。
 local function buildIceRects(x0)
@@ -694,6 +706,43 @@ local function placeIce(r)
   c:SetVisible(true)
 end
 
+-- 雪缘真实底边包络：覆盖 X 的所有雪缘板（等厚度 RIM_THICKNESS、沿切线摆），取底边最低点。
+-- 板旋转 θ 后，底边中点 = (列心 − RIM·sinθ, 地表 − RIM·cosθ)、斜率 −tanθ；
+-- 单列近似 h(X) − RIM/cosθ 忽略了底边是斜的、且外伸的邻板会探得更低，弯处最多差 ~4px。
+-- 雪身是竖直矩形（顶边水平），必须取包络的最低点才不漏缝。
+-- 直接按 HeightAt 算（不读已摆好的控件）⇒ 不依赖回填时序，跨块也连续。
+local function rimBottomAt(X)
+  local best = nil
+  local reach = BOARD_W * 0.5 + RIM_THICKNESS
+  local i0 = math.floor((X - reach - fitX0) / colW + 0.5)
+  local i1 = math.ceil((X + reach - fitX0) / colW + 0.5)
+  for i = i0, i1 do
+    local cx = fitX0 + (i - 0.5) * colW
+    local h = HeightAt(cx)
+    local tanR = (HeightAt(cx - colW) - h) / colW -- 下坡为正
+    local cosR = 1 / math.sqrt(1 + tanR * tanR)
+    local sinR = tanR * cosR
+    local xMid = cx - RIM_THICKNESS * sinR
+    local half = BOARD_W * 0.5 * cosR
+    if X >= xMid - half and X <= xMid + half then
+      local y = h - RIM_THICKNESS * cosR - tanR * (X - xMid)
+      if best == nil or y < best then best = y end
+    end
+  end
+  return best
+end
+
+-- 雪身真实底边等距曲线：以地表每一点为圆心、总法向厚度 BODY_R 为半径画圆，取下包络。
+-- 地形严格单调下降 ⇒ 最小值必在右侧 [col, col + BODY_ARC_MAX_I] 内，直接查表完成。
+local function bodyBottomAt(colIdx)
+  local best = bodySurfY[colIdx] - BODY_ARC_DY[0]
+  for di = BODY_ARC_STEP, BODY_ARC_MAX_I, BODY_ARC_STEP do
+    local y = bodySurfY[colIdx + di] - BODY_ARC_DY[di]
+    if y < best then best = y end
+  end
+  return best
+end
+
 local function fitColumns(dt)
   local batch = computeFitBatch(dt)
   if batch ~= lastBatch then
@@ -730,16 +779,17 @@ local function fitColumns(dt)
     placeIce(iceRects[iceNext])
   end
 
-  -- 雪身层：竖直板不旋转；下沉量与高度都按地表法向定义，÷cosθ 换算成竖直量（陡坡自动更沉更长）
-  -- +高度/64 补偿渐变图第 0 行全透明（64 行里占 1 行）
+  -- 雪身层：竖直板不旋转。顶边严丝合缝贴雪缘真实底边包络，底边对齐总法向厚度 BODY_R 的真实等距曲线，
+  -- 使平坡、陡坡、凸包与凹弯中垂直于雪面的渐变带厚度处处严格相等。
   while bodyNext <= bodyCount do
     local cx = fitX0 + (bodyNext - 0.5) * SNOW_COL_W
     if cx > frontier + 1e-6 then break end
+    local fadeStart = rimBottomAt(cx) - SNOW_SINK
+    local fadeEnd = bodyBottomAt(bodyNext)
+    local depth = (fadeStart - fadeEnd) / (1 - SNOW_FADE_ROW)
     local b = bodyPool[bodyNext]
-    local cos = math.cos(math.rad(SlopeDegAt(cx)))
-    local bodyH = SNOW_DEPTH / cos
-    b.sizeDeltaY = bodyH
-    b.anchoredPositionY = HeightAt(cx) - SNOW_SINK / cos + bodyH / 64
+    b.sizeDeltaY = depth
+    b.anchoredPositionY = fadeStart + depth * SNOW_FADE_ROW
     bodyNext = bodyNext + 1
   end
 
@@ -769,7 +819,10 @@ local function beginFit(x0)
   fitCursor = 0
   lastBatch = 0 -- 新一段回填：档位重新起算（首帧会把档位打出来）
   -- 冰层复位：隐藏上一段的全部冰层槽位，重新切分本段布局
-  bodyNext = 1 -- 雪身列随回填逐列覆盖（池不重建、不隐藏，与雪缘同逻辑）
+  bodyNext = 1  -- 雪身列随回填逐列覆盖（池不重建、不隐藏，与雪缘同逻辑）
+  for i = 1, bodyCount + BODY_ARC_MAX_I do
+    bodySurfY[i] = HeightAt(x0 + (i - 0.5) * SNOW_COL_W)
+  end
   iceUsed, iceNext = 0, 1
   for i = 1, iceCount do
     icePool[i]:SetVisible(false)

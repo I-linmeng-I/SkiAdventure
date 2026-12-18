@@ -44,19 +44,6 @@ return {
             } },
         },
     },
-    penguin = {
-        canvas = { w = 66, h = 56, ox = 33, oy = 0 },
-        default = "walk",
-        poolN = 2,
-        palette = { '00000000', '3498dbff', 'ffffffff' },
-        slotType = { 100001, 100001 },
-        actions = {
-            walk = { fps = 6, loop = true, frames = {
-                { 1, -60, 0, 120, 70, 2, 2, -40, 70, 80, 38, 3 },
-                { 1, -60, 2, 120, 70, 2, 2, -40, 72, 80, 38, 3 },
-            } },
-        },
-    },
     ramp = {
         canvas = { w = 170, h = 34, ox = 85, oy = 0 },
         default = "ramp",
