@@ -126,7 +126,6 @@ const SCRIPTS = [
   { guid: 1073741943, path: 'RockAnim.lua', controlId: '' }, // 石头外观原始数据（烘焙输入）
   { guid: 1073741944, path: 'RampAnim.lua', controlId: '' }, // 跳台外观原始数据（烘焙输入）
   { guid: 1073741945, path: 'FxAnim.lua', controlId: '' }, // 碎石特效外观原始数据（烘焙输入）
-  { guid: 1073741946, path: 'PenguinAnim.lua', controlId: '' }, // 野生企鹅外观原始数据（烘焙输入）
   { guid: 1073741932, path: 'CoinAnim.lua', controlId: '' }, // 金币外观原始数据（烘焙输入）
   { guid: 1073741929, path: 'FrontLayer/PixelPlayer.lua', controlId: 'n20' },
   { guid: 1073741904, path: 'FrontLayer/FrontRoot.lua', controlId: 'n12' },
@@ -436,7 +435,7 @@ const clientRoot = save.assets.client.root
 const columnRect = clientRoot.children.find((node) => node.id === 'n16')
 if (!columnRect) throw new Error('基底存档缺少 client 列矩形模板 n16')
 clientRoot.children = [columnRect, ...clientTemplates]
-save.assets.client.meta.giaNextAssetIndex = 18
+save.assets.client.meta.giaNextAssetIndex = 21
 
 // 模拟器专用：把仓库里的真机模板索引换成测试台自带的模板，验证模板建池路径。
 // 基线把石头 / 跳台都切成了 template = <真机模板索引>，而模拟器只有石头 / 路牌的测试模板，
@@ -527,7 +526,7 @@ console.log(
 if (STRESS_N > 0)
   console.log(`  压力测试实体 ${STRESS_N} 个（Mgr_Stress1..${STRESS_N} → 各自独立种类标识）`)
 console.log(
-  `  手动摆放模板：石头 → ${ROCK_ART_TEMPLATE}，里程路牌 → ${SIGN_ART_TEMPLATE}；跳台退回拟合外观（测试台无跳台模板）`
+  `  手动摆放模板：石头 → ${ROCK_ART_TEMPLATE}，里程路牌 → ${SIGN_ART_TEMPLATE}，企鹅 → ${PENGUIN_ART_TEMPLATE}；跳台退回拟合外观（测试台无跳台模板）`
 )
 console.log(
   `  挂载：${save.assets.scripts

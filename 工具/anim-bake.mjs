@@ -54,7 +54,7 @@ function tokenize(src, where) {
       i += num[0].length
       continue
     }
-    const id = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(i))
+    const id = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*/.exec(src.slice(i))
     if (id) {
       out.push({ t: 'id', v: id[0] })
       i += id[0].length
@@ -78,6 +78,7 @@ function parseValue(toks, p, where) {
     if (tk.v === 'true') return true
     if (tk.v === 'false') return false
     if (tk.v === 'nil') return null
+    if (tk.v.includes('.')) return tk.v // 点号常量路径（如 M.RenderLayers.RAMP）：不参与校验，只认名字
     fail(where, `不支持的标识符 ${tk.v}（只认字面量表，不认变量与函数调用）`)
   }
   fail(where, `意外的符号 ${tk.t}`)

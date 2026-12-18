@@ -653,9 +653,9 @@ local function computeFitBatch(dt)
   return batch
 end
 
-local iceRects = {} -- 本段冰层布局（决策数据）：{ xL, xR, yH }
-local iceNext = 1   -- 下一个待落位的冰层矩形下标
-local bodyNext = 1  -- 下一个待落位的雪身列下标（列宽与雪缘列宽不同，单独计数）
+local iceRects = {}  -- 本段冰层布局（决策数据）：{ xL, xR, yH }
+local iceNext = 1    -- 下一个待落位的冰层矩形下标
+local bodyNext = 1   -- 下一个待落位的雪身列下标（列宽与雪缘列宽不同，单独计数）
 local bodySurfY = {} -- 本段（含右侧余量 R）地表高度采样表，供雪身底边等距包络查表使用
 
 -- 本段冰层布局：贪心切分。每段同时满足两条约束：
@@ -814,7 +814,7 @@ local function beginFit(x0)
   fitCursor = 0
   lastBatch = 0 -- 新一段回填：档位重新起算（首帧会把档位打出来）
   -- 冰层复位：隐藏上一段的全部冰层槽位，重新切分本段布局
-  bodyNext = 1 -- 雪身列随回填逐列覆盖（池不重建、不隐藏，与雪缘同逻辑）
+  bodyNext = 1  -- 雪身列随回填逐列覆盖（池不重建、不隐藏，与雪缘同逻辑）
   for i = 1, bodyCount + BODY_ARC_MAX_I do
     bodySurfY[i] = HeightAt(x0 + (i - 0.5) * SNOW_COL_W)
   end
