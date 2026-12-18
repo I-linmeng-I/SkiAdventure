@@ -56,8 +56,18 @@ function tokenize(src, where) {
     }
     const id = /^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*/.exec(src.slice(i))
     if (id) {
-      out.push({ t: 'id', v: id[0] })
-      i += id[0].length
+      // 配置里会出现模块引用（如 M.RenderLayers.RAMP / M.Templates.TreeArtA）：整段吃成一个 id，
+      // 由 parseValue 当作“已解析的引用”处理；校验只关心字段存在与类型，不关心引用值本身。
+      let v = id[0]
+      let j = i + id[0].length
+      while (src[j] === '.') {
+        const next = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(j + 1))
+        if (!next) break
+        v += '.' + next[0]
+        j += 1 + next[0].length
+      }
+      out.push({ t: 'id', v })
+      i = j
       continue
     }
     fail(where, `无法解析的字符 ${JSON.stringify(ch)}（位置 ${i}）`)
@@ -547,8 +557,15 @@ function checkEntityAnims(defs) {
         `Entities.${name} 必须且只能有 anim（拟合外观）或 template（客户端控件模板）之一`
       )
     if (hasTemplate) {
-      if (typeof cfg.template !== 'number')
-        fail('WorldConfig', `Entities.${name}.template 必须是客户端控件模板索引（数字）`)
+      // 允许直接写数字索引，也允许 M.Templates.* 引用（Lua 运行时解析成数字；烘焙器只做字段校验）
+      const isNumber = typeof cfg.template === 'number'
+      const isTemplateRef =
+        typeof cfg.template === 'string' && cfg.template.startsWith('M.Templates.')
+      if (!isNumber && !isTemplateRef)
+        fail(
+          'WorldConfig',
+          `Entities.${name}.template 必须是客户端控件模板索引（数字或 M.Templates.* 引用）`
+        )
       continue // 模板外观的内容在编辑器资产里，烘焙器读不到；由模拟器 / 真机验收
     }
     const def = defs[cfg.anim]

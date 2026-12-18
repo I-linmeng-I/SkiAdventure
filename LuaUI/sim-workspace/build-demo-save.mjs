@@ -141,6 +141,7 @@ const SCRIPTS = [
   { guid: 1073741931, path: 'FrontLayer/EntityMgr_Coin.lua', controlId: 'n27' },
   { guid: 1073741926, path: 'FrontLayer/InputDispatcher.lua', controlId: 'n25' },
   { guid: 1073741933, path: 'FrontLayer/EntityMgr_Sign.lua', controlId: 'n38' },
+  { guid: 1073741934, path: 'FrontLayer/EntityMgr_Tree.lua', controlId: 'n44' },
   // 全局状态容器：挂在 n1（WorldRoot 层）上，是 FrontRoot 的父容器的脚本
   { guid: 1073741930, path: 'GlobalLayer/GlobalRoot.lua', controlId: 'n1' }
 ]
@@ -174,18 +175,20 @@ const FRONT_CHILDREN = [
   containerNode('n14', 'TerrainChunk2', 1073741902, { scriptMappingIds: mountOf('n14') }),
   containerNode('n15', 'TerrainChunk3', 1073741903, { scriptMappingIds: mountOf('n15') }),
   containerNode('n26', 'TerrainChunk4', 1073741916, { scriptMappingIds: mountOf('n26') }),
-  // 冰层专用容器 ×4（不挂脚本，与 TerrainChunk1~4 一一对应；排在块之后 = 画在块下面）
+  // 层级（靠后 = 更下层）：地形/实体 → 角色 → 冰层（冰 + 树）。
+  containerNode('n20', 'Character', 1073741910, { scriptMappingIds: mountOf('n20') }),
+  // 冰层专用容器 ×4（不挂脚本，与 TerrainChunk1~4 一一对应；排在角色之后 = 画在下面；树也挂这里）
   containerNode('n40', 'IceChunk1', 1073741947),
   containerNode('n41', 'IceChunk2', 1073741948),
   containerNode('n42', 'IceChunk3', 1073741949),
   containerNode('n43', 'IceChunk4', 1073741950),
-  containerNode('n20', 'Character', 1073741910, { scriptMappingIds: mountOf('n20') }),
   containerNode('n21', 'Mgr_Ramp', 1073741911, { scriptMappingIds: mountOf('n21') }),
   containerNode('n22', 'Mgr_Rock', 1073741912, { scriptMappingIds: mountOf('n22') }),
   containerNode('n23', 'Mgr_Penguin', 1073741913, { scriptMappingIds: mountOf('n23') }),
   containerNode('n24', 'Mgr_RockFx', 1073741914, { scriptMappingIds: mountOf('n24') }),
   containerNode('n38', 'Mgr_Sign', 1073741918, { scriptMappingIds: mountOf('n38') }),
   containerNode('n27', 'Mgr_Coin', 1073741917, { scriptMappingIds: mountOf('n27') }),
+  containerNode('n44', 'Mgr_Tree', 1073741959, { scriptMappingIds: mountOf('n44') }),
   ...stressNodes
 ]
 
@@ -331,24 +334,111 @@ const signArtTemplate = makeNode({
   }
 })
 
+// 两种树的占位模板：根容器 120×320（= WorldConfig.Entities.Tree.width/height），pivot 居中；
+// 树干画在中心下方、树冠在中心上方。只写进模拟器存档：真机模板由美术在编辑器里建好后填索引。
+const TREE_A_TEMPLATE = 1073741951
+const treeArtTemplateA = makeNode({
+  id: 'n45',
+  kind: 'container',
+  name: '占位树A',
+  guid: TREE_A_TEMPLATE,
+  giaInfoIndex: 18,
+  layout: center(120, 320),
+  children: [
+    imageRectNode('n46', '树干A', 1073741953, 19, {
+      w: 24,
+      h: 190,
+      x: 0,
+      y: -65,
+      color: 0xff5a3d24
+    }),
+    imageRectNode('n47', '树冠A下', 1073741954, 20, {
+      w: 100,
+      h: 120,
+      x: 0,
+      y: 35,
+      color: 0xff2f6b3a
+    }),
+    imageRectNode('n48', '树冠A上', 1073741955, 21, {
+      w: 72,
+      h: 100,
+      x: 0,
+      y: 105,
+      color: 0xff3b7f45
+    })
+  ],
+  fields: {
+    isolateNavigation: false,
+    disableKeyEventPassthrough: false,
+    disableCursorEventPassthrough: false,
+    showCursor: false
+  }
+})
+
+const TREE_B_TEMPLATE = 1073741952
+const treeArtTemplateB = makeNode({
+  id: 'n49',
+  kind: 'container',
+  name: '占位树B',
+  guid: TREE_B_TEMPLATE,
+  giaInfoIndex: 22,
+  layout: center(120, 320),
+  children: [
+    imageRectNode('n50', '树干B', 1073741956, 23, {
+      w: 20,
+      h: 200,
+      x: 0,
+      y: -60,
+      color: 0xff4a3322
+    }),
+    imageRectNode('n51', '树冠B下', 1073741957, 24, {
+      w: 88,
+      h: 110,
+      x: 0,
+      y: 40,
+      color: 0xff3f7f72
+    }),
+    imageRectNode('n52', '树冠B上', 1073741958, 25, {
+      w: 64,
+      h: 90,
+      x: 0,
+      y: 100,
+      color: 0xff58a18f
+    }),
+    imageRectNode('n53', '树冠B雪顶', 1073741960, 26, {
+      w: 54,
+      h: 20,
+      x: 0,
+      y: 150,
+      color: 0xffeaf6f4
+    })
+  ],
+  fields: {
+    isolateNavigation: false,
+    disableKeyEventPassthrough: false,
+    disableCursorEventPassthrough: false,
+    showCursor: false
+  }
+})
+
 // 野生企鹅测试模板：根是容器（66×54 = 企鹅碰撞宽高，pivot 居中），脚下对齐中心下方 27。
 const PENGUIN_ART_TEMPLATE = 1073741999
 const penguinArtTemplate = makeNode({
-  id: 'n44',
+  id: 'n54',
   kind: 'container',
   name: '企鹅模板',
   guid: PENGUIN_ART_TEMPLATE,
-  giaInfoIndex: 18,
+  giaInfoIndex: 27,
   layout: center(66, 54),
   children: [
-    imageRectNode('n45', '企鹅身体', 1073741874, 19, {
+    imageRectNode('n55', '企鹅身体', 1073741874, 28, {
       w: 40,
       h: 48,
       x: 0,
       y: -3,
       color: 0xff3498db
     }),
-    imageRectNode('n46', '企鹅肚皮', 1073741875, 20, {
+    imageRectNode('n56', '企鹅肚皮', 1073741875, 29, {
       w: 26,
       h: 30,
       x: 0,
@@ -417,6 +507,8 @@ const clientTemplates = [
   }),
   rockArtTemplate,
   signArtTemplate,
+  treeArtTemplateA,
+  treeArtTemplateB,
   penguinArtTemplate
 ]
 
@@ -435,7 +527,7 @@ const clientRoot = save.assets.client.root
 const columnRect = clientRoot.children.find((node) => node.id === 'n16')
 if (!columnRect) throw new Error('基底存档缺少 client 列矩形模板 n16')
 clientRoot.children = [columnRect, ...clientTemplates]
-save.assets.client.meta.giaNextAssetIndex = 21
+save.assets.client.meta.giaNextAssetIndex = 30
 
 // 模拟器专用：把仓库里的真机模板索引换成测试台自带的模板，验证模板建池路径。
 // 基线把石头 / 跳台都切成了 template = <真机模板索引>，而模拟器只有石头 / 路牌的测试模板，
@@ -463,7 +555,11 @@ function patchWorldConfigForDemo(src) {
   )
   if (signPatched === coinPatched)
     throw new Error('模拟器存档：未能把 Entities.Sign 切换到测试模板')
-  return signPatched
+  const treePatched = signPatched
+    .replace(/(TreeArtA\s*=\s*)\d+/, `$1${TREE_A_TEMPLATE}`)
+    .replace(/(TreeArtB\s*=\s*)\d+/, `$1${TREE_B_TEMPLATE}`)
+  if (treePatched === signPatched) throw new Error('模拟器存档：未能把树模板切换到占位树')
+  return treePatched
 }
 
 save.assets.scripts = SCRIPTS.map((script) => {
@@ -526,7 +622,9 @@ console.log(
 if (STRESS_N > 0)
   console.log(`  压力测试实体 ${STRESS_N} 个（Mgr_Stress1..${STRESS_N} → 各自独立种类标识）`)
 console.log(
-  `  手动摆放模板：石头 → ${ROCK_ART_TEMPLATE}，里程路牌 → ${SIGN_ART_TEMPLATE}，企鹅 → ${PENGUIN_ART_TEMPLATE}；跳台退回拟合外观（测试台无跳台模板）`
+  `  手动摆放模板：石头 → ${ROCK_ART_TEMPLATE}，里程路牌 → ${SIGN_ART_TEMPLATE}，` +
+    `占位树A/B → ${TREE_A_TEMPLATE}/${TREE_B_TEMPLATE}，企鹅 → ${PENGUIN_ART_TEMPLATE}；` +
+    `跳台退回拟合外观（测试台无跳台模板）`
 )
 console.log(
   `  挂载：${save.assets.scripts
