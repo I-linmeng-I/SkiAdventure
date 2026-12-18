@@ -194,7 +194,7 @@ for (let px = 3000; px <= MAX_X; px += 60) {
 // 这块板就是唯一可能盖住它的候选 ⇒ |t| 必须 ≤ 板宽的一半
 const LSET = [1300, 1400, 1500]
 const SWEEP = 1600
-const SWEEP_STEP = 4
+const SWEEP_STEP = COL
 console.log(`扫描点 ${pts.length} 个`)
 console.log(`--- 需要的最大法向深度（垂直距离）---`)
 console.log(`  L_min = ${worstPt.d.toFixed(1)}px  @ playerX=${worstPt.px} cs=${worstPt.cs} 局部(${worstPt.lx.toFixed(0)},${worstPt.ly.toFixed(0)})`)

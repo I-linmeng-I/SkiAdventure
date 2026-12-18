@@ -332,6 +332,39 @@ const signArtTemplate = makeNode({
   }
 })
 
+// 野生企鹅测试模板：根是容器（66×54 = 企鹅碰撞宽高，pivot 居中），脚下对齐中心下方 27。
+const PENGUIN_ART_TEMPLATE = 1073741999
+const penguinArtTemplate = makeNode({
+  id: 'n44',
+  kind: 'container',
+  name: '企鹅模板',
+  guid: PENGUIN_ART_TEMPLATE,
+  giaInfoIndex: 18,
+  layout: center(66, 54),
+  children: [
+    imageRectNode('n45', '企鹅身体', 1073741874, 19, {
+      w: 40,
+      h: 48,
+      x: 0,
+      y: -3,
+      color: 0xff3498db
+    }),
+    imageRectNode('n46', '企鹅肚皮', 1073741875, 20, {
+      w: 26,
+      h: 30,
+      x: 0,
+      y: -10,
+      color: 0xffffffff
+    })
+  ],
+  fields: {
+    isolateNavigation: false,
+    disableKeyEventPassthrough: false,
+    disableCursorEventPassthrough: false,
+    showCursor: false
+  }
+})
+
 // ===== 客户端控件模板（Lua 侧 CreateControlByTemplateIndex 用的索引 = 节点 guid）=====
 const clientTemplates = [
   makeNode({
@@ -384,7 +417,8 @@ const clientTemplates = [
     }
   }),
   rockArtTemplate,
-  signArtTemplate
+  signArtTemplate,
+  penguinArtTemplate
 ]
 
 // ===== 落地 =====

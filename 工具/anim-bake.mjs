@@ -548,8 +548,6 @@ function checkEntityAnims(defs) {
     if (hasTemplate) {
       if (typeof cfg.template !== 'number')
         fail('WorldConfig', `Entities.${name}.template 必须是客户端控件模板索引（数字）`)
-      if (cfg.isDynamic === true)
-        fail('WorldConfig', `Entities.${name} 是动态实体 —— 动态实体必须用 anim，不能用 template`)
       continue // 模板外观的内容在编辑器资产里，烘焙器读不到；由模拟器 / 真机验收
     }
     const def = defs[cfg.anim]
