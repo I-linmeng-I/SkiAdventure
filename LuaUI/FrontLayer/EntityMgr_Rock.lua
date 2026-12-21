@@ -1,6 +1,6 @@
 -- 石头实体管理器（挂在 FrontRoot/Mgr_Rock 空容器上）
 -- 契约见 TerrainChunk.lua：Produce / OnCollide 必须是裸全局函数。
--- 外观不在这里画：由 WorldConfig.Entities.Rock.anim 指向的外观数据统一驱动。
+-- 外观不在这里画：由 WorldConfig.Entities.Rock.visual 指定的外观统一驱动（两态：像素帧 / 控件帧）。
 -- 石头是一次性实体：TerrainChunk 先隐藏控件再回调 OnCollide，天然防重复触发。
 
 local W = require('WorldConfig')
@@ -9,8 +9,7 @@ local E = W.Entities.Rock
 local CONFIG = {
     id = E.id,
     renderLayer = E.renderLayer,
-    anim = E.anim,         -- 外观数据键（AnimBaked.lua 里的项）
-    template = E.template, -- 客户端控件模板索引（美术手动摆放；与 anim 互斥）
+    visual = E.visual, -- 外观来源（两态：像素帧 / 控件帧）
     maxPerChunk = E.maxPerChunk,
     globalMax = E.globalMax,
     spawnChance = E.spawnChance,

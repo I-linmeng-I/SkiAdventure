@@ -86,6 +86,7 @@ const config: GstsConfig = {
 | `npm run maps` | 列出最近保存的地图 |
 | `npm run backup` | 打开备份目录 |
 | `npm run anim:bake` | 烘焙 `LuaUI/*Anim.lua` → `LuaUI/AnimBaked.lua`（改动画数据后必须重跑） |
+| `npm run anim:test` | 序列帧播放逻辑离线断言（控件帧烘焙字段 / 哨兵 / 最小写入） |
 | `npm run terrain:check` | 地形离线断言（改 `WorldConfig.lua` 的地形数学 / 缓坡档位后必须重跑） |
 | `npm run sim` | 起网页渲染测试台（`http://127.0.0.1:4400`，浏览器直渲染 `LuaUI/` 脚本） |
 

@@ -12,9 +12,9 @@ M.Templates = {
   SnowColumn = 100001,
   -- 雪身层渐变图：上白下透明的竖直渐变（16×64，官方图库 106096；顶行与左右各 1px 透明）。
   SnowGradient = 106096,
-  -- 美术手动摆放的单帧实体模板（编辑器里建好客户端控件模板后把索引填进来）：
+  -- 美术手动摆放的实体模板（编辑器里建好客户端控件模板后把索引填进来）：
   -- 模板根必须是容器，尺寸 = 该实体碰撞宽高，pivot 居中，脚底画在中心下方 高/2；根容器不要开遮罩。
-  -- 填好后把对应实体的 anim 换成 template（两者互斥，烘焙器会校验）。
+  -- 实体配置统一写 visual = { kind = 'ctl', frames = { 模板索引, ... } }：单帧就是静态模板。
   RockArt = 1073741881,
   RampArt = 1073741886,
   CoinArt = 1073741889,
@@ -23,6 +23,12 @@ M.Templates = {
   -- 两种树模板：真机在编辑器里建好后填索引；0 = 未填（模拟器存档会替换成占位树）。
   TreeArtA = 1073742005,
   TreeArtB = 1073742007,
+  -- 石头破碎的控件帧（一帧一个模板）。
+  -- ⚠️ 这三个数是占位：美术按帧建好模板后，把真机编辑器里的模板索引填进来。
+  -- 未交付前真机开局会在 CtlBake 实例化时报错（模拟器能跑，是因为存档生成器注入了同索引的占位模板）。
+  RockFx1 = 1073742011,
+  RockFx2 = 1073742012,
+  RockFx3 = 1073742013,
 }
 
 -- 兼容旧键名
@@ -260,7 +266,9 @@ M.Entities = {
     seed = 11,             -- 坐标哈希盐：改它 = 换一批跳台位置（石头避让会自动跟随，不用同步改）
     safeX = 300,           -- 出生点前多少 px 内不生成跳台（避免开局撞台）
     batch = 2,             -- 生成批次：跳台在第二批（能看见第一批的石头/告示板已决定表）
-    template = 1073741886, -- 客户端控件模板索引（= M.Templates.RampArt，美术手动摆放；与 anim 互斥）
+    -- 外观来源两态之一：控件帧（frames 一帧一个模板；单帧 = 静态模板）。见 技术文档/动画呈现.md 五。
+    -- SIM_FALLBACK 只是存档生成器（build-demo-save.mjs）定位这一行用的注释标记，运行时无意义。
+    visual = { kind = 'ctl', frames = { M.Templates.RampArt }, fps = 0, loop = false }, -- SIM_FALLBACK:Ramp
   },
   Rock = {
     id = 'rock',
@@ -275,7 +283,7 @@ M.Entities = {
     safeX = 420,           -- 出生点前多少 px 内不生成石头
     rampNudge = 40,        -- 被跳台挤开后向右顺延的兜底偏移（px）
     sinkRatio = 0.45,      -- 垂直摆放比例：0.5 = 中心贴地表，越小埋得越深
-    template = 1073741881, -- 客户端控件模板索引（= M.Templates.RockArt，美术手动摆放；与 anim 互斥）
+    visual = { kind = 'ctl', frames = { M.Templates.RockArt }, fps = 0, loop = false },
     fallDeg = 90,          -- 撞石头后角色的惩罚旋转角（度）：转到这个角再自己转回坡向；0 / 不写 = 只减速不摔
   },
   -- 树：一个实体管理器注册两个池，每个树种一个池（各 maxPerChunk 个槽位，共 8 个）。
@@ -294,8 +302,8 @@ M.Entities = {
     sinkPx = 80,       -- 基准埋深（px）：树根埋进雪里多少；必须大于 floatPx，保证最高的一棵也不露根
     floatPx = 40,      -- 上下浮动幅度（px）：相邻候选点交替上浮 / 下沉，形成一根高一根低
     seed = 31,         -- 坐标哈希盐：改它 = 换一批树位置 / 分流
-    template = M.Templates.TreeArtA,
-    template2 = M.Templates.TreeArtB,
+    visual = { kind = 'ctl', frames = { M.Templates.TreeArtA }, fps = 0, loop = false },
+    visual2 = { kind = 'ctl', frames = { M.Templates.TreeArtB }, fps = 0, loop = false },
   },
   -- 金币：密度由 spawnChance / 每块组数 / 每组颗数 / 段间 60 米共同决定；
   -- 池位（maxPerChunk / globalMax）只是上限，不追求填满，也不参与密度计算。
@@ -321,7 +329,7 @@ M.Entities = {
     height = 22,
     safeX = 260,           -- 出生点前多少 px 内不生成金币
     batch = 3,             -- 生成批次：金币在第三批（能看见第一批石头/告示板与第二批跳台的已决定表）
-    template = 1073741889, -- 客户端控件模板索引（= M.Templates.CoinArt，美术手动摆放；与 anim 互斥）
+    visual = { kind = 'ctl', frames = { M.Templates.CoinArt }, fps = 0, loop = false }, -- SIM_FALLBACK:Coin
   },
   Penguin = {
     id = 'penguin',
@@ -343,16 +351,21 @@ M.Entities = {
       gravity = -1650,  -- 重力（飞行坐骑可设 0）
       -- 超速回落阈值不在这里配：运行期取 Physics.baseMaxSpeedX * Physics.wildSpeedRatio
     },
-    template = 1073741999, -- 客户端控件模板索引（= M.Templates.PenguinArt，单帧模板；与 anim 互斥）
+    visual = { kind = 'ctl', frames = { M.Templates.PenguinArt }, fps = 0, loop = false },
   },
   RockFx = {
     id = 'rock_fx',
     renderLayer = M.RenderLayers.ROCK_FX,
     maxPerChunk = 1, -- 一次性特效单块容量 = 1
-    duration = 0.45,
+    -- 总存活时长（秒）。契约：必须 ≥ (帧数−1) ÷ fps，否则末帧会被截断；
+    -- 等于 帧数 ÷ fps 时刚好播完，大一点就是末帧静止保持。当前 3 帧 ÷ 9fps ≈ 0.333s，取 0.34。
+    duration = 0.34,
     width = 96,
     height = 52,
-    anim = 'fx', -- 外观数据（LuaUI/FxAnim.lua 烘出来的那份）
+    isEffect = true, -- 块内一次性特效：由 TerrainChunk 的 updateEffects 逐帧推进
+    -- 控件帧序列：3 帧模板（美术按帧建好后把索引填进 M.Templates.RockFx1..3）
+    visual = { kind = 'ctl', frames = { M.Templates.RockFx1, M.Templates.RockFx2, M.Templates.RockFx3 },
+      fps = 9, loop = false },
   },
   -- 里程路牌：位置由里程算（不吃概率 / 间距 / 哈希），撞一次只受击一次、牌子常驻
   Sign = {
@@ -362,8 +375,8 @@ M.Entities = {
     height = 64,
     centerHeight = 260,   -- 牌面中心离地高度（px）：牌面底边 98，高于角色/坐骑箱在任何坡度下的顶边（最坏约 91）⇒ 站地面永远从下方滑过
     textPath = 'Mileage', -- 模板里写里程数字的文本控件路径（相对模板根）
-    -- 模板索引：美术建好「里程路牌」客户端控件模板后填这里；没填 = 本实体不生成（模拟器由存档生成器注入测试模板）
-    template = 1073741893,
+    -- 路牌常驻生成（不打概率）：模板索引来自 M.Templates.SignArt，美术未交付时真机开局会在 CtlBake 报错
+    visual = { kind = 'ctl', frames = { M.Templates.SignArt }, fps = 0, loop = false },
   },
   -- 压力测试实体：同一份脚本可挂 N 个容器（各自容器名 Mgr_Stress1..N），用于测"最多同时承载多少种实体"。
   -- 它不走地形生成，只在每块地形上摆一个占位块，纯粹用来压"投放决策 + 生成函数"这条链的吞吐。
@@ -376,7 +389,7 @@ M.Entities = {
     minSpacing = 400,
     width = 56,
     height = 46,
-    anim = 'rock', -- 压测实体借用石头外观
+    visual = { kind = 'pixel', anim = 'rock' }, -- 压测实体借用石头外观
   },
 }
 

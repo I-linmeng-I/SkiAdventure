@@ -11,6 +11,13 @@ const LUA_DIR = join(ROOT, 'LuaUI')
 const OUT_FILE = join(LUA_DIR, 'AnimBaked.lua')
 const RECT = 100001 // 图元：矩形。缺省图元就是它
 
+// 运行时哨兵（见 技术文档/动画呈现.md 六）：未变化的字段按这几个数落盘，运行时命中就跳过不写
+const X_KEEP = -5000
+const SIZE_KEEP = -1
+const COLOR_KEEP = -1
+const ROT_KEEP = 361
+const IMG_KEEP = 0
+
 // ===== Lua 数据文件解析（只认本项目的表构造子集：数字 / 字符串 / 布尔 / 嵌套表 / key = value）=====
 
 function fail(where, msg) {
@@ -478,6 +485,8 @@ function emit(defs) {
   lines.push(
     '-- 改原始拟合数据后重跑 npm run anim:bake。格式见 技术文档/动画呈现.md 三、数据格式。'
   )
+  lines.push('-- 每帧每个槽位 8 个字段：槽位, x, y, 宽, 高, 颜色, 旋转, 图片 id。')
+  lines.push('-- 未变化用哨兵：x/y=-5000、宽/高=-1、颜色=-1、旋转=361、图片=0；每个动作第 1 帧全量。')
   lines.push('return {')
   for (const [name, def] of Object.entries(defs)) {
     lines.push(`    ${name} = {`)
@@ -490,10 +499,27 @@ function emit(defs) {
     lines.push('        actions = {')
     for (const [actionName, act] of Object.entries(def.actions)) {
       lines.push(`            ${actionName} = { fps = ${act.fps}, loop = ${act.loop}, frames = {`)
+      let prev = null
       for (const frame of act.frames) {
+        const bySlot = new Map()
         const nums = []
-        for (const r of frame) nums.push(r.slot, r.x, r.y, r.w, r.h, r.ci)
+        for (const r of frame) {
+          const p = prev === null ? null : prev.get(r.slot)
+          const keep = (k) => p !== null && p[k] === r[k]
+          nums.push(
+            r.slot,
+            keep('x') ? X_KEEP : r.x,
+            keep('y') ? X_KEEP : r.y,
+            keep('w') ? SIZE_KEEP : r.w,
+            keep('h') ? SIZE_KEEP : r.h,
+            keep('ci') ? COLOR_KEEP : r.ci,
+            prev === null ? 0 : ROT_KEEP,
+            IMG_KEEP
+          )
+          bySlot.set(r.slot, r)
+        }
         lines.push(`                { ${nums.join(', ')} },`)
+        prev = bySlot
       }
       lines.push('            } },')
     }
@@ -539,57 +565,92 @@ function sliceTable(src, marker, where) {
   fail(where, `${marker} 的表没有闭合`)
 }
 
-// ===== 实体配置校验：外观来源 anim / 客户端控件模板 template 必须二选一 =====
+// 一套外观（visual / visual2 …）：两态之一 + 像素帧的单帧约束
+function checkOneVisual(entityName, key, v, cfg, defs, templateNames) {
+  const where = `Entities.${entityName}.${key}`
+  if (v === null || typeof v !== 'object')
+    fail('WorldConfig', `${where} 必须是表（像素帧 / 控件帧）`)
+  if (v.kind === 'pixel') {
+    if (typeof v.anim !== 'string')
+      fail('WorldConfig', `${where} 是像素帧，必须写 anim = '<外观名>'`)
+    const def = defs[v.anim]
+    if (def === undefined)
+      fail('WorldConfig', `${where}.anim = '${v.anim}' 没有对应的 *Anim.lua 原始数据`)
+    // 块内静态实体只在建池时铺一次像素、没有逐帧推进的地方 ⇒ 像素外观必须是单帧
+    if (cfg.isDynamic !== true && cfg.isEffect !== true) {
+      for (const actionName of Object.keys(def.actions)) {
+        if (def.actions[actionName].frames.length !== 1)
+          fail(
+            'WorldConfig',
+            `Entities.${entityName} 是块内静态实体，像素外观 '${v.anim}' 的 ${actionName} 有 ` +
+              `${def.actions[actionName].frames.length} 帧 —— 块内静态实体不推进帧；要多帧请改用控件帧`
+          )
+      }
+    }
+    return
+  }
+  if (v.kind !== 'ctl')
+    fail('WorldConfig', `${where}.kind 只能是 'pixel' 或 'ctl'，实际是 ${String(v.kind)}`)
+  if (!Array.isArray(v.frames) || v.frames.length === 0)
+    fail('WorldConfig', `${where}.frames 必须是非空数组（一帧一个控件模板索引）`)
+  for (const f of v.frames) {
+    const isNumber = typeof f === 'number'
+    const isRef = typeof f === 'string' && f.startsWith('M.Templates.')
+    if (!isNumber && !isRef)
+      fail('WorldConfig', `${where}.frames 的元素必须是模板索引（数字或 M.Templates.* 引用）`)
+    if (isRef && !templateNames.has(f.slice('M.Templates.'.length)))
+      fail(
+        'WorldConfig',
+        `${where}.frames 引用了不存在的模板名 ${f}（M.Templates 里没有这个键）`
+      )
+  }
+  if (v.fps === undefined || typeof v.fps !== 'number' || v.fps < 0)
+    fail('WorldConfig', `${where}.fps 必须是不小于 0 的数字`)
+  if (typeof v.loop !== 'boolean')
+    fail('WorldConfig', `${where}.loop 必须是布尔`)
+  if (v.frames.length > 1 && !(v.fps > 0))
+    fail('WorldConfig', `${where} 是多帧外观，fps 必须大于 0（否则永远停在第一帧）`)
+  if (v.loop && v.frames.length > 1 && !(v.fps > 0))
+    fail('WorldConfig', `${where} 是循环多帧，fps 必须大于 0`)
+  // 特效存活时长契约：末帧必须在存活期内播到（duration ≥ (帧数−1)/fps），否则末帧被截断
+  if (cfg.isEffect === true && typeof cfg.duration === 'number' && v.frames.length > 1) {
+    const minDur = (v.frames.length - 1) / v.fps
+    if (cfg.duration < minDur)
+      fail(
+        'WorldConfig',
+        `Entities.${entityName}.duration = ${cfg.duration}s 小于 (帧数−1)/fps = ${minDur.toFixed(3)}s，` +
+          `末帧会被截断：把 duration 调大或 fps 调小`
+      )
+  }
+}
 
-function checkEntityAnims(defs) {
+// ===== 实体配置校验：外观来源只有两态（pixel / ctl）=====
+
+function checkEntityVisuals(defs) {
   const src = readFileSync(join(LUA_DIR, 'WorldConfig.lua'), 'utf8')
+  const tmplToks = tokenize(sliceTable(src, 'M.Templates', 'WorldConfig'), 'WorldConfig')
+  const templateNames = new Set(Object.keys(parseValue(tmplToks, { i: 0 }, 'WorldConfig')))
   const toks = tokenize(sliceTable(src, 'M.Entities', 'WorldConfig'), 'WorldConfig')
   const p = { i: 0 }
   const entities = parseValue(toks, p, 'WorldConfig')
 
   for (const name of Object.keys(entities)) {
     const cfg = entities[name]
-    const hasAnim = cfg.anim !== undefined
-    const hasTemplate = cfg.template !== undefined
-    if (hasAnim === hasTemplate)
-      fail(
-        'WorldConfig',
-        `Entities.${name} 必须且只能有 anim（拟合外观）或 template（客户端控件模板）之一`
-      )
-    if (hasTemplate) {
-      // 允许直接写数字索引，也允许 M.Templates.* 引用（Lua 运行时解析成数字；烘焙器只做字段校验）
-      const isNumber = typeof cfg.template === 'number'
-      const isTemplateRef =
-        typeof cfg.template === 'string' && cfg.template.startsWith('M.Templates.')
-      if (!isNumber && !isTemplateRef)
-        fail(
-          'WorldConfig',
-          `Entities.${name}.template 必须是客户端控件模板索引（数字或 M.Templates.* 引用）`
-        )
-      continue // 模板外观的内容在编辑器资产里，烘焙器读不到；由模拟器 / 真机验收
-    }
-    const def = defs[cfg.anim]
-    if (def === undefined)
-      fail('WorldConfig', `Entities.${name}.anim = '${cfg.anim}' 没有对应的 *Anim.lua 原始数据`)
-    // 块内静态实体（石头 / 跳台 / 特效）只在建池时铺一次像素，不推进帧 ⇒ 外观必须是单帧
-    if (cfg.isDynamic !== true) {
-      for (const actionName of Object.keys(def.actions)) {
-        if (def.actions[actionName].frames.length !== 1)
-          fail(
-            'WorldConfig',
-            `Entities.${name} 是块内静态实体，外观 '${cfg.anim}' 的 ${actionName} 有 ` +
-              `${def.actions[actionName].frames.length} 帧 —— 块内实体不推进帧，只能用单帧外观`
-          )
-      }
-    }
+    if (cfg.anim !== undefined || cfg.template !== undefined)
+      fail('WorldConfig', `Entities.${name} 还留着旧的 anim / template 字段，统一改成 visual`)
+    // 一个实体可以有多套外观（双树种：visual / visual2）：全都按同一套规则校验，避免第二套写错没人拦
+    const keys = Object.keys(cfg).filter((k) => k === 'visual' || /^visual\d+$/.test(k))
+    if (!keys.includes('visual'))
+      fail('WorldConfig', `Entities.${name} 缺少 visual（外观来源：像素帧 / 控件帧）`)
+    for (const key of keys) checkOneVisual(name, key, cfg[key], cfg, defs, templateNames)
   }
 
   const dir = join(LUA_DIR, 'FrontLayer')
   for (const f of readdirSync(dir)
     .filter((f) => /^EntityMgr_.*\.lua$/.test(f))
     .sort()) {
-    if (!/\banim\s*=|\btemplate\s*=/.test(readFileSync(join(dir, f), 'utf8')))
-      fail(`FrontLayer/${f}`, 'CONFIG 里没有 anim / template 字段：外观来源传不进实体池')
+    if (!/\bvisual\s*=/.test(readFileSync(join(dir, f), 'utf8')))
+      fail(`FrontLayer/${f}`, 'CONFIG 里没有 visual 字段：外观来源传不进实体池')
   }
 }
 
@@ -611,7 +672,7 @@ for (const file of files) {
 // 先把全部断言跑完，再落盘：断言失败绝不能覆盖上一份能用的产物
 const rowsByName = new Map()
 for (const s of stats) rowsByName.set(s.name, replay(defs[s.name], s.name))
-checkEntityAnims(defs)
+checkEntityVisuals(defs)
 
 writeFileSync(OUT_FILE, emit(defs), 'utf8')
 
