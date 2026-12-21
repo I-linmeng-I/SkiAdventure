@@ -21,7 +21,7 @@ local CONFIG = {
     width = E.width,
     height = E.height,
     minSpacing = E.minSpacing,
-    batch = 1, -- 生成批次：石头与告示板同批，先于跳台决策（跳台要看这张已决定表避让）
+    batch = 2, -- 生成批次：石头与告示板 / 树同批（排在房子之后）：避让房子占下的空地
 }
 
 function OnInit()
@@ -32,8 +32,10 @@ function OnInit()
 end
 
 -- 产出（自产清单）：一次调用里完成"要不要出、要几个、摆在哪"，返回摆放清单（空表 = 这段地形不出石头）
--- 入参 quota = 环境容器给的本次剩余名额（也可能是本块池位数，取小）；纯函数、确定性（走坐标哈希，不用 math.random）
-function Produce(x0, x1, summary, quota)
+-- 入参 quota = 环境容器给的本次剩余名额（也可能是本块池位数，取小）
+-- 入参 placed = 本块「已决定」的实际摆放表（房子先决策，落在里面）
+-- 纯函数、确定性（走坐标哈希，不用 math.random）
+function Produce(x0, x1, summary, quota, placed)
     if quota <= 0 then return {} end
     if W.Hash(x0, E.seed + 5) > E.spawnChance then return {} end -- 这段地形不出石头
     local count = 1 + math.floor(W.Hash(x0, E.seed + 6) * E.maxPerChunk)
@@ -55,16 +57,37 @@ function Produce(x0, x1, summary, quota)
     addSlots(x1, x1 + chunkW)
 
     local x = math.max(x0, E.safeX) + halfW + W.Hash(x0, E.seed + 1) * E.minSpacing * 0.5
-    for _ = 1, count do
-        -- 若当前位置落在跳台最小间距内，顺延到跳台右侧空地再放置
+    -- 房子（清净半径）与跳台（rockMinGap）都要避让。两条约束都是「往右顺延」，所以做成收敛循环：
+    -- 反复比对直到位置不再变化，收敛后再复验一次 —— 不允许「先躲房子、再躲跳台」各做一遍就算完，
+    -- 因为躲跳台的那次顺延可能把位置挪进房子的清净半径（实测过 11px 的反例）。
+    local houseXs = W.HouseXsNear(x0 - chunkW, x1 + chunkW, summary.originX)
+    local clearH = W.Entities.House.clearRadius
+
+    -- 该位置被哪条约束挡住？返回要顺延到的位置；都不挡 = nil
+    local function pushTarget(wx)
+        for i = 1, #houseXs do
+            if math.abs(wx - houseXs[i]) < clearH then return houseXs[i] + clearH + E.rampNudge end
+        end
         for i = 1, #rampXs do
-            if math.abs(x - rampXs[i]) < minGap then
-                x = rampXs[i] + minGap + E.rampNudge
-            end
+            if math.abs(wx - rampXs[i]) < minGap then return rampXs[i] + minGap + E.rampNudge end
+        end
+        return nil
+    end
+
+    for _ = 1, count do
+        local nx = pushTarget(x)
+        for _ = 1, 12 do
+            if nx == nil then break end
+            x = nx
+            nx = pushTarget(x)
         end
         if x > x1 - halfW then break end
-        out[#out + 1] = { worldX = x, offsetY = E.height * E.sinkRatio }
-        x = x + E.minSpacing
+        if nx ~= nil then
+            x = x + E.minSpacing -- 推到块外 / 约束互相顶住：这块石头不产出，也不硬塞
+        else
+            out[#out + 1] = { worldX = x, offsetY = E.height * E.sinkRatio }
+            x = x + E.minSpacing
+        end
     end
     return out
 end

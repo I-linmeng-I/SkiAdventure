@@ -22,7 +22,7 @@ local CONFIG = {
     height = E.height,
     tiltUpDeg = E.tiltUpDeg,
     minSpacing = E.minSpacing,
-    batch = 2, -- 生成批次：跳台在第二批（能看见第一批石头/告示板的已决定表，用来避让）
+    batch = 3, -- 生成批次：跳台在第三批（能看见房子与石头/告示板的已决定表，用来避让）
 }
 
 function OnInit()
@@ -64,19 +64,31 @@ local function clearOfSigns(x, xs)
     return true
 end
 
+-- 房子：房子在第一批决策，它划下的清净半径内不许落跳台（与躲石头 / 路牌同一套做法）
+-- 附近房屋位置用 WorldConfig.HouseXsNear 算（含邻块的房子，块划分一致 ⇒ 缝对面也算得到）
+local function clearOfHouses(x, xs)
+    local clear = W.Entities.House.clearRadius
+    for i = 1, #xs do
+        if math.abs(x - xs[i]) < clear then return false end
+    end
+    return true
+end
+
 -- 产出（自产清单）：一次调用里完成"要不要出、要几个、摆在哪"，返回摆放清单（空表 = 这段地形不出跳台）
 -- 入参 quota = 环境容器给的本次剩余名额（也可能是本块池位数，取小）
--- 入参 placed = 本块「已决定」的实际摆放表（第一批的石头/告示板已在里面）
+-- 入参 placed = 本块「已决定」的实际摆放表（第 1 批的房子、第 2 批的石头/告示板已在里面）
 function Produce(x0, x1, summary, quota, placed)
     if quota <= 0 then return {} end
     local xs = W.RampSlots(x0, x1) -- 候选位置已按陡坡过滤（见 WorldConfig.RampSlots）
     local signs = signXsNear(x0, x1, summary.originX)
+    local w = x1 - x0
+    local houses = W.HouseXsNear(x0 - w, x1 + w, summary.originX)
     local out = {}
     for i = 1, #xs do
         if #out >= quota then break end
         local x = xs[i]
-        -- 石头前后都要留 rockMinGap；路牌前后都要留 signMinGap（含块缝两侧）
-        if clearOfRocks(x, placed and placed.rock) and clearOfSigns(x, signs) then
+        -- 石头前后都要留 rockMinGap；路牌前后都要留 signMinGap；房子清净半径内不落台（都含块缝两侧）
+        if clearOfRocks(x, placed and placed.rock) and clearOfSigns(x, signs) and clearOfHouses(x, houses) then
             out[#out + 1] = { worldX = x, offsetY = E.height * 0.5 }
         end
     end

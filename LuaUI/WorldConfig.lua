@@ -23,6 +23,8 @@ M.Templates = {
   -- 两种树模板：真机在编辑器里建好后填索引；0 = 未填（模拟器存档会替换成占位树）。
   TreeArtA = 1073742005,
   TreeArtB = 1073742007,
+  -- 木屋模板：美术建好「木屋」客户端控件模板后把索引填进来（根容器 420×340、pivot 居中、不开遮罩）。
+  HouseArt = 1073742010,
 }
 
 -- 兼容旧键名
@@ -233,10 +235,11 @@ M.RenderLayers = {
   CHAR = 8,     -- 角色
   ROCK = 9,     -- 石头
   ROCK_FX = 10, -- 碎石特效（块内一次性特效）
-  MOUNT = 11,   -- 坐骑（动态实体，穿过石头和跳台，画在最上）
+  MOUNT = 11,   -- 坐骑（动态实体，穿过石头和跳台）
   STRESS = 12,  -- 压测实体（仅压测存档用，平时无参与者自动跳过）
+  HOUSE = 13,   -- 房子（纯背景，全场最前：坐骑也会穿过它，所以必须画在坐骑之上）
 }
-M.RenderLayerCount = 12
+M.RenderLayerCount = 13
 
 M.Entities = {
   Ramp = {
@@ -251,10 +254,10 @@ M.Entities = {
     tiltUpDeg = 24,        -- 相对地表的上扬倾角（度）
     maxSlopeDeg = 20,      -- 陡坡阈值（度）：板面整块所在坡道下坡角超过它就不生成（24° 上扬 - 20° 坡 = 只剩 4° 世界仰角）
     rockMinGap = 700,      -- 石头与跳台的最小中心距（px）：石头前、后都要留够，避免石头贴着跳台把金币生成搅乱
-    signMinGap = 700,      -- 路牌与跳台的最小中心距（px）：牌子前、后都要留够，块缝两侧也算（跳台在第二批避让）
+    signMinGap = 700,      -- 路牌与跳台的最小中心距（px）：牌子前、后都要留够，块缝两侧也算（跳台在第三批避让）
     seed = 11,             -- 坐标哈希盐：改它 = 换一批跳台位置（石头避让会自动跟随，不用同步改）
     safeX = 300,           -- 出生点前多少 px 内不生成跳台（避免开局撞台）
-    batch = 2,             -- 生成批次：跳台在第二批（能看见第一批的石头/告示板已决定表）
+    batch = 3,             -- 生成批次：跳台在第三批（能看见房子与石头/告示板的已决定表）
     template = 1073741886, -- 客户端控件模板索引（= M.Templates.RampArt，美术手动摆放；与 anim 互斥）
   },
   Rock = {
@@ -315,7 +318,7 @@ M.Entities = {
     width = 22,
     height = 22,
     safeX = 260,           -- 出生点前多少 px 内不生成金币
-    batch = 3,             -- 生成批次：金币在第三批（能看见第一批石头/告示板与第二批跳台的已决定表）
+    batch = 4,             -- 生成批次：金币在第四批（能看见房子 / 石头 / 告示板 / 跳台的已决定表）
     template = 1073741889, -- 客户端控件模板索引（= M.Templates.CoinArt，美术手动摆放；与 anim 互斥）
   },
   Penguin = {
@@ -359,6 +362,28 @@ M.Entities = {
     textPath = 'Mileage', -- 模板里写里程数字的文本控件路径（相对模板根）
     -- 模板索引：美术建好「里程路牌」客户端控件模板后填这里；没填 = 本实体不生成（模拟器由存档生成器注入测试模板）
     template = 1073741893,
+  },
+  -- 房子：纯背景（不挡角色也不挡坐骑，两者穿过去），画面最前（排在坐骑之后建池）。
+  -- 控件不在地形块里：块容器在编辑器里排在角色/坐骑之下、层级改不了，
+  -- 所以房子控件由 FrontRoot 的「前置静态池」直接建在 FrontRoot 下（见 渲染编排.md §一·五）。
+  -- 生成方向：房子**最先决策**（第 1 批）—— 它先挑一块缓坡空地，后面的石头/跳台/金币再来躲开它；
+  -- 树不参与这套隔离（房子与树不冲突，树可以长在房子旁边）。
+  House = {
+    id = 'house',
+    renderLayer = M.RenderLayers.HOUSE,
+    frontLayer = true,  -- 前置静态池：控件直属 FrontRoot，坐骑层之后建池 = 盖在坐骑与角色之上
+    maxActive = 1,      -- 前置池槽位数（同屏最多几栋）
+    maxPerChunk = 1,    -- 单块上限
+    globalMax = 1,      -- 全场上限：同一时刻最多 1 栋
+    spawnChance = 0.06, -- 投放概率：本块 6% 概率尝试出房子（还要过缓坡 + 避开路牌两道关）
+    clearRadius = 500,  -- 清净半径（px）：石头/跳台/金币都要离房子中心 ≥ 这个距离（房子第 1 批先决策，它们负责避让）
+    maxSlopeDeg = 14,   -- 缓坡阈值（度）：房基任一点超过它就不出（与地形块的缓坡段口径一致）
+    width = 420,        -- 模板根容器宽（px），也是房基采样宽度
+    height = 340,       -- 模板根容器高（px）
+    sinkPx = 60,        -- 埋深（px）：房子世界竖直摆放，靠下沉盖住 14° 坡上房基一头翘起的高度差（约 52px）
+    safeX = 500,        -- 出生点前多少 px 内不生成房子
+    seed = 41,          -- 坐标哈希盐：改它 = 换一批房子位置
+    template = M.Templates.HouseArt, -- 客户端控件模板索引（美术手动摆放；房子不做像素拟合）
   },
   -- 压力测试实体：同一份脚本可挂 N 个容器（各自容器名 Mgr_Stress1..N），用于测"最多同时承载多少种实体"。
   -- 它不走地形生成，只在每块地形上摆一个占位块，纯粹用来压"投放决策 + 生成函数"这条链的吞吐。
@@ -530,6 +555,77 @@ function M.SignSlots(x0, x1, originX)
     if worldX > x1 - margin then worldX = x1 - margin end
     out[#out + 1] = { worldX = worldX, mile = mile }
     i = i + 1
+  end
+  return out
+end
+
+-- 某段地形上的房子位置（纯函数）：概率闸门 + 缓坡 + 避让路牌，全部由坐标哈希与地形决定。
+-- 房子管理器自产、石头 / 跳台 / 金币避让它都调用这一份 ⇒ 位置计算只有一处，不会漂移。
+-- 为什么必须做成纯函数：房子由某个块决策，但相邻块后几批的实体也要躲开它，
+-- 而块的「已决定表」看不到邻块 —— 邻块按同一函数算出同一个位置即可（与 RampSlots 同一套思路）。
+local function houseSlotRaw(x0, x1, originX)
+  local E = M.Entities.House
+  if M.Hash(x0, E.seed + 5) > E.spawnChance then return nil end -- 这一段地形不出房子（本来就很稀有）
+
+  local halfW = E.width * 0.5
+  local lo = math.max(x0, E.safeX) + halfW
+  local hi = x1 - halfW
+  if hi <= lo then return nil end
+
+  -- 路牌不会给房子挪位置 ⇒ 房子自己躲开它（左/中/右三段一起算，块缝两侧也不会挨着）
+  local w = x1 - x0
+  local signs = {}
+  if M.Entities.Sign.template ~= nil then
+    local windows = { { x0 - w, x0 }, { x0, x1 }, { x1, x1 + w } }
+    for k = 1, #windows do
+      local s = M.SignSlots(windows[k][1], windows[k][2], originX)
+      for i = 1, #s do signs[#signs + 1] = s[i].worldX end
+    end
+  end
+
+  -- 候选中心每 40px 一个；房基整块（宽度内每 30px 取样）都要 ≤ maxSlopeDeg（缓坡），且离路牌 ≥ clearRadius。
+  -- 多个合法点时取「离路牌最远」的那个（确定性，不看 math.random）。
+  local step = 40
+  local n = math.floor((hi - lo) / step)
+  local best, bestDist = nil, -1
+  for k = 0, n do
+    local x = lo + k * step
+    local d = 1e18
+    for i = 1, #signs do
+      local dd = math.abs(signs[i] - x)
+      if dd < d then d = dd end
+    end
+    if d >= E.clearRadius then
+      local ok = true
+      local m = math.ceil(E.width / 30)
+      for i = 0, m do
+        if M.SlopeDegAt(x - halfW + E.width * (i / m)) > E.maxSlopeDeg then
+          ok = false
+          break
+        end
+      end
+      if ok and d > bestDist then best, bestDist = x, d end
+    end
+  end
+  return best
+end
+
+-- 某段地形上房子的 X 坐标清单（0 或 1 个；全场上限由环境黑板管，这里只回答"本段地形允许在哪"）
+function M.HouseSlots(x0, x1, originX)
+  local x = houseSlotRaw(x0, x1, originX or M.Terrain.runOriginX)
+  return x ~= nil and { x } or {}
+end
+
+-- [a, b] 附近所有房子（纯函数）：把覆盖这段区间的每个地形块各算一遍 HouseSlots。
+-- 为什么不能把 [a,b] 直接当一段传给 HouseSlots：房子的位置由「它所属的那个块」决定（概率哈希也按块号取），
+-- 邻块必须按同样的块划分重算同一个位置，否则避让会漏掉缝对面的房子。
+-- 块宽从跑图起点反推（originX = 块宽 × playerAnchorX），各脚本 SetRunOrigin 之后即可用。
+function M.HouseXsNear(a, b, originX)
+  local chunkW = M.Terrain.runOriginX / M.Terrain.playerAnchorX
+  local out = {}
+  for i = math.floor(a / chunkW), math.floor(b / chunkW) do
+    local xs = M.HouseSlots(i * chunkW, (i + 1) * chunkW, originX)
+    for k = 1, #xs do out[#out + 1] = xs[k] end
   end
   return out
 end

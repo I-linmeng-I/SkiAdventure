@@ -142,6 +142,7 @@ const SCRIPTS = [
   { guid: 1073741926, path: 'FrontLayer/InputDispatcher.lua', controlId: 'n25' },
   { guid: 1073741933, path: 'FrontLayer/EntityMgr_Sign.lua', controlId: 'n38' },
   { guid: 1073741934, path: 'FrontLayer/EntityMgr_Tree.lua', controlId: 'n44' },
+  { guid: 1073741935, path: 'FrontLayer/EntityMgr_House.lua', controlId: 'n57' },
   // 全局状态容器：挂在 n1（WorldRoot 层）上，是 FrontRoot 的父容器的脚本
   { guid: 1073741930, path: 'GlobalLayer/GlobalRoot.lua', controlId: 'n1' }
 ]
@@ -189,6 +190,8 @@ const FRONT_CHILDREN = [
   containerNode('n38', 'Mgr_Sign', 1073741918, { scriptMappingIds: mountOf('n38') }),
   containerNode('n27', 'Mgr_Coin', 1073741917, { scriptMappingIds: mountOf('n27') }),
   containerNode('n44', 'Mgr_Tree', 1073741959, { scriptMappingIds: mountOf('n44') }),
+  // 房子管理器：只做选址决策，控件由 FrontRoot 的前置静态池建（块容器层级盖不住坐骑）
+  containerNode('n57', 'Mgr_House', 1073742020, { scriptMappingIds: mountOf('n57') }),
   ...stressNodes
 ]
 
@@ -454,6 +457,55 @@ const penguinArtTemplate = makeNode({
   }
 })
 
+// 木屋占位模板：根容器 420×340（= WorldConfig.Entities.House.width/height），pivot 居中；
+// 房身画在中心下方、房顶在中心上方，底边 = 模板底边（运行时再按 sinkPx 沉进雪里 60px）。
+// 只写进模拟器存档：真机模板由美术在编辑器里建好后填 M.Templates.HouseArt。
+const HOUSE_ART_TEMPLATE = 1073742021
+const houseArtTemplate = makeNode({
+  id: 'n58',
+  kind: 'container',
+  name: '占位木屋',
+  guid: HOUSE_ART_TEMPLATE,
+  giaInfoIndex: 30,
+  layout: center(420, 340),
+  children: [
+    imageRectNode('n59', '木屋墙', 1073742022, 31, {
+      w: 300,
+      h: 190,
+      x: 0,
+      y: -65,
+      color: 0xff8a5a33
+    }),
+    imageRectNode('n60', '积雪屋顶', 1073742023, 32, {
+      w: 420,
+      h: 110,
+      x: 0,
+      y: 75,
+      color: 0xfff4fbff
+    }),
+    imageRectNode('n61', '门', 1073742024, 33, {
+      w: 80,
+      h: 120,
+      x: 0,
+      y: -100,
+      color: 0xff4a2c17
+    }),
+    imageRectNode('n62', '窗', 1073742025, 34, {
+      w: 70,
+      h: 60,
+      x: 100,
+      y: -55,
+      color: 0xffffd980
+    })
+  ],
+  fields: {
+    isolateNavigation: false,
+    disableKeyEventPassthrough: false,
+    disableCursorEventPassthrough: false,
+    showCursor: false
+  }
+})
+
 // ===== 客户端控件模板（Lua 侧 CreateControlByTemplateIndex 用的索引 = 节点 guid）=====
 const clientTemplates = [
   makeNode({
@@ -509,7 +561,8 @@ const clientTemplates = [
   signArtTemplate,
   treeArtTemplateA,
   treeArtTemplateB,
-  penguinArtTemplate
+  penguinArtTemplate,
+  houseArtTemplate
 ]
 
 // ===== 落地 =====
@@ -527,7 +580,7 @@ const clientRoot = save.assets.client.root
 const columnRect = clientRoot.children.find((node) => node.id === 'n16')
 if (!columnRect) throw new Error('基底存档缺少 client 列矩形模板 n16')
 clientRoot.children = [columnRect, ...clientTemplates]
-save.assets.client.meta.giaNextAssetIndex = 30
+save.assets.client.meta.giaNextAssetIndex = 35
 
 // 模拟器专用：把仓库里的真机模板索引换成测试台自带的模板，验证模板建池路径。
 // 基线把石头 / 跳台都切成了 template = <真机模板索引>，而模拟器只有石头 / 路牌的测试模板，
@@ -559,7 +612,33 @@ function patchWorldConfigForDemo(src) {
     .replace(/(TreeArtA\s*=\s*)\d+/, `$1${TREE_A_TEMPLATE}`)
     .replace(/(TreeArtB\s*=\s*)\d+/, `$1${TREE_B_TEMPLATE}`)
   if (treePatched === signPatched) throw new Error('模拟器存档：未能把树模板切换到占位树')
-  return treePatched
+  const housePatched = treePatched.replace(
+    /(HouseArt\s*=\s*)\d+/,
+    `$1${HOUSE_ART_TEMPLATE}`
+  )
+  if (housePatched === treePatched) throw new Error('模拟器存档：未能把木屋模板切换到占位木屋')
+  // 验房子画面用：
+  //   HOUSE_CHANCE=1  只在存档快照里把投放概率拉满（仓库配置不动），跑完重新生成即可恢复
+  //   HOUSE_FORCE=1   再放松缓坡 / 清净半径，保证开局几屏内一定看得到一栋（只用于看画面与层级）
+  let houseOut = housePatched
+  const houseChance = Number(process.env.HOUSE_CHANCE || NaN)
+  if (Number.isFinite(houseChance)) {
+    const next = houseOut.replace(/(House\s*=\s*\{[\s\S]*?)spawnChance\s*=\s*[\d.]+/, `$1spawnChance = ${houseChance}`)
+    if (next === houseOut) throw new Error('模拟器存档：未能调整房子投放概率')
+    houseOut = next
+  }
+  if (process.env.HOUSE_FORCE === '1') {
+    let next = houseOut
+      .replace(/(House\s*=\s*\{[\s\S]*?)clearRadius\s*=\s*[\d.]+/, '$1clearRadius = 0')
+      .replace(/(House\s*=\s*\{[\s\S]*?)maxSlopeDeg\s*=\s*[\d.]+/, '$1maxSlopeDeg = 90')
+      .replace(/(House\s*=\s*\{[\s\S]*?)safeX\s*=\s*[\d.]+/, '$1safeX = 0')
+      .replace(/(House\s*=\s*\{[\s\S]*?)maxActive\s*=\s*\d+/, '$1maxActive = 6')
+      .replace(/(House\s*=\s*\{[\s\S]*?)globalMax\s*=\s*\d+/, '$1globalMax = 6')
+      .replace(/(House\s*=\s*\{[\s\S]*?)maxPerChunk\s*=\s*\d+/, '$1maxPerChunk = 2')
+    if (next === houseOut) throw new Error('模拟器存档：未能把房子切换到强制摆放模式')
+    houseOut = next
+  }
+  return houseOut
 }
 
 save.assets.scripts = SCRIPTS.map((script) => {
@@ -623,7 +702,8 @@ if (STRESS_N > 0)
   console.log(`  压力测试实体 ${STRESS_N} 个（Mgr_Stress1..${STRESS_N} → 各自独立种类标识）`)
 console.log(
   `  手动摆放模板：石头 → ${ROCK_ART_TEMPLATE}，里程路牌 → ${SIGN_ART_TEMPLATE}，` +
-    `占位树A/B → ${TREE_A_TEMPLATE}/${TREE_B_TEMPLATE}，企鹅 → ${PENGUIN_ART_TEMPLATE}；` +
+    `占位树A/B → ${TREE_A_TEMPLATE}/${TREE_B_TEMPLATE}，企鹅 → ${PENGUIN_ART_TEMPLATE}，` +
+    `占位木屋 → ${HOUSE_ART_TEMPLATE}；` +
     `跳台退回拟合外观（测试台无跳台模板）`
 )
 console.log(

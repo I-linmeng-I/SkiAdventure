@@ -20,7 +20,7 @@ local CONFIG = {
     width = E.width,
     height = E.height,
     textPath = E.textPath,
-    batch = 1, -- 生成批次：与石头同批（跳台在第二批次，会看这条已决定表避让）
+    batch = 2, -- 生成批次：与石头同批（排在房子之后；跳台在第三批，会看这条已决定表避让）
 }
 
 function OnInit()
