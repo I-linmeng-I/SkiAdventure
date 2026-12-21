@@ -6,6 +6,7 @@
 
 local WC = require('WorldConfig')
 local PixelView = require('PixelView')
+local CtlBake = require('CtlBake')
 local APPB = require('AnimBaked')
 local P = WC.Physics
 local T = WC.Terrain
@@ -110,6 +111,7 @@ local tempImpulses = {} -- { { dvx, dvy }, ... }
 local transientEvents = {}
 local registry = {}
 local renderBuckets = {} -- layer -> { { handle, key }, ... }
+local ctlCache = {}      -- 外观 id -> CtlBake 烘出来的帧数据（一次烘焙，所有池位 / 四个地形块共用）
 local renderStarted = false
 local renderDone = false
 local curLayer = 0
@@ -477,18 +479,20 @@ local function ensureDynPoolSlots(pool)
     local col = nil
     if cfg.hasCollider then col = game.InstantiateClientUIControl(TPL.Collider, script.object) end
     local vis, view
-    if cfg.template ~= nil then
-        -- 单帧模板外观：模板根直接当视觉池位，不写尺寸 / pivot、不建 PixelView（无 update 注册项）
-        vis = game.InstantiateClientUIControl(cfg.template, script.object)
+    local src = cfg.visual
+    if src.kind == 'ctl' then
+        -- 控件帧：第 1 帧模板的根直接当视觉池位；帧数据由本层开工时烘焙好的缓存给出
+        vis = game.InstantiateClientUIControl(src.frames[1], script.object)
         vis:SetActive(true)
         vis:SetVisible(false)
+        view = PixelView.newCtl(vis, ctlCache[cfg.id])
     else
         vis = game.InstantiateClientUIControl(TPL.Collider, script.object)
         vis:SetActive(true)
         vis.sizeDeltaX = w
         vis.sizeDeltaY = h
         vis:SetVisible(false)
-        view = PixelView.new(vis, APPB[cfg.anim], 0, -h * 0.5)
+        view = PixelView.new(vis, APPB[src.anim], 0, -h * 0.5)
     end
     if col ~= nil then
         col:SetActive(true)
@@ -711,7 +715,7 @@ local function stepDynamicEntities(dt)
                         s.visual.anchoredPositionX = localX
                         s.visual.anchoredPositionY = localY
                         s.visual.localRotationZ = rotDeg
-                        if s.view ~= nil then s.view:update(dt) end -- 模板外观没有 view（零写入）
+                        s.view:update(dt) -- 控件帧单帧时第一行就返回（零写入）
                         if s.collider ~= nil then
                             s.collider.anchoredPositionX = localX
                             s.collider.anchoredPositionY = localY
@@ -738,6 +742,21 @@ end
 
 -- ===== 全局渲染顺序表推进（只在开局跑一次）=====
 
+-- 控件帧：渲染表轮到某层时，把该层要用的控件帧动画各烘一次。
+-- CtlBake 会临时实例化每帧模板、按控件名读 8 个字段、生成纯数字帧表，读完销毁临时控件；
+-- 结果按外观 id 缓存在 FrontRoot，四个地形块与所有池位共用同一份（100 个特效实例也只烘一次）。
+local function bakeCtlLayer(layer)
+    for i = 1, #registry do
+        local cfg = registry[i].config
+        local src = cfg.visual
+        if cfg.renderLayer == layer and src ~= nil and src.kind == 'ctl' and ctlCache[cfg.id] == nil then
+            ctlCache[cfg.id] = CtlBake.bake(script.object, src, cfg.duration)
+            print(string.format('[CTLBAKE] %s：%d 帧 → %d 槽位', tostring(cfg.id), #src.frames,
+                ctlCache[cfg.id].slots))
+        end
+    end
+end
+
 -- 启动下一层（跳过空桶）；全部层走完后通知 4 块就绪并解冻
 local function startNextLayer()
     while curLayer < WC.RenderLayerCount do
@@ -745,6 +764,7 @@ local function startNextLayer()
         local bucket = renderBuckets[curLayer]
         if bucket ~= nil and #bucket > 0 then
             layerRemain = CHUNK_N
+            bakeCtlLayer(curLayer) -- 控件帧动画在开建这一层之前烘一次（阅后即焚），之后全池共用
             print(string.format('[FRONT] 渲染顺序表 → 启动第 %d 层（参与者 %d）', curLayer, #bucket))
             if curLayer == WC.RenderLayers.MOUNT then
                 buildingDyn = true
@@ -933,6 +953,11 @@ end
 
 function GetEntityRegistry()
     return registry
+end
+
+-- 地形块建控件帧池位时来取本外观烘好的帧数据（一次烘焙、全员共用；不重复读模板）
+function GetCtlAnim(id)
+    return ctlCache[id]
 end
 
 -- ===== 数量黑板对外接口（唯一允许外部改环境侧状态的口子）=====

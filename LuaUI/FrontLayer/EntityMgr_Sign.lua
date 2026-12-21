@@ -9,7 +9,7 @@ local PX = W.Distance.pxPerMeter
 local CONFIG = {
     id = E.id,
     renderLayer = E.renderLayer,
-    template = E.template, -- 客户端控件模板索引（美术手摆；路牌没有 anim 拟合路径）
+    visual = E.visual, -- 外观来源（两态：像素帧 / 控件帧）
     maxPerChunk = 1,       -- OnInit 里按屏宽与最小里程间隔重算
     hasCollider = true,
     isRamp = false,
@@ -24,11 +24,6 @@ local CONFIG = {
 }
 
 function OnInit()
-    -- 配置里没有模板索引 = 美术还没交付：不登记，整局不生成路牌（登记了会走 anim 路径把建池搞崩）
-    if E.template == nil then
-        print('[SIGN] Entities.Sign.template 未填，路牌不生成')
-        return
-    end
     -- 单块池位数 = 一块宽里最多能落几个牌子：按相邻里程点的最小间隔推，不手写数字
     local minGapM = W.Miles.tailStep
     for i = 1, #W.Miles.head + 1 do

@@ -22,7 +22,7 @@ local function config()
     cfgCache = {
         id = myId,
         renderLayer = BASE.renderLayer,
-        anim = BASE.anim, -- 压测实体借用石头外观
+        visual = BASE.visual, -- 压测实体借用石头外观
         maxPerChunk = BASE.maxPerChunk,
         globalMax = BASE.globalMax,
         spawnChance = BASE.spawnChance,
