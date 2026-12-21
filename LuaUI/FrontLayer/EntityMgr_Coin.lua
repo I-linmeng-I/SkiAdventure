@@ -30,7 +30,7 @@ local CONFIG = {
     isEffect = false,
     width = E.width,
     height = E.height,
-    batch = 3, -- 生成批次：金币最后算（要看见第一批石头/告示板与第二批跳台的已决定表）
+    batch = 4, -- 生成批次：金币最后算（要看见房子、石头/告示板与跳台的已决定表）
 }
 
 function OnInit()
@@ -228,9 +228,14 @@ local function buildRockArc(rock, count, x0, limitX)
 end
 
 -- 整段点列是否都不压别的实体（被挡住 ⇒ 整组不生成）
-local function layoutClear(occupied, pts, skipKind, skipX)
+-- 房子额外按「清净半径」判：房子是背景大件，金币不许进它周围那一圈（横向中心距）
+local function layoutClear(occupied, pts, skipKind, skipX, houseXs)
+    local clear = W.Entities.House.clearRadius
     for i = 1, #pts do
         if not isClear(occupied, pts[i][1], pts[i][2], skipKind, skipX) then return false end
+        for h = 1, #houseXs do
+            if math.abs(pts[i][1] - houseXs[h]) < clear then return false end
+        end
     end
     return true
 end
@@ -245,6 +250,8 @@ function Produce(x0, x1, summary, quota, placed)
     local groups = E.groupsMin + math.floor(math.random() * (E.groupsMax - E.groupsMin + 1))
     local rocks = placed.rock and placed.rock.items or {}
     local ramps = placed.ramp and placed.ramp.items or {}
+    local chunkW = x1 - x0
+    local houses = W.HouseXsNear(x0 - chunkW, x1 + chunkW, summary.originX)
 
     local out = {}
     local occupied = collectOccupied(placed)
@@ -278,8 +285,8 @@ function Produce(x0, x1, summary, quota, placed)
             elseif #out + #pts > quota then
                 -- 池额度不够这一段（含补足到下限后的颗数）⇒ 整组放弃：不占额度、不记录，后面的组照常
                 break
-            elseif not layoutClear(occupied, pts, skipKind, skipX) then
-                -- 被别的实体挡住，换个位置重试
+            elseif not layoutClear(occupied, pts, skipKind, skipX, houses) then
+                -- 被别的实体（或房子周围那一圈）挡住，换个位置重试
             else
                 local sx, ex = pts[1][1], pts[1][1]
                 for i = 2, #pts do
@@ -304,3 +311,4 @@ function OnCollide(chunkObj, ctrl, collider, data, cx, cy, topCos)
     front:Invoke('PushTransientEvent', 'pick_coin', 1)
     print(string.format('[COIN] 拾取 worldX=%.0f', data.worldX))
 end
+
