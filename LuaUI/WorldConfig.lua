@@ -93,23 +93,28 @@ M.Camera = {
 -- ===== 物理与手感参数（速度向量 + 限幅转向 + 唯一惩罚函数，见 技术文档/角色运动与碰撞.md）=====
 -- 速度只存一个向量 (vx, vy)：加速度只改它的长度不改方向，重力只改竖直分量。
 -- 没有最低速度、没有速度阻尼、没有硬直计时、没有二值摔倒判定。
+-- 没有硬性最高速度：*MaxSpeed* 系列都只是「超速回落阈值」，速度可以超过它，之后按回落速率降回。
 M.Physics = {
   initVx = 360,            -- 开局初速（px/s）：一局开始时角色的水平速度
   gravity = -1650,         -- 重力加速度（px/s²，向下为负）：只改速度的竖直分量
   baseAccelX = 110,        -- 固有前进加速度（px/s²）：沿当前速度方向加长
-  baseMaxSpeedX = 620,     -- 无坐骑最高速度（px/s）：到上限即停，不再施加加速度
+  baseMaxSpeedX = 620,     -- 超速回落阈值（px/s）：只是「超过它才开始按回落速率下降」的坎，不是硬上限
   slopeBoost = 420,        -- 陡坡助推（px/s²）：按下坡倾角沿切线折算成额外前进加速度
-  turnDegPerSec = 540,     -- 每秒最大转角（度/���）：限幅转向步长上限，偏差大就转得久
+  turnDegPerSec = 540,     -- 每秒最大转角（度/秒）：限幅转向步长上限，偏差大就转得久
   alignTolDeg = 6,         -- 「已对齐」角度门槛（度）：夹角小于它才算转正、才恢复加速
-  overSpeedFallRate = 900, -- 超速回落速率（px/s 每秒）：超过上限时按此速率降回上限
+  overSpeedFallRate = 900, -- 超速回落速率（px/s 每秒）：速度高于阈值时按此速率降回阈值，可以高于阈值
   landingInheritScale = 1, -- 落地继承补正：把空中速度长度转成坡向速度的倍率
   penaltyOnLand = 1,       -- 落地惩罚幅度：强度 = (1-对齐度) × 该值；1 = 头着地直接归零
   penaltyOnRock = 0.55,    -- 撞石头固定惩罚强度：等效对齐度 0.45（姿态惩罚只属于落地）
   rockTopContactDeg = 45,  -- 踩顶判定角（度）：接触法线与石头顶面法线夹角 ≤ 该值 = 踩在石头上（石头照常炸、不减速）；改小 = 更严格
   rockBounceVx = 40,       -- 撞石头被坐骑挡伤瞬间的前冲速度（px/s）
   rockBounceVy = 260,      -- 撞石头被坐骑挡伤瞬间的上弹速度（px/s）
-  wildSpeedRatio = 0.9,    -- 野生坐骑最高速度 = 角色基础最高速度 × 该系数
-  jumpImpulseVy = 760,     -- 起跳瞬间等效速度增量（通过临时加速度 / dt 施加）
+  wildSpeedRatio = 0.9,    -- 野生坐骑超速回落阈值 = 角色基础阈值 × 该系数
+  jumpImpulseVy = 760,     -- 起跳瞬间的向上速度（px/s）：点按那一跳靠它
+  jumpHoldAccel = 4000,    -- 按住跳跃第一帧额外向上的加速度（px/s²）：越大按得越猛、封顶越高
+  jumpHoldDecay = 9000,    -- 该加速度每秒衰减多少（px/s² 每秒）：4000/9000≈0.44 秒归零 ⇒ 按住最多再高这么多
+  landingBoostAccel = 1200, -- 落地后短时窗口内额外向前的加速度（px/s²）：与 overSpeedFallRate 同时生效，净变化 = 它 − overSpeedFallRate
+  landingBoostTime = 0.2,  -- 落地奖励窗口时长（秒）：窗口结束后只剩超速回落
   jumpCooldown = 0.14,     -- 跳跃防连触冷却（秒）
   flipSpeedDeg = 460,      -- 空中按住时的后空翻角速度（度/秒，逆时针）
   groundEnterTol = 10,     -- 进入着地的滞回容差（px）
@@ -130,7 +135,7 @@ M.Mounts = {
     name = '企鹅',
     action = 'char_penguin', -- 骑乘时播的动作名（对应 CharAnim.lua 的 actions 键）
     rideAccelX = 180,        -- 角色骑乘企鹅时提供的额外固有前进加速度（px/s²）
-    rideMaxSpeedX = 780,     -- 角色骑乘企鹅时的最高水平速度（px/s）
+    rideMaxSpeedX = 780,     -- 角色骑乘企鹅时的超速回落阈值（px/s）：超过它才按回落速率下降，不是硬上限
     accelX = 180,            -- 兼容旧键名（等同 rideAccelX）
     maxSpeedX = 780,         -- 兼容旧键名（等同 rideMaxSpeedX）
     canBlockDamage = true,   -- 能否替角色挡一次碰撞伤害（撞石头时优先消耗它）；新增坐骑默认 true
@@ -336,7 +341,7 @@ M.Entities = {
       accelX = 55,      -- 野生巡航固有加速度（px/s²）
       slopeBoost = 160, -- 野生下坡切线加速系数
       gravity = -1650,  -- 重力（飞行坐骑可设 0）
-      -- 最高速度不在这里配：运行期取 Physics.baseMaxSpeedX * Physics.wildSpeedRatio
+      -- 超速回落阈值不在这里配：运行期取 Physics.baseMaxSpeedX * Physics.wildSpeedRatio
     },
     template = 1073741999, -- 客户端控件模板索引（= M.Templates.PenguinArt，单帧模板；与 anim 互斥）
   },

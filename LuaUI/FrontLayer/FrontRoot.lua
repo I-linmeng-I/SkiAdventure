@@ -135,6 +135,12 @@ local surfaceOffset = T.surfaceOffset
 local camScale = 1   -- FrontRoot 当前缩放（1 → CAM.minScale）
 local camOffsetY = 0 -- FrontRoot 当前上移（0 → CAM.maxOffsetY）
 local jumpCd = 0
+local jumpHold = false                      -- 本次跳跃是否还按着（松手 / 落地 / 重开清掉）
+local jumpHoldT = 0                         -- 按住已持续时长（秒）
+local JUMP_HOLD_WINDOW = P.jumpHoldAccel / P.jumpHoldDecay -- 按住推力持续多久（秒）：加速度衰竭到 0 的时刻
+local boostAccel = 0                        -- 本帧落地奖励加速度（px/s²）
+local boostT = 0                            -- 落地奖励窗口剩余时长（秒）
+local peakAltY = 0                          -- 上次落地以来达到的最高离地高度（px，验收 / 调参用）
 local charHandle = nil
 local lastCharPoly = nil -- 角色本帧 4 顶点 OBB（供动态坐骑 SAT 复用）
 
@@ -276,29 +282,39 @@ local function applyPenalty(body, strength)
     body.vx, body.vy = body.vx * k, body.vy * k
 end
 
--- 固有加速度：沿当前速度方向只改长度；到上限即停；最低 0；超速按回落速率降回上限
-local function pushSpeed(body, accel, maxSpeed, dt)
+-- 唯一的速度加减入口。fallThreshold 是「超速回落阈值」，只决定两件事：
+--   ① 固有加速度到它就不再往上推（保持巡航）；② 速度高于它时按回落速率往下削。
+-- 它绝不把速度截断到它上面：跳跃 / 落地奖励都能把速度顶过去，之后自然回落。
+-- boost 是落地奖励加速度：不受阈值门控，与回落同时生效（净变化 = boost − 回落速率）。
+local function pushSpeed(body, accel, boost, fallThreshold, dt)
     local sp = math.sqrt(body.vx * body.vx + body.vy * body.vy)
     local ux, uy = 1, 0
     if sp > 1e-6 then ux, uy = body.vx / sp, body.vy / sp end
 
-    if accel ~= 0 and not (accel > 0 and sp >= maxSpeed) then
+    if accel ~= 0 and not (accel > 0 and sp >= fallThreshold) then
         local ns = sp + accel * dt
         if ns < 0 then ns = 0 end -- 最低速度 0：不做反向加速
         body.vx, body.vy = ux * ns, uy * ns
         sp = ns
     end
 
-    if sp > maxSpeed then -- 超速（坐骑失效 / 落地继承）：按回落速率慢慢降回
+    if boost ~= 0 then
+        local ns = sp + boost * dt
+        if ns < 0 then ns = 0 end
+        body.vx, body.vy = ux * ns, uy * ns
+        sp = ns
+    end
+
+    if sp > fallThreshold then -- 超速（坐骑失效 / 落台 / 落地继承 / 落地奖励）：按回落速率慢慢削回阈值
         local ns = sp - P.overSpeedFallRate * dt
-        if ns < maxSpeed then ns = maxSpeed end
+        if ns < fallThreshold then ns = fallThreshold end -- 只收敛到阈值，不做任何截断
         body.vx, body.vy = ux * ns, uy * ns
     end
 end
 
 -- ===== 统一物理步进函数（角色与所有动态野生坐骑共用）=====
 -- body: { worldX, extraY, vx, vy, grounded, onRamp, supportNx, supportNy, forceDeg, ignoreStatic }
--- motion: { accelX, maxSpeed, slopeBoost, gravity, sumAx, sumAy, dvx, dvy }
+-- motion: { accelX, boostAccel, fallThreshold, slopeBoost, gravity, sumAx, sumAy, dvx, dvy }
 --   调用方负责「是否已对齐」的门控：未转正就把 accelX / slopeBoost 传 0
 -- contact: { hitGround, hitRamp, satNx, satNy, rampTopOffsetY }（动态坐骑 ignoreStatic=true 时传 nil）
 -- 返回 landed（本帧是否刚刚落地）, dx（本帧水平位移）, landSpeed（触地瞬间的速度长度）
@@ -376,8 +392,8 @@ local function stepBody(body, dt, motion, contact)
         end
     end
 
-    -- 固有加速度：只改速度长度不改方向；到上限即停；最低 0；超速按回落速率降回
-    pushSpeed(body, accelX + motion.sumAx, motion.maxSpeed, dt)
+    -- 固有加速度：只改速度长度不改方向；到阈值即停；最低 0；超速按回落速率降回
+    pushSpeed(body, accelX + motion.sumAx, motion.boostAccel, motion.fallThreshold, dt)
 
     local dx = body.vx * dt
     body.worldX = body.worldX + dx
@@ -405,7 +421,7 @@ local function stepPlayerPhysics(dt)
     --    「未对齐合力方向前不加速」：判定只有这一处（比角色朝向与合力方向），角色自己只做限幅转向
     local mount = WC.GetBottomMount(mountMask)
     local accelX = 0
-    local maxVx = mount and (mount.rideMaxSpeedX or mount.maxSpeedX) or P.baseMaxSpeedX
+    local fallThreshold = mount and (mount.rideMaxSpeedX or mount.maxSpeedX) or P.baseMaxSpeedX
     local forceDeg = forceDegOf(playerBody, hitGround, hitRamp, satNx, satNy, px)
     local aligned = math.abs(normDeg(rotDeg - forceDeg)) <= P.alignTolDeg
     if aligned then
@@ -422,9 +438,22 @@ local function stepPlayerPhysics(dt)
         dvy = dvy + tempImpulses[i].dvy
     end
 
+    -- 按住跳跃：从起跳第一帧起叠一个递减的向上加速度，掉到 0 就停。
+    -- 最高高度由衰竭自然推出（推力有限 ⇒ 高度有限），不另设速度 / 高度硬上限；只在上升段给推力。
+    -- 判上升段要用「叠加本帧冲量之后」的竖直速度：起跳那一帧冲量还没进 body，vy 仍是 0。
+    if jumpHold then
+        if jumpHoldT >= JUMP_HOLD_WINDOW then
+            jumpHold = false
+            print(string.format('[FRONT] 按住推力衰竭到 0，离地=%.0f', playerBody.extraY))
+        elseif playerBody.vy + dvy > 0 then
+            sumAy = sumAy + (P.jumpHoldAccel - P.jumpHoldDecay * jumpHoldT)
+        end
+    end
+
     local landed, dx, landSpeed = stepBody(playerBody, dt, {
         accelX = accelX,
-        maxSpeed = maxVx,
+        boostAccel = boostAccel,
+        fallThreshold = fallThreshold,
         slopeBoost = aligned and P.slopeBoost or 0,
         gravity = P.gravity,
         sumAx = sumAx,
@@ -439,12 +468,13 @@ local function stepPlayerPhysics(dt)
         rampTopOffsetY = rampTopOffsetY,
     })
     scroll = scroll + dx
+    if playerBody.extraY > peakAltY then peakAltY = playerBody.extraY end
 
     -- 距离分先结算，避免同帧落地提升的倍率把这一帧距离分也放大
     ApplyReward('distance')
 
     -- ④ 落地：先把速度方向转成坡向（继承空中速度），再按点积对齐度一次性削速
-    --    只有落地这一下继承；之后由 pushSpeed 的超速回落慢慢降回上限
+    --    只有落地这一下继承；之后由 pushSpeed 的超速回落慢慢降回阈值
     if landed then
         local sp = landSpeed * P.landingInheritScale
         playerBody.vx = sp
@@ -452,14 +482,30 @@ local function stepPlayerPhysics(dt)
         local align = alignOf(rotDeg, forceDeg)
         local strength = (1 - align) * P.penaltyOnLand
         applyPenalty(playerBody, strength)
-        print(string.format('[FRONT] 落地 rot=%.0f force=%.0f 对齐度=%.2f 惩罚=%.2f vx=%.0f 继承=%.0f',
-            normDeg(rotDeg), forceDeg, align, strength, playerBody.vx, sp))
+        -- ⑤ 落地加速度奖励：在继承速度之上再给一段短时加速度，与超速回落同时生效
+        --    （净变化 = 奖励 − 回落）；按落地姿势打折 ⇒ 头着地奖励为 0，不会「摔得越狠被推得越猛」
+        boostAccel = P.landingBoostAccel * align
+        boostT = P.landingBoostTime
+        jumpHold = false
+        print(string.format(
+            '[FRONT] 落地 rot=%.0f force=%.0f 对齐度=%.2f 惩罚=%.2f vx=%.0f 继承=%.0f 最高=%.0f 奖励=%.0f 窗口=%.2fs',
+            normDeg(rotDeg), forceDeg, align, strength, playerBody.vx, sp, peakAltY, boostAccel, boostT))
+        peakAltY = 0
         local flips = ch:Invoke('OnLandingResult', 'land')
         ApplyReward('landing', flips)
     end
 
     tempAccels = {}
     tempImpulses = {}
+    -- 落地奖励窗口倒计时：窗口结束后只剩超速回落
+    if boostT > 0 then
+        boostT = boostT - dt
+        if boostT <= 0 then
+            boostAccel = 0
+            print(string.format('[FRONT] 落地奖励结束 vx=%.0f（之后按回落速率 %.0f/s 降回阈值）', playerBody.vx,
+                P.overSpeedFallRate))
+        end
+    end
 end
 
 -- ===== 动态坐骑直挂 FrontRoot 对象池：建池 / 刷出 / 同步步进 / 出屏入池 / SAT 拾取 =====
@@ -673,7 +719,8 @@ local function stepDynamicEntities(dt)
             local turnStep = P.turnDegPerSec * dt
             local motionGo = {
                 accelX = wildAccelX,
-                maxSpeed = wildMaxSp,
+                boostAccel = 0,
+                fallThreshold = wildMaxSp,
                 slopeBoost = wildBoost,
                 gravity = wild.gravity,
                 sumAx = 0,
@@ -683,7 +730,8 @@ local function stepDynamicEntities(dt)
             }
             local motionStop = {
                 accelX = 0,
-                maxSpeed = wildMaxSp,
+                boostAccel = 0,
+                fallThreshold = wildMaxSp,
                 slopeBoost = 0,
                 gravity = wild.gravity,
                 sumAx = 0,
@@ -868,6 +916,7 @@ function OnUpdate(dt)
     dt = math.min(dt, P.maxDt)
     -- 局内计时由 GlobalRoot 自己推进（时间不归环境容器，见 QueryGlobalState）
     jumpCd = math.max(0, jumpCd - dt)
+    if jumpHold then jumpHoldT = jumpHoldT + dt end
 
     stepPlayerPhysics(dt)
 
@@ -1064,14 +1113,20 @@ function NextLayer()
 end
 
 -- 玩家输入（同步 Invoke 分发）：未冻结 + 在地上 + 冷却结束 → 起跳
+-- 按住：从起跳这一帧起叠一个递减的向上加速度（见 stepPlayerPhysics），松手即停
 function OnPlayerInput(isPressed)
-    if gFrozen or not isPressed then return end
-    if not playerBody.grounded or jumpCd > 0 then return end
+    if not isPressed then
+        jumpHold = false -- 松手：后面的上升段不再给推力
+        return
+    end
+    if gFrozen or not playerBody.grounded or jumpCd > 0 then return end
     jumpCd = P.jumpCooldown
     ApplyImpulse(0, P.jumpImpulseVy)
+    jumpHold, jumpHoldT = true, 0 -- 只有真正起跳这一下才开；空中松手重按不重开（防连点刷高度）
     playerBody.grounded, playerBody.onRamp = false, false
     playerBody.extraY = math.max(playerBody.extraY, P.groundLeaveTol + 2)
-    print(string.format('[FRONT] 起跳 vx=%.0f vy+=%.0f', playerBody.vx, P.jumpImpulseVy))
+    print(string.format('[FRONT] 起跳 vx=%.0f vy+=%.0f（按住上限 +%.0f px/s²，%.2fs 衰竭到 0）', playerBody.vx,
+        P.jumpImpulseVy, P.jumpHoldAccel, JUMP_HOLD_WINDOW))
 end
 
 -- 只读查询环境黑板（零表分配）
@@ -1126,6 +1181,9 @@ function ResetRunState(params)
     callGlobal('ResetClock')
     gTimerMin, gTimerMs = 0, 0
     jumpCd = 0
+    jumpHold, jumpHoldT = false, 0
+    boostAccel, boostT = 0, 0
+    peakAltY = 0
     tempAccels = {}
     tempImpulses = {}
     transientEvents = {}
