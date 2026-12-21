@@ -1,6 +1,6 @@
 -- 碎石一次性特效管理器（挂在 FrontRoot/Mgr_RockFx 空容器上）
 -- 契约见 TerrainChunk.lua：Produce 必须是裸全局函数。
--- 外观不在这里画：由 WorldConfig.Entities.RockFx.anim 指向的外观数据统一驱动。
+-- 外观不在这里画：由 WorldConfig.Entities.RockFx.visual 的控件帧序列驱动（一帧一个模板，开局烘焙一次）。
 -- 无碰撞箱，只由石头 OnCollide 调 TerrainChunk.PlayChunkEffect 复用池内第 1 个控件播放。
 
 local W = require('WorldConfig')
@@ -9,12 +9,12 @@ local E = W.Entities.RockFx
 local CONFIG = {
     id = E.id,
     renderLayer = E.renderLayer,
-    anim = E.anim, -- 外观数据键（AnimBaked.lua 里的项）
+    visual = E.visual, -- 外观来源（控件帧序列：一帧一个模板，见 技术文档/动画呈现.md 五）
     maxPerChunk = E.maxPerChunk,
     hasCollider = false,
     isRamp = false,
     oneShot = false,
-    isEffect = true,
+    isEffect = E.isEffect,
     width = E.width,
     height = E.height,
     duration = E.duration,

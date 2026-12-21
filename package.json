@@ -10,6 +10,7 @@
     "dev": "gsts dev",
     "maps": "gsts maps",
     "anim:bake": "node 工具/anim-bake.mjs",
+    "anim:test": "node 工具/anim-test.mjs",
     "terrain:check": "node 工具/terrain-check.mjs",
     "house:check": "node 工具/house-check.mjs",
     "backup": "gsts open backup",

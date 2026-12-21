@@ -63,7 +63,7 @@ local icePool, iceCount, iceCursor = {}, 0, 0
 local iceUsed = 0         -- 本段实际用到的冰层矩形数（收尾时隐藏多余槽位）
 local iceCtl = nil        -- 本块的冰层专用容器 IceChunkN（OnInit 按名字取；位置由 FrontRoot 每帧写）
 
-local entityPools = {}    -- mgrId -> { mgrId, mgrHandle, cfg, anim, template, max, w, h, hasCollider, oneShot, isRamp, isFx, duration, renderLayer, visual, views, collider }
+local entityPools = {}    -- mgrId -> { mgrId, mgrHandle, cfg, source, ctlDef, max, w, h, hasCollider, oneShot, isRamp, isFx, duration, renderLayer, visual, views, collider }
 local entityPoolList = {} -- 建池 / 回填的遍历顺序
 local registryFetched = false
 local jobs = {}           -- 当前渲染层的分帧建控任务 { pool, slot, kind = 'v' | 'c' }
@@ -200,8 +200,8 @@ local function normalize(e)
     mgrId = cfg.id,
     mgrHandle = e.handle,
     cfg = cfg,
-    anim = cfg.anim,
-    template = cfg.template, -- 美术手动摆好的客户端控件模板索引（与 anim 互斥）
+    source = cfg.visual, -- 外观来源（两态：pixel = 像素帧，ctl = 控件帧；见 技术文档/动画呈现.md 五）
+    ctlDef = nil,        -- 控件帧：FrontRoot 烘焙好的帧数据（整池共用一份）
     max = cfg.maxPerChunk,
     w = cfg.width,
     h = cfg.height,
@@ -343,14 +343,17 @@ local function spawnEntities()
     -- 树（iceParent）挂到 IceChunkN：与冰同容器，靠容器先后把树放到角色/地形之下；
     -- 其余实体仍挂本块 TerrainChunk（容器内层序不变）。
     local parent = pool.cfg.iceParent and iceCtl or script.object
-    if j.kind == 'v' and pool.template ~= nil then
-      -- 手动摆放的单帧外观：模板实例的根容器直接当视觉池位，不再额外建透明容器。
-      -- 模板根是容器、尺寸 = 碰撞宽高、pivot 居中（美术侧约定）；这里只建实例，
-      -- 不写尺寸 / pivot / 子控件。也不建 PixelView ⇒ 模板实体没有任何 update 注册项。
-      local c = game.InstantiateClientUIControl(pool.template, parent)
+    local src = pool.source
+    if j.kind == 'v' and src.kind == 'ctl' then
+      -- 控件帧：第 1 帧模板的根直接当视觉池位，根下的图片控件就是槽位。
+      -- 帧数据由 FrontRoot 开局烘焙一次（CtlBake），本池所有槽位共用；
+      -- 每个池位都建一个 view：单帧时 update 第一行就返回，零逐帧写入。
+      local c = game.InstantiateClientUIControl(src.frames[1], parent)
       c:SetActive(true)
       c:SetVisible(false) -- 开局全部隐藏，回填时再显形
+      if pool.ctlDef == nil then pool.ctlDef = callScript(getParent(), 'GetCtlAnim', pool.mgrId) end
       pool.visual[j.slot] = c
+      pool.views[j.slot] = PixelView.newCtl(c, pool.ctlDef)
     else
       local c = game.InstantiateClientUIControl(TPL.Collider, parent)
       c:SetActive(true)
@@ -360,7 +363,7 @@ local function spawnEntities()
       if j.kind == 'v' then
         -- 视觉 = 透明容器 + 该外观的像素槽位（与角色容器同构）
         pool.visual[j.slot] = c
-        local view = PixelView.new(c, APPB[pool.anim], 0, -pool.h * 0.5)
+        local view = PixelView.new(c, APPB[src.anim], 0, -pool.h * 0.5)
         pool.views[j.slot] = view
         viewJobs[#viewJobs + 1] = view
       else
@@ -413,8 +416,8 @@ local function placeEntity(p, slot, item)
   local ctrl = p.visual[slot]
   local coll = p.collider[slot]
 
-  -- 模板实体：尺寸 / pivot 由模板自己定，运行期不写
-  if p.template == nil then
+  -- 控件帧（模板）：尺寸 / pivot 由模板自己定，运行期不写
+  if p.source.kind == 'pixel' then
     ctrl.sizeDeltaX = halfW * 2
     ctrl.sizeDeltaY = halfH * 2
   end
@@ -872,6 +875,7 @@ end
 local function updateEffects(dt)
   for i = #effects, 1, -1 do
     local fx = effects[i]
+    fx.view:update(dt)
     fx.t = fx.t - dt
     if fx.t <= 0 then
       fx.ctrl:SetVisible(false)
@@ -965,13 +969,16 @@ end
 function PlayChunkEffect(fxId, localX, localY)
   local p = entityPools[fxId]
   local ctrl = p.visual[1]
+  local view = p.views[1]
 
   ctrl.anchoredPositionX = localX
   ctrl.anchoredPositionY = localY
   ctrl.localRotationZ = 0
   ctrl:SetVisible(true)
+  view:play() -- 回到第 1 帧（全量数据，负责复位上一轮姿态）
 
-  print(string.format('[ROCKFX] 播放碎石特效 local=(%.0f,%.0f) dur=%.2fs', localX, localY, p.duration))
+  print(string.format('[ROCKFX] 播放碎石特效 %s local=(%.0f,%.0f) dur=%.2fs', tostring(fxId), localX, localY,
+    p.duration))
 
   local t = p.duration
   local found = false
@@ -983,7 +990,7 @@ function PlayChunkEffect(fxId, localX, localY)
     end
   end
   if not found then
-    effects[#effects + 1] = { ctrl = ctrl, t = t, id = p.mgrId }
+    effects[#effects + 1] = { ctrl = ctrl, view = view, t = t, id = p.mgrId }
     claimOne(p.mgrId) -- 特效显形也记一份（上限表里没列它的上限 ⇒ 不受限）
   end
   script:EnableUpdate(true)

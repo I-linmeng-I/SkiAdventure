@@ -129,7 +129,7 @@ local function footprintMaxSlope(x)
 end
 
 local function signXsNear(x0, x1, originX)
-  if M.Entities.Sign.template == nil then return {} end
+  if M.Entities.Sign.visual == nil then return {} end
   local xs = {}
   local w = x1 - x0
   local function add(a, b)

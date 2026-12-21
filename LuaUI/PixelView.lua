@@ -1,11 +1,21 @@
--- 像素外观播放器：把一份烘焙外观（AnimBaked.lua 的一项）铺到一组矩形子控件上。
--- 角色 / 坐骑 / 石头 / 跳台 / 特效共用这一份实现，不按实体类型分支 —— 见 技术文档/动画呈现.md 五。
+-- 序列帧播放器：像素帧与控件帧共用同一个 apply 循环，中间不判断外观来源。
+-- 每帧每个槽位固定 8 个字段：槽位、x、y、宽、高、颜色、旋转、图片 id。
+-- 未变化的字段用哨兵占位（x/y -5000、宽高 -1、颜色 -1、旋转 361、图片 0）：命中就跳过，不写控件。
+-- 像素帧的槽位是代码建的矩形；控件帧的槽位是控件模板根下的图片控件（CtlBake 开局读出来的）。
+-- 见 技术文档/动画呈现.md 五、六。
 
 local WC = require('WorldConfig')
 
 local PX = 0.5      -- 1 像素格 = 0.5 UI 单位
 local RECT = 100001 -- 缺省图元：矩形
 local TRANSPARENT = Color.FromRGBA(0, 0, 0, 0)
+
+local STRIDE = 8
+local X_KEEP = -5000 -- x / y 未变化
+local SIZE_KEEP = -1 -- 宽 / 高未变化（颜色也用 -1，字段不同互不影响）
+local COLOR_KEEP = -1
+local ROT_KEEP = 361
+local IMG_KEEP = 0
 
 local View = {}
 View.__index = View
@@ -20,6 +30,16 @@ local function buildPalette(src)
     return p
 end
 
+-- 控件自己的颜色 → 调色板索引（控件帧的影子初值；颜色由 CtlBake 去重进调色板，必然能找到）
+local function paletteIndexOf(src, c)
+    local r, g, b, a = Color.ToRGBA(c)
+    local key = string.format('%02x%02x%02x%02x', r, g, b, a)
+    for i = 1, #src do
+        if src[i] == key then return i end
+    end
+    return nil
+end
+
 -- host：向上挂池位的宿主控件；ax / ay：把「原点在脚底中心」的数据挪到宿主局部坐标系的偏移（UI 单位）
 function View.new(host, def, ax, ay)
     local v = setmetatable({
@@ -27,16 +47,61 @@ function View.new(host, def, ax, ay)
         def = def,
         ax = ax or 0,
         ay = ay or 0,
+        px = PX, -- 像素帧：数据单位是「格」；控件帧改成 1（数据就是 UI 单位）
         pal = buildPalette(def.palette),
         slot = {}, -- 槽位控件，1 起
         n = def.poolN,
         built = 0,
-        sx = {}, sy = {}, sw = {}, sh = {}, sc = {}, -- 影子：上次真正写进控件的值
-        seen = {}, stamp = 0,                        -- 本帧用过哪些槽位（帧计数标记，零分配）
+        -- 影子：上次真正写进控件的值（控件帧的图片源另存在 imgSrc，只读一次）
+        sx = {}, sy = {}, sw = {}, sh = {}, sc = {}, sr = {}, si = {}, imgSrc = {},
+        seen = {}, stamp = 0, -- 本帧用过哪些槽位（帧计数标记，零分配）
         prev = {}, prevN = 0, cur = {},
         name = '', act = nil, t = 0, frame = 1,
     }, View)
     v:setAction(def.default)
+    return v
+end
+
+-- 控件帧：host 是池位（= 第 1 帧模板实例），槽位就是它根下的图片控件（文本等装饰控件不参与）。
+-- 美术摆的缩放在这里折算进尺寸、控件自身缩放归 1，之后帧数据里的宽高就是最终尺寸。
+function View.newCtl(host, def)
+    local slots = {}
+    local all = host:GetChildren()
+    for i = 1, #all do
+        if all[i].imageId ~= nil then slots[#slots + 1] = all[i] end
+    end
+    local v = setmetatable({
+        host = host,
+        def = def,
+        ax = 0,
+        ay = 0,
+        px = 1,
+        pal = buildPalette(def.palette),
+        slot = slots,
+        n = 0,
+        built = 0,
+        sx = {}, sy = {}, sw = {}, sh = {}, sc = {}, sr = {}, si = {}, imgSrc = {},
+        seen = {}, stamp = 0,
+        prev = {}, prevN = 0, cur = {},
+        name = '', act = nil, t = 0, frame = 1,
+    }, View)
+    v.n = #v.slot
+    v.built = v.n
+    for s = 1, v.n do
+        local c = v.slot[s]
+        local w = c.sizeDeltaX * c.localScaleX
+        local h = c.sizeDeltaY * c.localScaleY
+        if w ~= c.sizeDeltaX then c.sizeDeltaX = w end
+        if h ~= c.sizeDeltaY then c.sizeDeltaY = h end
+        if c.localScaleX ~= 1 then c.localScaleX = 1 end
+        if c.localScaleY ~= 1 then c.localScaleY = 1 end
+        v.sx[s], v.sy[s], v.sw[s], v.sh[s] = c.anchoredPositionX, c.anchoredPositionY, w, h
+        v.sr[s], v.si[s], v.imgSrc[s] = c.localRotationZ, c.imageId, c.imageSource
+        v.sc[s] = paletteIndexOf(def.palette, c.imageColor)
+    end
+    local act = def.actions[def.default]
+    v.act, v.name = act, def.default
+    if #act.frames > 1 then v:apply() end -- 单帧：模板本身就是那一帧，不铺
     return v
 end
 
@@ -58,6 +123,8 @@ function View:step(budget)
         local t = def.slotType[s]
         if t ~= RECT then c:SetImage(Enum.ImageSource.StaticReference, t) end
         self.slot[s] = c
+        self.sr[s] = 0 -- 新控件旋转 0、图片 0：影子先记上，首次写帧不重复写这两项
+        self.si[s] = 0
         budget = budget - 1
     end
     return self.built >= self.n
@@ -81,43 +148,75 @@ function View:setAction(name)
     self:apply()
 end
 
--- 写当前帧：只有真正变了的字段才落到控件上；上一帧用过、这一帧没用的槽位写宽 0
+-- 特效池位复用：回到第 1 帧重播。第 1 帧是全量数据，负责把上一轮留下的姿态/图片复位。
+function View:play()
+    if self.act == nil then return end
+    self.t, self.frame = 0, 1
+    self:apply()
+end
+
+-- 写当前帧：哨兵字段直接跳过，其余只有真正变了才落到控件上；
+-- 上一帧用过、这一帧没用的槽位写宽 0（控件帧每帧都列全部槽位，用不到这条）。
 function View:apply()
     if self.act == nil or self.built < self.n then return end
     local f = self.act.frames[self.frame]
-    local slot, sx, sy, sw, sh, sc, pal = self.slot, self.sx, self.sy, self.sw, self.sh, self.sc, self.pal
-    local ax, ay = self.ax, self.ay
+    local slot, sx, sy, sw, sh, sc, sr, si, src = self.slot, self.sx, self.sy, self.sw, self.sh, self.sc,
+        self.sr, self.si, self.imgSrc
+    local pal = self.pal
+    local px, ax, ay = self.px, self.ax, self.ay
     self.stamp = self.stamp + 1
     local stamp, seen, cur = self.stamp, self.seen, self.cur
     local n = 0
 
-    for i = 1, #f, 6 do
+    for i = 1, #f, STRIDE do
         local s = f[i]
-        local x = f[i + 1] * PX + ax
-        local y = f[i + 2] * PX + ay
-        local w = f[i + 3] * PX
-        local h = f[i + 4] * PX
-        local ci = f[i + 5]
         local c = slot[s]
-        if sx[s] ~= x then
-            sx[s] = x
-            c.anchoredPositionX = x
+        local x = f[i + 1]
+        if x ~= X_KEEP then
+            x = x * px + ax
+            if sx[s] ~= x then
+                sx[s] = x
+                c.anchoredPositionX = x
+            end
         end
-        if sy[s] ~= y then
-            sy[s] = y
-            c.anchoredPositionY = y
+        local y = f[i + 2]
+        if y ~= X_KEEP then
+            y = y * px + ay
+            if sy[s] ~= y then
+                sy[s] = y
+                c.anchoredPositionY = y
+            end
         end
-        if sw[s] ~= w then
-            sw[s] = w
-            c.sizeDeltaX = w
+        local w = f[i + 3]
+        if w ~= SIZE_KEEP then
+            w = w * px
+            if sw[s] ~= w then
+                sw[s] = w
+                c.sizeDeltaX = w
+            end
         end
-        if sh[s] ~= h then
-            sh[s] = h
-            c.sizeDeltaY = h
+        local h = f[i + 4]
+        if h ~= SIZE_KEEP then
+            h = h * px
+            if sh[s] ~= h then
+                sh[s] = h
+                c.sizeDeltaY = h
+            end
         end
-        if sc[s] ~= ci then
+        local ci = f[i + 5]
+        if ci ~= COLOR_KEEP and sc[s] ~= ci then
             sc[s] = ci
             c.imageColor = pal[ci]
+        end
+        local rot = f[i + 6]
+        if rot ~= ROT_KEEP and sr[s] ~= rot then
+            sr[s] = rot
+            c.localRotationZ = rot
+        end
+        local img = f[i + 7]
+        if img ~= IMG_KEEP and si[s] ~= img then
+            si[s] = img
+            c:SetImage(src[s] or Enum.ImageSource.StaticReference, img)
         end
         seen[s] = stamp
         n = n + 1

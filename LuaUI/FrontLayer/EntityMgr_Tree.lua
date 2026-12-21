@@ -1,6 +1,6 @@
 -- 树实体管理器（挂在 FrontRoot/Mgr_Tree 空容器上）
 -- 契约见 TerrainChunk.lua：产出函数必须是裸全局函数（Invoke 按函数名查找）。
--- 一个管理器注册两个池：A 池只建 template、B 池只建 template2，每池 maxPerChunk 个槽位。
+-- 一个管理器注册两个池：A 池只建 visual、B 池只建 visual2，每池 maxPerChunk 个槽位。
 -- 两个池共用同一套分层抖动生成；每个候选点用哈希决定进 A 池还是 B 池（各 50%）。
 -- 树高固定；一高一低只靠纵向位置浮动（offsetY），不做缩放。
 -- 允许重叠；除陡坡外不设间距 / 避让 / 出生点保护。
@@ -8,11 +8,11 @@
 local W = require('WorldConfig')
 local E = W.Entities.Tree
 
-local function makeConfig(id, template, produce)
+local function makeConfig(id, visual, produce)
     return {
         id = id,
         renderLayer = E.renderLayer,
-        template = template,
+        visual = visual,
         produce = produce, -- TerrainChunk 按这个函数名取产出清单
         maxPerChunk = E.maxPerChunk,
         hasCollider = false,
@@ -26,8 +26,8 @@ local function makeConfig(id, template, produce)
     }
 end
 
-local CONFIG_A = makeConfig(E.idA, E.template, 'ProduceA')
-local CONFIG_B = makeConfig(E.idB, E.template2, 'ProduceB')
+local CONFIG_A = makeConfig(E.idA, E.visual, 'ProduceA')
+local CONFIG_B = makeConfig(E.idB, E.visual2, 'ProduceB')
 
 function OnInit()
     -- 本脚本查地表坡度（陡坡过滤）：里程缓坡窗口需要起点，与路牌 / 地形块 / 金币管理器同值

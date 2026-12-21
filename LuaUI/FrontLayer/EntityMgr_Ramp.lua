@@ -1,6 +1,6 @@
 -- 跳台实体管理器（挂在 FrontRoot/Mgr_Ramp 空容器上）
 -- 契约见 TerrainChunk.lua：Produce 必须是裸全局函数（Invoke 按函数名查找）。
--- 外观不在这里画：由 WorldConfig.Entities.Ramp.anim 指向的外观数据统一驱动。
+-- 外观不在这里画：由 WorldConfig.Entities.Ramp.visual 指定的外观统一驱动（两态：像素帧 / 控件帧）。
 -- 跳台的支撑力方向改写由 TerrainChunk.CheckSAT + FrontRoot 持续处理，这里不需要 OnCollide。
 
 local W = require('WorldConfig')
@@ -9,8 +9,7 @@ local E = W.Entities.Ramp
 local CONFIG = {
     id = E.id,
     renderLayer = E.renderLayer,
-    anim = E.anim,         -- 外观数据键（AnimBaked.lua 里的项），实体池按它建像素槽位
-    template = E.template, -- 客户端控件模板索引（美术手动摆放；与 anim 互斥）
+    visual = E.visual, -- 外观来源（两态：像素帧 / 控件帧），见 技术文档/动画呈现.md 五
     maxPerChunk = E.maxPerChunk,
     globalMax = E.globalMax,
     spawnChance = E.spawnChance,
@@ -42,9 +41,7 @@ local function clearOfRocks(x, rec)
 end
 
 -- 路牌：位置是里程点的纯函数，左/中/右三段一起算 ⇒ 块缝两侧也不会留出跳台（块内 placed 表看不到邻块的牌子）。
--- 牌子没配模板时整局不生成路牌，这里直接给空表，省掉无用避让。
 local function signXsNear(x0, x1, originX)
-    if W.Entities.Sign.template == nil then return {} end
     local w = x1 - x0
     local xs = {}
     local function add(a, b)

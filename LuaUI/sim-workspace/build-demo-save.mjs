@@ -21,11 +21,12 @@ function transform({
   anchorMax = [0.5, 0.5],
   size = [0, 0],
   offset = [0, 0],
-  pivot = [0.5, 0.5]
+  pivot = [0.5, 0.5],
+  rotationZ = 0
 } = {}) {
   const one = () => ({
     scale: { x: 1, y: 1, z: 1 },
-    rotation: { x: 0, y: 0, z: 0 },
+    rotation: { x: 0, y: 0, z: rotationZ },
     anchorMin: { x: anchorMin[0], y: anchorMin[1] },
     anchorMax: { x: anchorMax[0], y: anchorMax[1] },
     offset: { x: offset[0], y: offset[1] },
@@ -121,11 +122,11 @@ function containerNode(
 const SCRIPTS = [
   { guid: 1073741920, path: 'WorldConfig.lua', controlId: '' }, // 纯配置模块：不挂控件，只供 require
   { guid: 1073741928, path: 'CharAnim.lua', controlId: '' }, // 动画数据模块：只供 PixelPlayer require
-  { guid: 1073741941, path: 'PixelView.lua', controlId: '' }, // 像素播放器模块：角色 / 坐骑 / 实体 / 特效共用
+  { guid: 1073741941, path: 'PixelView.lua', controlId: '' }, // 序列帧播放器模块（像素帧 / 控件帧共用）：角色 / 坐骑 / 实体 / 特效共用
+  { guid: 1073741946, path: 'CtlBake.lua', controlId: '' }, // 控件帧「阅后即焚」烘焙模块：开局读控件模板
   { guid: 1073741942, path: 'AnimBaked.lua', controlId: '' }, // 烘焙产物（由 anim:bake 生成）：运行时只读它
   { guid: 1073741943, path: 'RockAnim.lua', controlId: '' }, // 石头外观原始数据（烘焙输入）
   { guid: 1073741944, path: 'RampAnim.lua', controlId: '' }, // 跳台外观原始数据（烘焙输入）
-  { guid: 1073741945, path: 'FxAnim.lua', controlId: '' }, // 碎石特效外观原始数据（烘焙输入）
   { guid: 1073741932, path: 'CoinAnim.lua', controlId: '' }, // 金币外观原始数据（烘焙输入）
   { guid: 1073741929, path: 'FrontLayer/PixelPlayer.lua', controlId: 'n20' },
   { guid: 1073741904, path: 'FrontLayer/FrontRoot.lua', controlId: 'n12' },
@@ -466,31 +467,31 @@ const houseArtTemplate = makeNode({
   kind: 'container',
   name: '占位木屋',
   guid: HOUSE_ART_TEMPLATE,
-  giaInfoIndex: 30,
+  giaInfoIndex: 64,
   layout: center(420, 340),
   children: [
-    imageRectNode('n59', '木屋墙', 1073742022, 31, {
+    imageRectNode('n59', '木屋墙', 1073742022, 65, {
       w: 300,
       h: 190,
       x: 0,
       y: -65,
       color: 0xff8a5a33
     }),
-    imageRectNode('n60', '积雪屋顶', 1073742023, 32, {
+    imageRectNode('n60', '积雪屋顶', 1073742023, 66, {
       w: 420,
       h: 110,
       x: 0,
       y: 75,
       color: 0xfff4fbff
     }),
-    imageRectNode('n61', '门', 1073742024, 33, {
+    imageRectNode('n61', '门', 1073742024, 67, {
       w: 80,
       h: 120,
       x: 0,
       y: -100,
       color: 0xff4a2c17
     }),
-    imageRectNode('n62', '窗', 1073742025, 34, {
+    imageRectNode('n62', '窗', 1073742025, 68, {
       w: 70,
       h: 60,
       x: 100,
@@ -505,6 +506,84 @@ const houseArtTemplate = makeNode({
     showCursor: false
   }
 })
+// ===== 石头破碎：控件帧序列的测试模板（3 帧，每帧同一组同名图片控件）=====
+// 真实美术按帧在编辑器里摆；这里给模拟器一组占位，用来验证「开局读控件 → 换帧只改变换」。
+// 名字必须跨帧一一对应（CtlBake 按名字对齐），图片、层级、pivot 都取第 1 帧。
+const ROCKFX_TEMPLATES = [1073742011, 1073742012, 1073742013]
+const ROCKFX_FRAMES = [
+  [
+    { name: '碎1', x: -26, y: 6, w: 18, h: 18, r: 0 },
+    { name: '碎2', x: -6, y: 10, w: 14, h: 14, r: 0 },
+    { name: '碎3', x: 10, y: 4, w: 20, h: 20, r: 0 },
+    { name: '碎4', x: 28, y: 8, w: 12, h: 12, r: 0 }
+  ],
+  [
+    { name: '碎1', x: -44, y: 18, w: 12, h: 12, r: 45 },
+    { name: '碎2', x: -14, y: 26, w: 10, h: 10, r: -30 },
+    { name: '碎3', x: 18, y: 20, w: 14, h: 14, r: 60 },
+    { name: '碎4', x: 46, y: 16, w: 8, h: 8, r: -15 }
+  ],
+  [
+    { name: '碎1', x: -56, y: 6, w: 8, h: 8, r: 90 },
+    { name: '碎2', x: -20, y: 12, w: 6, h: 6, r: -60 },
+    { name: '碎3', x: 26, y: 8, w: 8, h: 8, r: 120 },
+    { name: '碎4', x: 58, y: 4, w: 6, h: 6, r: 30 }
+  ]
+]
+const rockFxTemplates = ROCKFX_TEMPLATES.map((guid, fi) =>
+  makeNode({
+    id: 'rfx' + (fi + 1),
+    kind: 'container',
+    name: '碎石模板' + (fi + 1),
+    guid,
+    giaInfoIndex: 31 + fi,
+    layout: center(96, 52),
+    children: ROCKFX_FRAMES[fi].map((part, pi) =>
+      makeNode({
+        id: 'rfx' + (fi + 1) + '_' + (pi + 1),
+        kind: 'image',
+        name: part.name,
+        guid: 1073742100 + fi * 10 + pi,
+        giaInfoIndex: 34 + fi * 10 + pi,
+        layout: {
+          anchorMin: [0.5, 0.5],
+          anchorMax: [0.5, 0.5],
+          size: [part.w, part.h],
+          offset: [part.x, part.y],
+          pivot: [0.5, 0.5],
+          rotationZ: part.r
+        },
+        fields: {
+          imageSource: 'StaticReference',
+          imageType: null,
+          imageId: 100001,
+          imageColor: 0xff78808a,
+          enableMask: false,
+          enableSoftEdge: false,
+          softEdgeMode: 'Percentage',
+          softEdgeWidthX: 8,
+          softEdgeWidthY: 8,
+          horizontalSoftRange: 85,
+          verticalSoftRange: 85,
+          enableFill: false,
+          fillType: 'Horizontal',
+          fillHorizontalType: 'Left',
+          fillVerticalType: 'Bottom',
+          fillRadial90Type: 'BottomLeft',
+          fillRadialType: 'Bottom',
+          fillAmount: 1,
+          reverseMaskArea: false
+        }
+      })
+    ),
+    fields: {
+      isolateNavigation: false,
+      disableKeyEventPassthrough: false,
+      disableCursorEventPassthrough: false,
+      showCursor: false
+    }
+  })
+)
 
 // ===== 客户端控件模板（Lua 侧 CreateControlByTemplateIndex 用的索引 = 节点 guid）=====
 const clientTemplates = [
@@ -562,7 +641,8 @@ const clientTemplates = [
   treeArtTemplateA,
   treeArtTemplateB,
   penguinArtTemplate,
-  houseArtTemplate
+  houseArtTemplate,
+  ...rockFxTemplates
 ]
 
 // ===== 落地 =====
@@ -571,74 +651,80 @@ const serverRoot = save.assets.server.root
 const serverContainer = serverRoot.children.find((node) => node.id === 'n1')
 if (!serverContainer) throw new Error('基底存档缺少 server 容器节点 n1')
 serverContainer.children = [frontRoot, inputLayer]
-// 去重：本脚本是在基底存档上原地累加，重复执行不能把同一脚本映射 ID 追加多次
+// 去重 + 剪掉已删除脚本的映射（重复执行不能把同一 ID 追加多次，也不能留下指向不存在脚本的条目）
+const scriptGuids = new Set(SCRIPTS.map((s) => s.guid))
 serverContainer.scriptMappingIds = [
   ...new Set([...(serverContainer.scriptMappingIds || []), ...mountOf('n1')])
-]
+].filter((guid) => scriptGuids.has(guid))
 
 const clientRoot = save.assets.client.root
 const columnRect = clientRoot.children.find((node) => node.id === 'n16')
 if (!columnRect) throw new Error('基底存档缺少 client 列矩形模板 n16')
 clientRoot.children = [columnRect, ...clientTemplates]
-save.assets.client.meta.giaNextAssetIndex = 35
+save.assets.client.meta.giaNextAssetIndex = 70
 
-// 模拟器专用：把仓库里的真机模板索引换成测试台自带的模板，验证模板建池路径。
-// 基线把石头 / 跳台都切成了 template = <真机模板索引>，而模拟器只有石头 / 路牌的测试模板，
-// 所以在存档快照里：石头换成 ROCK_ART_TEMPLATE，跳台退回拟合外观（anim），路牌换成 SIGN_ART_TEMPLATE。
+// 模拟器专用：把仓库里的真机模板索引换成测试台自带的模板，验证控件帧建池 + 开局烘焙。
+// 基线把石头 / 跳台 / 金币都切成了控件帧，而模拟器只有石头 / 路牌 / 树 / 企鹅 / 碎石 的测试模板，
+// 所以在存档快照里：跳台 / 金币退回像素帧（SIM_FALLBACK 标记），其余模板索引替换成测试台 guid。
 // 只改内嵌快照，仓库里的 WorldConfig.lua 不动。
 function patchWorldConfigForDemo(src) {
-  const rockPatched = src.replace(
-    /(Rock\s*=\s*\{[\s\S]*?)template\s*=\s*\d+,[^\n]*/,
-    `$1template = ${ROCK_ART_TEMPLATE}, -- 模拟器测试模板（美术手动摆放）`
+  let out = src
+  const must = (before, after, what) => {
+    if (before === after) throw new Error(`模拟器存档：未能${what}`)
+    return after
+  }
+  // 全局替换：配置里的注释也可能出现同样的引用文字（比如「模板索引来自 M.Templates.SignArt」），
+  // 只换第一处会漏掉真正的 frames 列表，导致测试台拿着一个不存在的模板索引去实例化。
+  const swap = (text, from, to, what) => {
+    const next = text.split(from).join(to)
+    return must(text, next, what)
+  }
+
+  out = must(
+    out,
+    out.replace(
+      "visual = { kind = 'ctl', frames = { M.Templates.RampArt }, fps = 0, loop = false }, -- SIM_FALLBACK:Ramp",
+      "visual = { kind = 'pixel', anim = 'ramp' }, -- 模拟器专用：测试台没有跳台模板，退回像素帧"
+    ),
+    '把 Entities.Ramp 退回像素帧'
   )
-  if (rockPatched === src) throw new Error('模拟器存档：未能把 Entities.Rock 切换到测试模板')
-  const rampPatched = rockPatched.replace(
-    /(Ramp\s*=\s*\{[\s\S]*?)template\s*=\s*\d+,[^\n]*/,
-    `$1anim = 'ramp', -- 模拟器专用：测试台没有跳台模板，退回拟合外观`
+  out = must(
+    out,
+    out.replace(
+      "visual = { kind = 'ctl', frames = { M.Templates.CoinArt }, fps = 0, loop = false }, -- SIM_FALLBACK:Coin",
+      "visual = { kind = 'pixel', anim = 'coin' }, -- 模拟器专用：测试台没有金币模板，退回像素帧"
+    ),
+    '把 Entities.Coin 退回像素帧'
   )
-  if (rampPatched === rockPatched) throw new Error('模拟器存档：未能把 Entities.Ramp 退回拟合外观')
-  const coinPatched = rampPatched.replace(
-    /(Coin\s*=\s*\{[\s\S]*?)template\s*=\s*\d+,[^\n]*/,
-    `$1anim = 'coin', -- 模拟器专用：测试台没有金币模板，退回拟合外观`
-  )
-  if (coinPatched === rampPatched) throw new Error('模拟器存档：未能把 Entities.Coin 退回拟合外观')
-  const signPatched = coinPatched.replace(
-    /(Sign\s*=\s*\{[\s\S]*?)template\s*=\s*[^,\n]+,/,
-    `$1template = ${SIGN_ART_TEMPLATE}, -- 模拟器测试模板（美术手动摆放）`
-  )
-  if (signPatched === coinPatched)
-    throw new Error('模拟器存档：未能把 Entities.Sign 切换到测试模板')
-  const treePatched = signPatched
-    .replace(/(TreeArtA\s*=\s*)\d+/, `$1${TREE_A_TEMPLATE}`)
-    .replace(/(TreeArtB\s*=\s*)\d+/, `$1${TREE_B_TEMPLATE}`)
-  if (treePatched === signPatched) throw new Error('模拟器存档：未能把树模板切换到占位树')
-  const housePatched = treePatched.replace(
-    /(HouseArt\s*=\s*)\d+/,
-    `$1${HOUSE_ART_TEMPLATE}`
-  )
-  if (housePatched === treePatched) throw new Error('模拟器存档：未能把木屋模板切换到占位木屋')
+  out = swap(out, 'M.Templates.RockArt', String(ROCK_ART_TEMPLATE), '把石头模板切换到测试模板')
+  out = swap(out, 'M.Templates.SignArt', String(SIGN_ART_TEMPLATE), '把路牌模板切换到测试模板')
+  out = swap(out, 'M.Templates.TreeArtA', String(TREE_A_TEMPLATE), '把树模板 A 切换到占位树')
+  out = swap(out, 'M.Templates.TreeArtB', String(TREE_B_TEMPLATE), '把树模板 B 切换到占位树')
+  out = swap(out, 'M.Templates.RockFx1', String(ROCKFX_TEMPLATES[0]), '把碎石第 1 帧切换到测试模板')
+  out = swap(out, 'M.Templates.RockFx2', String(ROCKFX_TEMPLATES[1]), '把碎石第 2 帧切换到测试模板')
+  out = swap(out, 'M.Templates.RockFx3', String(ROCKFX_TEMPLATES[2]), '把碎石第 3 帧切换到测试模板')
+  out = swap(out, 'M.Templates.HouseArt', String(HOUSE_ART_TEMPLATE), '把木屋模板切换到占位木屋')
   // 验房子画面用：
   //   HOUSE_CHANCE=1  只在存档快照里把投放概率拉满（仓库配置不动），跑完重新生成即可恢复
   //   HOUSE_FORCE=1   再放松缓坡 / 清净半径，保证开局几屏内一定看得到一栋（只用于看画面与层级）
-  let houseOut = housePatched
   const houseChance = Number(process.env.HOUSE_CHANCE || NaN)
   if (Number.isFinite(houseChance)) {
-    const next = houseOut.replace(/(House\s*=\s*\{[\s\S]*?)spawnChance\s*=\s*[\d.]+/, `$1spawnChance = ${houseChance}`)
-    if (next === houseOut) throw new Error('模拟器存档：未能调整房子投放概率')
-    houseOut = next
+    const next = out.replace(/(House\s*=\s*\{[\s\S]*?)spawnChance\s*=\s*[\d.]+/, `$1spawnChance = ${houseChance}`)
+    if (next === out) throw new Error('模拟器存档：未能调整房子投放概率')
+    out = next
   }
   if (process.env.HOUSE_FORCE === '1') {
-    let next = houseOut
+    let next = out
       .replace(/(House\s*=\s*\{[\s\S]*?)clearRadius\s*=\s*[\d.]+/, '$1clearRadius = 0')
       .replace(/(House\s*=\s*\{[\s\S]*?)maxSlopeDeg\s*=\s*[\d.]+/, '$1maxSlopeDeg = 90')
       .replace(/(House\s*=\s*\{[\s\S]*?)safeX\s*=\s*[\d.]+/, '$1safeX = 0')
       .replace(/(House\s*=\s*\{[\s\S]*?)maxActive\s*=\s*\d+/, '$1maxActive = 6')
       .replace(/(House\s*=\s*\{[\s\S]*?)globalMax\s*=\s*\d+/, '$1globalMax = 6')
       .replace(/(House\s*=\s*\{[\s\S]*?)maxPerChunk\s*=\s*\d+/, '$1maxPerChunk = 2')
-    if (next === houseOut) throw new Error('模拟器存档：未能把房子切换到强制摆放模式')
-    houseOut = next
+    if (next === out) throw new Error('模拟器存档：未能把房子切换到强制摆放模式')
+    out = next
   }
-  return houseOut
+  return out
 }
 
 save.assets.scripts = SCRIPTS.map((script) => {
