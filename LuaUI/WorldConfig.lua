@@ -513,7 +513,7 @@ M.RenderLayerCount = 15
 -- ===== 雪崩（全场 1 份，直挂 FrontRoot 最上层，推进逻辑只在环境主控内）=====
 M.Avalanche = {
   renderLayer = M.RenderLayers.AVALANCHE,
-  speed = 2600,              -- 雪崩初始推进速度（px/s）：向右推进的起始速度
+  speed = 600,              -- 雪崩初始推进速度（px/s）：向右推进的起始速度
   accel = 12,               -- 雪崩推进加速度（px/s²）：滑行中每秒增加的速度，越大越紧迫
   startDistanceMeters = 80, -- 开局相对角色起点的初始落后距离（米）
   warnDistanceMeters = 60,  -- 雪崩警告出现距离（米）：雪崩离角色多少米以内显示警告图标
