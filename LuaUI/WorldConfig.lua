@@ -4,7 +4,7 @@
 local M = {}
 
 -- ===== 控件模板索引（与模拟器存档 & 真机编辑器模板保持一致）=====
--- 每个地形的美术模板都进该场景的 templates 表（见文末 M.Scenes）；这里先定义当前场景用的那张。
+-- 每个地形的美术模板都进该场景的 templates 表（见下方 M.Scenes）；这里先定义当前场景用的那张。
 M.ActiveScene = 'snow'
 M.Scenes = {
   snow = {
@@ -61,6 +61,10 @@ M.Scenes = {
       snowSink = 0,           -- 雪身渐变起点相对雪缘底边再往下多少 px（竖直）
       snowDepth = 400,        -- 雪身渐变厚度（px，垂直于雪面的真实法向厚度）
       snowColor = 'FFFFFFFF', -- 雪身渐变图乘色
+      rimColor = 'FFFFFFFF',  -- 雪板顶色乘色（图本身是中性白，乘该色得到场景主色）
+      -- 地形原型权重与坡度倍率（按场景生成地形；五个原型的键必须齐全，无兜底默认）
+      protoWeights = { super_drop = 0.28, cruise = 0.26, crest_drop = 0.20, bowl = 0.14, shelf = 0.12 },
+      slopeScale = 1.0,       -- 生成坡度的整体倍率（1 = 不缩放；>1 更陡，<1 更缓）
       spawnBatch = 16,        -- 建列池每帧批量（4 块并行）
       entitySpawnBatch = 8,   -- 建实体池每帧批量
       viewSpawnBatch = 24,    -- 建实体像素槽位每帧批量（每个实体池位 = 若干矩形子控件）
@@ -92,6 +96,180 @@ M.Scenes = {
       rock = 'RockSnowBaked',
       ramp = 'RampSnowBaked',
       coin = 'CoinSnowBaked',
+    },
+  },
+  volcano = {
+    -- 美术模板索引：美术交付本场景模板后把索引换成该场景自己的（当前先复用现有模板；Rect / Collider 共用）
+    templates = {
+      Rect = 1073741852,
+      Collider = 1073741865,
+      SnowColumn = 100001,
+      SnowGradient = 106096,
+      RockArt = 1073741881,
+      RampArt = 1073741886,
+      CoinArt = 1073741889,
+      SignArt = 1073741893,
+      PenguinArt = 1073741999,
+      TreeArtA = 1073742005,
+      TreeArtB = 1073742007,
+      RockFx1 = 1073742011,
+      RockFx2 = 1073742012,
+      RockFx3 = 1073742013,
+    },
+    terrain = {
+      colWidth = 8,
+      boardWidth = 36,
+      rimThickness = 150,
+      iceMaxDist = 130,
+      iceMaxGap = 0,
+      iceDepth = 3200,
+      iceMaxColumns = 48,
+      iceColor = 'FF5A1AFF',
+      snowColWidth = 8,
+      snowWidthOverlap = 1.31,
+      snowSink = 10,
+      snowDepth = 360,
+      snowColor = 'FFE0B0FF',
+      rimColor = 'FFE0B0FF',
+      protoWeights = { super_drop = 0.4, cruise = 0.12, crest_drop = 0.25, bowl = 0.15, shelf = 0.08 },
+      slopeScale = 1.08,
+      spawnBatch = 16,
+      entitySpawnBatch = 8,
+      viewSpawnBatch = 24,
+      fitColBatch = 16,
+      fitMinBatch = 10,
+      fitMaxBatch = 120,
+      fitBootBatch = 80,
+      fitLeadRatio = 0.5,
+      chunks = { 'TerrainChunk1', 'TerrainChunk2', 'TerrainChunk3', 'TerrainChunk4' },
+      iceChunks = { 'IceChunk1', 'IceChunk2', 'IceChunk3', 'IceChunk4' },
+      playerAnchorX = -0.25,
+      surfaceOffset = 0,
+      viewMarginLeft = 120,
+      viewMarginRight = 120,
+      runOriginX = nil,
+    },
+    pixel = {
+      char = 'CharVolcanoBaked',
+      rock = 'RockVolcanoBaked',
+      ramp = 'RampVolcanoBaked',
+      coin = 'CoinVolcanoBaked',
+    },
+  },
+  desert = {
+    -- 美术模板索引：美术交付本场景模板后把索引换成该场景自己的（当前先复用现有模板；Rect / Collider 共用）
+    templates = {
+      Rect = 1073741852,
+      Collider = 1073741865,
+      SnowColumn = 100001,
+      SnowGradient = 106096,
+      RockArt = 1073741881,
+      RampArt = 1073741886,
+      CoinArt = 1073741889,
+      SignArt = 1073741893,
+      PenguinArt = 1073741999,
+      TreeArtA = 1073742005,
+      TreeArtB = 1073742007,
+      RockFx1 = 1073742011,
+      RockFx2 = 1073742012,
+      RockFx3 = 1073742013,
+    },
+    terrain = {
+      colWidth = 8,
+      boardWidth = 34,
+      rimThickness = 140,
+      iceMaxDist = 130,
+      iceMaxGap = 0,
+      iceDepth = 3200,
+      iceMaxColumns = 48,
+      iceColor = 'C89B5AFF',
+      snowColWidth = 8,
+      snowWidthOverlap = 1.31,
+      snowSink = 0,
+      snowDepth = 380,
+      snowColor = 'F3D79AFF',
+      rimColor = 'F3D79AFF',
+      protoWeights = { super_drop = 0.06, cruise = 0.42, crest_drop = 0.12, bowl = 0.18, shelf = 0.22 },
+      slopeScale = 0.92,
+      spawnBatch = 16,
+      entitySpawnBatch = 8,
+      viewSpawnBatch = 24,
+      fitColBatch = 16,
+      fitMinBatch = 10,
+      fitMaxBatch = 120,
+      fitBootBatch = 80,
+      fitLeadRatio = 0.5,
+      chunks = { 'TerrainChunk1', 'TerrainChunk2', 'TerrainChunk3', 'TerrainChunk4' },
+      iceChunks = { 'IceChunk1', 'IceChunk2', 'IceChunk3', 'IceChunk4' },
+      playerAnchorX = -0.25,
+      surfaceOffset = 0,
+      viewMarginLeft = 120,
+      viewMarginRight = 120,
+      runOriginX = nil,
+    },
+    pixel = {
+      char = 'CharDesertBaked',
+      rock = 'RockDesertBaked',
+      ramp = 'RampDesertBaked',
+      coin = 'CoinDesertBaked',
+    },
+  },
+  night_forest = {
+    -- 美术模板索引：美术交付本场景模板后把索引换成该场景自己的（当前先复用现有模板；Rect / Collider 共用）
+    templates = {
+      Rect = 1073741852,
+      Collider = 1073741865,
+      SnowColumn = 100001,
+      SnowGradient = 106096,
+      RockArt = 1073741881,
+      RampArt = 1073741886,
+      CoinArt = 1073741889,
+      SignArt = 1073741893,
+      PenguinArt = 1073741999,
+      TreeArtA = 1073742005,
+      TreeArtB = 1073742007,
+      RockFx1 = 1073742011,
+      RockFx2 = 1073742012,
+      RockFx3 = 1073742013,
+    },
+    terrain = {
+      colWidth = 8,
+      boardWidth = 34,
+      rimThickness = 140,
+      iceMaxDist = 130,
+      iceMaxGap = 4,
+      iceDepth = 3200,
+      iceMaxColumns = 48,
+      iceColor = '27365AFF',
+      snowColWidth = 8,
+      snowWidthOverlap = 1.31,
+      snowSink = 4,
+      snowDepth = 420,
+      snowColor = 'B7F5D8FF',
+      rimColor = 'B7F5D8FF',
+      protoWeights = { super_drop = 0.1, cruise = 0.22, crest_drop = 0.18, bowl = 0.32, shelf = 0.18 },
+      slopeScale = 1,
+      spawnBatch = 16,
+      entitySpawnBatch = 8,
+      viewSpawnBatch = 24,
+      fitColBatch = 16,
+      fitMinBatch = 10,
+      fitMaxBatch = 120,
+      fitBootBatch = 80,
+      fitLeadRatio = 0.5,
+      chunks = { 'TerrainChunk1', 'TerrainChunk2', 'TerrainChunk3', 'TerrainChunk4' },
+      iceChunks = { 'IceChunk1', 'IceChunk2', 'IceChunk3', 'IceChunk4' },
+      playerAnchorX = -0.25,
+      surfaceOffset = 0,
+      viewMarginLeft = 120,
+      viewMarginRight = 120,
+      runOriginX = nil,
+    },
+    pixel = {
+      char = 'CharNightBaked',
+      rock = 'RockNightBaked',
+      ramp = 'RampNightBaked',
+      coin = 'CoinNightBaked',
     },
   },
 }
@@ -453,9 +631,25 @@ local PROTOS = {
   } },
 }
 
-local W_ALL = 0
-for n = 1, #PROTOS do
-  W_ALL = W_ALL + PROTOS[n][4]
+-- 按当前场景取原型权重（场景表 terrain.protoWeights 五个键必须齐全；无兜底默认）
+local protoWeightsCache, protoWeightSum = nil, nil
+local function activeProtoWeights()
+  if protoWeightsCache ~= nil then return protoWeightsCache, protoWeightSum end
+  local w = M.Terrain.protoWeights
+  if type(w) ~= 'table' then error('[WorldConfig] 当前场景缺少 terrain.protoWeights') end
+  local out, sum = {}, 0
+  for n = 1, #PROTOS do
+    local name = PROTOS[n][1]
+    local v = w[name]
+    if type(v) ~= 'number' or v < 0 then
+      error(string.format('[WorldConfig] 当前场景 terrain.protoWeights.%s 缺失或非法', name))
+    end
+    out[n] = v
+    sum = sum + v
+  end
+  if sum <= 0 then error('[WorldConfig] 当前场景 terrain.protoWeights 总和必须大于 0') end
+  protoWeightsCache, protoWeightSum = out, sum
+  return out, sum
 end
 
 -- 滑动窗口环形缓存：固定容量覆盖约 40,000px（> 25 屏），超长局内存恒定不膨胀
@@ -568,10 +762,10 @@ function M.SignSlots(x0, x1, originX)
 end
 
 local function pickProto(r, prevName)
-  local wSum = W_ALL
+  local weights, wSum = activeProtoWeights()
   for n = 1, #PROTOS do
     if PROTOS[n][1] == prevName then
-      wSum = wSum - PROTOS[n][4]
+      wSum = wSum - weights[n]
       break
     end
   end
@@ -581,7 +775,7 @@ local function pickProto(r, prevName)
     local p = PROTOS[n]
     if p[1] ~= prevName then
       last = p
-      acc = acc + p[4] / wSum
+      acc = acc + weights[n] / wSum
       if r < acc then return p end
     end
   end
@@ -606,13 +800,17 @@ local function ensureSeg(x)
     local prevSeg = segTail >= segHead and getSeg(segTail) or nil
     local prevDeg = prevSeg and prevSeg.ds[#prevSeg.ds] or 0
     local proto = pickProto(M.Hash(i, 1), prevSeg and prevSeg.k or '')
+    local slopeScale = M.Terrain.slopeScale
+    if type(slopeScale) ~= 'number' or slopeScale <= 0 then
+      error('[WorldConfig] 当前场景 terrain.slopeScale 缺失或非法')
+    end
     local L = proto[2] + M.Hash(i, 2) * (proto[3] - proto[2])
     local pts = proto[5]
     local ts = { 0 }
     local ds = { prevDeg }
     for m = 1, #pts do
       ts[m + 1] = pts[m][1]
-      ds[m + 1] = pts[m][2] + M.Hash(i, 10 + m) * (pts[m][3] - pts[m][2])
+      ds[m + 1] = (pts[m][2] + M.Hash(i, 10 + m) * (pts[m][3] - pts[m][2])) * slopeScale
     end
     segTail = i
     segRing[((i - 1) % SEG_CAP) + 1] = { x0 = segEndX, L = L, k = proto[1], ts = ts, ds = ds }

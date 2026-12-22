@@ -646,6 +646,21 @@ function checkScenes(src, bakedDefs) {
       if (scene[part] === null || typeof scene[part] !== 'object')
         fail('WorldConfig', `M.Scenes.${sceneName} 缺少 ${part} 表`)
     }
+    const terrain = scene.terrain
+    if (typeof terrain.rimColor !== 'string' || !/^[0-9a-fA-F]{8}$/.test(terrain.rimColor))
+      fail('WorldConfig', `M.Scenes.${sceneName}.terrain.rimColor 必须是 8 位十六进制 rrggbbaa`)
+    if (typeof terrain.slopeScale !== 'number' || !(terrain.slopeScale > 0))
+      fail('WorldConfig', `M.Scenes.${sceneName}.terrain.slopeScale 必须是大于 0 的数字`)
+    const pw = terrain.protoWeights
+    if (pw === null || typeof pw !== 'object')
+      fail('WorldConfig', `M.Scenes.${sceneName}.terrain.protoWeights 必须是表`)
+    let sum = 0
+    for (const k of ['super_drop', 'cruise', 'crest_drop', 'bowl', 'shelf']) {
+      if (typeof pw[k] !== 'number' || pw[k] < 0)
+        fail('WorldConfig', `M.Scenes.${sceneName}.terrain.protoWeights.${k} 缺失或非法`)
+      sum += pw[k]
+    }
+    if (!(sum > 0)) fail('WorldConfig', `M.Scenes.${sceneName}.terrain.protoWeights 总和必须大于 0`)
     for (const [appearance, moduleName] of Object.entries(scene.pixel)) {
       if (typeof moduleName !== 'string')
         fail('WorldConfig', `M.Scenes.${sceneName}.pixel.${appearance} 必须是产物模块名（字符串）`)

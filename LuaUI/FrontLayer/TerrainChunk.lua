@@ -32,9 +32,8 @@ local RIM_THICKNESS = T.rimThickness -- 雪缘层厚度（法向）：所有列�
 local ICE_DEPTH = T.iceDepth         -- 冰层向下拉长长度（竖直）：所有矩形相同
 local ICE_MAX_DIST = T.iceMaxDist    -- 冰层顶边到雪面的最大竖直距离
 local ICE_MAX_GAP = T.iceMaxGap      -- 允许在雪缘底边之下露出的冰色深度（px）
--- 雪缘层颜色：纯白。
--- 注意这是乘色：最终颜色 = 图 × 该色，所以图本身必须是白色/中性色才能得到准确颜色。
-local RIM_COLOR = Color.FromRGBA(0xFF, 0xFF, 0xFF, 255)
+-- 雪缘层颜色：来自当前场景 terrain.rimColor（乘色：最终颜色 = 图 × 该色，图本身须为中性白）
+local RIM_COLOR = parseColor(T.rimColor)
 local ICE_COLOR = parseColor(T.iceColor)
 local SNOW_COL_W = T.snowColWidth             -- 雪身列宽（水平步进）
 local SNOW_WIDTH_OVERLAP = T.snowWidthOverlap -- 雪身宽度 = 列宽 + 这个数（px）

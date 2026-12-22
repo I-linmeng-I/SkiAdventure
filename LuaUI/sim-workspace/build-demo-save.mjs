@@ -118,7 +118,7 @@ function containerNode(
   })
 }
 
-// ===== 脚本清单（guid 号段：节点 1073741900-1918（1917 = Mgr_Coin、1918 = Mgr_Sign），脚本 1073741904-1907 + 1073741920-1933）=====
+// ===== 脚本清单（guid 号段：节点 1073741900-1918；脚本 1073741904-1907 / 1073741920-1934 / 1073742301-2333）=====
 const SCRIPTS = [
   { guid: 1073741920, path: 'WorldConfig.lua', controlId: '' }, // 纯配置模块（场景表 + 地形常量 + 实体表）：只供 require
   { guid: 1073741941, path: 'PixelView.lua', controlId: '' }, // 序列帧播放器模块（像素帧 / 控件帧共用）：角色 / 坐骑 / 实体 / 特效共用
@@ -132,6 +132,30 @@ const SCRIPTS = [
   { guid: 1073742307, path: 'RockSnowBaked.lua', controlId: '' }, // 雪地石头烘焙产物
   { guid: 1073742308, path: 'RampSnowBaked.lua', controlId: '' }, // 雪地跳台烘焙产物
   { guid: 1073742309, path: 'CoinSnowBaked.lua', controlId: '' }, // 雪地金币烘焙产物
+  { guid: 1073742310, path: 'CharVolcanoAnim.lua', controlId: '' }, // 火山熔岩角色原始拟合数据（烘焙输入）
+  { guid: 1073742311, path: 'RockVolcanoAnim.lua', controlId: '' }, // 火山熔岩石头原始拟合数据（烘焙输入）
+  { guid: 1073742312, path: 'RampVolcanoAnim.lua', controlId: '' }, // 火山熔岩跳台原始拟合数据（烘焙输入）
+  { guid: 1073742313, path: 'CoinVolcanoAnim.lua', controlId: '' }, // 火山熔岩金币原始拟合数据（烘焙输入）
+  { guid: 1073742314, path: 'CharVolcanoBaked.lua', controlId: '' }, // 火山熔岩角色烘焙产物
+  { guid: 1073742315, path: 'RockVolcanoBaked.lua', controlId: '' }, // 火山熔岩石头烘焙产物
+  { guid: 1073742316, path: 'RampVolcanoBaked.lua', controlId: '' }, // 火山熔岩跳台烘焙产物
+  { guid: 1073742317, path: 'CoinVolcanoBaked.lua', controlId: '' }, // 火山熔岩金币烘焙产物
+  { guid: 1073742318, path: 'CharDesertAnim.lua', controlId: '' }, // 沙漠遗迹角色原始拟合数据（烘焙输入）
+  { guid: 1073742319, path: 'RockDesertAnim.lua', controlId: '' }, // 沙漠遗迹石头原始拟合数据（烘焙输入）
+  { guid: 1073742320, path: 'RampDesertAnim.lua', controlId: '' }, // 沙漠遗迹跳台原始拟合数据（烘焙输入）
+  { guid: 1073742321, path: 'CoinDesertAnim.lua', controlId: '' }, // 沙漠遗迹金币原始拟合数据（烘焙输入）
+  { guid: 1073742322, path: 'CharDesertBaked.lua', controlId: '' }, // 沙漠遗迹角色烘焙产物
+  { guid: 1073742323, path: 'RockDesertBaked.lua', controlId: '' }, // 沙漠遗迹石头烘焙产物
+  { guid: 1073742324, path: 'RampDesertBaked.lua', controlId: '' }, // 沙漠遗迹跳台烘焙产物
+  { guid: 1073742325, path: 'CoinDesertBaked.lua', controlId: '' }, // 沙漠遗迹金币烘焙产物
+  { guid: 1073742326, path: 'CharNightAnim.lua', controlId: '' }, // 幽夜森林角色原始拟合数据（烘焙输入）
+  { guid: 1073742327, path: 'RockNightAnim.lua', controlId: '' }, // 幽夜森林石头原始拟合数据（烘焙输入）
+  { guid: 1073742328, path: 'RampNightAnim.lua', controlId: '' }, // 幽夜森林跳台原始拟合数据（烘焙输入）
+  { guid: 1073742329, path: 'CoinNightAnim.lua', controlId: '' }, // 幽夜森林金币原始拟合数据（烘焙输入）
+  { guid: 1073742330, path: 'CharNightBaked.lua', controlId: '' }, // 幽夜森林角色烘焙产物
+  { guid: 1073742331, path: 'RockNightBaked.lua', controlId: '' }, // 幽夜森林石头烘焙产物
+  { guid: 1073742332, path: 'RampNightBaked.lua', controlId: '' }, // 幽夜森林跳台烘焙产物
+  { guid: 1073742333, path: 'CoinNightBaked.lua', controlId: '' }, // 幽夜森林金币烘焙产物
   { guid: 1073741929, path: 'FrontLayer/PixelPlayer.lua', controlId: 'n20' },
   { guid: 1073741904, path: 'FrontLayer/FrontRoot.lua', controlId: 'n12' },
   { guid: 1073741905, path: 'FrontLayer/TerrainChunk.lua', controlId: 'n13' },
