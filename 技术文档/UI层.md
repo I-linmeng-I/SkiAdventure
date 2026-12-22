@@ -26,12 +26,19 @@
    ├ FrontRoot（渲染层 · 与 UI 同级）
    ├ InputLayer（游戏输入 · 全屏光标事件区）
    └ UIRoot（UI 根 · 与 FrontRoot 同级 · 在输入层之上）
-      ├ 唯一遮罩（全屏光标区 · 只挡游戏输入）
-      ├ ScreenHome（ScreenHome.lua）
-      ├ ScreenShop（ScreenShop.lua · 后续）
-      ├ ScreenHUD（ScreenHUD.lua）
-      ├ ScreenPause（ScreenPause.lua）
-      └ ScreenSettings（ScreenSettings.lua）
+      ├ UIMask（唯一遮罩 · 只挡游戏输入）
+      ├ ScreenLoader（全局加载覆盖层宿主 · 常驻）
+      │ └ ScreenLoaderContainer（加载内容根 · 每次加载创建、退出动画结束后销毁）
+      ├ ScreenHome（主界面宿主 · 常驻）
+      │ └ ScreenHomeContainer（主界面内容根 · 进入时创建、离开时销毁）
+      ├ ScreenShop（主界面宿主 · 后续）
+      │ └ ScreenShopContainer
+      ├ ScreenHUD（主界面宿主 · 常驻）
+      │ └ ScreenHUDContainer
+      ├ ScreenPause（次级菜单宿主 · 常驻）
+      │ └ ScreenPauseContainer（打开时创建、关闭时销毁；底层主界面保留）
+      └ ScreenSettings（次级菜单宿主 · 常驻）
+        └ ScreenSettingsContainer
 ```
 
 **编辑器要求**（不满足则 UI 不跑或画面错位）：
@@ -40,22 +47,30 @@
 | --- | --- | --- |
 | `UIRoot` | 与 `FrontRoot` 同级；位置画布中心（1600×900 ⇒ X=800 / Y=450）；尺寸 1600×900；pivot (0.5, 0.5)；位置 (0,0) | 编辑器「位置 X/Y」以画布左上角为原点；`anchoredPosition` 相对父控件中心 |
 | 唯一遮罩 | `UIRoot` 的第一个子控件（最底层）；全屏 `CursorEventArea`；尺寸盖满画布 | 遮罩要在界面按钮之下、游戏输入层之上；只挡点击，不负责变暗 |
-| 五个界面容器 | `ScreenHome` / `ScreenShop` / `ScreenHUD` / `ScreenPause` / `ScreenSettings`；全屏；pivot (0.5,0.5)；默认只显示 Home | 界面整屏互斥，栈只激活栈顶 |
-| 脚本 | `UIRoot.lua` 挂 UIRoot；五个界面脚本各挂自己的容器；模块（任务栈 / 路由 / 布局 / 控件函数 / 配置）只建映射、不挂容器 | 每个界面一个独立沙箱；按钮不挂脚本 |
-| 控件 | 直接摆在界面容器里，**不做控件模板**；按钮用预设按钮 | 全局唯一，不需要运行期实例化 |
-| 脚本映射 | `UIRoot.lua` + 五个界面脚本 + 所有 `require` 的模块都要建映射 | 只有建了映射的 `.lua` 才上传 |
+| 界面宿主容器 | `ScreenHome` / `ScreenShop` / `ScreenHUD` / `ScreenPause` / `ScreenSettings`；全屏；pivot (0.5,0.5)；常驻；默认只显示 Home 的内容根 | 界面宿主常驻，负责挂脚本；内容根才做创建 / 销毁 |
+| 界面内容根 | 每个宿主下有一个 `Screen*Container`；全屏；作为控件模板根时根容器不挂脚本 | 主界面切换销毁旧内容根、创建新内容根；暂停 / 设置覆盖底层时不销毁底层 |
+| 全局加载层 | `ScreenLoader` 宿主常驻；其下 `ScreenLoaderContainer` 每次加载创建，退出动画结束后销毁 | 加载层不属于普通界面栈；不靠显隐复用动画状态 |
+| 脚本 | `UIRoot.lua` 挂 UIRoot；五个界面脚本各挂自己的宿主容器；`ScreenLoader.lua` 挂 ScreenLoader 宿主；模块（任务栈 / 路由 / 布局 / 控件函数 / 配置）只建映射、不挂容器 | 每个界面一个独立沙箱；按钮不挂脚本 |
+| 控件 | 控件摆在 `Screen*Container` 内容根里；按钮用预设按钮 | 内容根是模板 / 创建 / 销毁的单位 |
+| 脚本映射 | `UIRoot.lua`、五个界面脚本、`ScreenLoader.lua`、所有 `require` 的模块都要建映射 | 只有建了映射的 `.lua` 才上传 |
 
 > 不建映射、不摆容器 ⇒ 真机什么都不跑，且没有报错。先用模拟器（本任务端口 **4402**）验画面，再在真机验点击。
 
 ## 二、五个界面与状态表
 
-| 界面 | 容器 / 脚本 | 主要控件 | 挡游戏输入 | 当前状态（后续可扩） |
+| 界面 | 宿主 / 内容根 / 脚本 | 主要控件 | 挡游戏输入 | 当前状态（后续可扩） |
 | --- | --- | --- | --- | --- |
-| 开始 | `ScreenHome` / `ScreenHome.lua` | 标题、开始按钮 | 是 | `main`：Start |
-| 商店 | `ScreenShop` / `ScreenShop.lua` | 商品列表、货币、购买、返回 | 是 | 多组子页状态（接入时再定） |
-| HUD | `ScreenHUD` / `ScreenHUD.lua` | 分数、倍率、倍率条、暂停按钮 | 否 | `main`：Pause |
-| 暂停 | `ScreenPause` / `ScreenPause.lua` | 本局分数、继续 / 重开 / 回主页 | 是 | `main`：Resume / Restart / Home |
-| 设置 | `ScreenSettings` / `ScreenSettings.lua` | 开关、返回 | 是 | 子页 A/B：Back + 各自开关 |
+| 开始 | `ScreenHome` / `ScreenHomeContainer` / `ScreenHome.lua` | 标题、开始按钮 | 是 | `main`：Start |
+| 商店 | `ScreenShop` / `ScreenShopContainer` / `ScreenShop.lua` | 商品列表、货币、购买、返回 | 是 | 多组子页状态（接入时再定） |
+| HUD | `ScreenHUD` / `ScreenHUDContainer` / `ScreenHUD.lua` | 分数、倍率、倍率条、暂停按钮 | 否 | `main`：Pause |
+| 暂停 | `ScreenPause` / `ScreenPauseContainer` / `ScreenPause.lua` | 本局分数、继续 / 重开 / 回主页 | 是 | `main`：Resume / Restart / Home |
+| 设置 | `ScreenSettings` / `ScreenSettingsContainer` / `ScreenSettings.lua` | 开关、返回 | 是 | 子页 A/B：Back + 各自开关 |
+
+**生命周期分类**：
+
+- **主界面**：开始 / 商店 / HUD。进入时创建 `Screen*Container`，离开时销毁；同一时刻只保留一个主界面内容根。
+- **次级菜单**：暂停 / 设置。打开时创建内容根，关闭时销毁自己；底层主界面的内容根保留、只停用，不重建。
+- **全局加载层**：初始加载、主界面切换、场景 / 世界准备时显示；雪刷动画等退出动画结束后销毁 `ScreenLoaderContainer`，下次需要时重新创建。
 
 ### 状态表：单一来源
 
@@ -79,16 +94,17 @@ state = {
 
 | 对外函数 | 谁调 | 做什么 |
 | --- | --- | --- |
-| `OnOpen(params)` | UIRoot 入栈 / 替换 | 摆布局、绑按钮、设初始状态（状态表 / 掩码） |
-| `OnClose()` | UIRoot 出栈 / 替换 | 清理本界面临时状态（包括自己的计时）；不需要退订跨界面总线（没有总线） |
-| `OnResume()` | UIRoot 出栈 | 重新应用当前状态（掩码 / 重订按钮）、刷新只读数据（包括最新雪崩接近状态） |
+| `OnOpen(params)` | UIRoot 入栈 / 替换 | 拿本次内容根摆布局、绑按钮、设初始状态（状态表 / 掩码） |
+| `OnClose()` | UIRoot 出栈 / 替换 | 清理本界面临时状态（包括自己的计时）；主界面离开时随后销毁内容根，次级菜单关闭时销毁自己 |
+| `OnResume(content)` | UIRoot 出栈 / 恢复 | 重新应用当前状态（掩码 / 重订按钮）、刷新只读数据（包括最新雪崩接近状态） |
 | `OnUpdate(dt)` | UIRoot 每帧（**只调栈顶**） | 只在需要时拉分数 / 倍率 / 计时；值变了才写；界面自己的等秒在这里推进，到期再发导航 |
 | `OnGameEvent(event, payload)` | UIRoot 反向订阅（仅栈顶，near 用） | 雪崩接近警示；局终事件由 UI 根处理，不依赖当前页面 |
 
 - 每个界面一个独立沙箱；按钮不挂脚本，按钮事件在界面脚本里绑；对外函数必须是裸全局函数。
 - 按钮处理只发导航意图或调服务表，不直接操作栈。
 - 连点、同帧回调和事件重入由 UIRoot 统一防护，不依赖开发注意。
-- 界面只持有自己容器里的控件；不碰实体、不碰游戏句柄、不碰服务器。
+- 界面只持有自己内容根里的控件；不碰实体、不碰游戏句柄、不碰服务器。
+- 内容根生命周期：主界面进入创建 / 离开销毁；次级菜单打开创建 / 关闭销毁；全局加载层由根在需要时创建、退出动画结束后销毁。
 
 ## 四、任务栈（10 块）
 
@@ -97,7 +113,9 @@ state = {
 | 栈状态 | — | 界面项（界面 id / 句柄 / 是否挡输入）+ 游标；空栈 = -1 |
 | 入栈 | 导航意图 | 停用旧顶 → 清单 append → 游标=末 → 激活新界面 → 按声明开关遮罩 → 调新界面「打开」 |
 | 出栈 | 导航意图 | 调顶界面「关闭」→ 停用 → 清单移除末项 → 游标=长度-1 → 激活新顶 → 调「恢复」→ 按新顶开关遮罩 |
-| 原子替换 | 开始 / 回主页 / 局终等意图 | 一次把栈切到目标状态（可指定目标栈）；所有被移除的界面都调「关闭」，中间界面不调「恢复」；目标顶打开；不做“出栈再入栈” |
+| 主界面替换 | 开始 / 商店 / HUD | 一次把栈切到目标主界面；旧主界面内容根关闭并销毁，新主界面创建内容根；中间界面不恢复 |
+| 次级菜单 | 暂停 / 设置 | `push` 创建菜单内容根，底层主界面内容根保留但停用；`pop`/关闭只销毁菜单内容根 |
+| 全局加载覆盖层 | 初始 / 切换 / 场景准备 | 不属于普通栈；`ScreenLoaderContainer` 按需创建，退出动画结束后销毁 |
 | 只激活栈顶 | 入栈 / 出栈内部 | 停用所有其他界面；只激活栈顶；其他界面的「每帧」不调 |
 | 每帧驱动 | 每帧 | 只调栈顶「每帧」；动画继续；界面自己的计时也在这里推进 |
 | 导航队列 | 点击 / 订阅 / 生命周期回调 | 同一回合只执行一棵导航树；转换期间的点击 / 订阅回调排队，生命周期回调提交的后续导航也在当前转换结束后执行；局终立即记录并优先处理 |
@@ -156,7 +174,7 @@ state = {
 
 > 除这个通道外，UI 与游戏之间只有 UI 单向请求；UI 内部也不做跨界面通知。
 
-- **黑板**：`WorldRoot` 上的一个小脚本（与 `GlobalRoot` 同容器），提供 `Publish(event, payload)` / `Subscribe(handle, functionName)` / `GetState(event)`。
+- **黑板**：`WorldRoot` 上的 `GlobalEventBoard.lua` 小脚本（与 `GlobalRoot` 同容器），提供 `Publish(event, payload)` / `Subscribe(handle, functionName)` / `GetState(event)`。
 - **发布者**：`FrontRoot` 雪崩层。同步投递；转换期间到达时按 UIRoot 规则排队，局终例外。
   - `avalanche_near`：`{ level, distance }`，保留最新值（带局次）；HUD 用来显示警示（图标大小 / 抖动）。
   - `avalanche_caught`：`{ reason, finalScore? }`，一次性局终事件。
