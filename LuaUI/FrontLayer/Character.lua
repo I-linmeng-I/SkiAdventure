@@ -7,6 +7,7 @@ local WC = require('WorldConfig')
 local P = WC.Physics
 local T = WC.Terrain
 local CH = WC.Character
+local Sled = WC.Mounts.Sled
 
 local VISUAL_PATH = 'FrontLayer/PixelPlayer' -- 同容器上的动画脚本（相对 external_lua_file，不带扩展名）
 
@@ -27,6 +28,8 @@ local surfaceOffset = T.surfaceOffset
 local curAction = ''     -- 当前已下发的动作名（不变就不跨脚本调用）
 local visualScript = nil -- 同容器上 PixelPlayer 的脚本句柄
 local parentScript = nil
+local sledArt = nil      -- 雪橇车占位模板控件（开局建一次，按坐骑位显隐）
+local sledVisible = false
 
 -- 惰性获取父脚本句柄（FrontRoot；父容器上只挂了这一个脚本，按路径取更稳）
 local function getParent()
@@ -69,9 +72,16 @@ end
 local function refreshVisual()
     local mount = WC.GetBottomMount(mountMask)
     local name = (mount and mount.action) or CH.action
-    if name == curAction then return end
-    curAction = name
-    getVisualScript():Invoke('SetAction', name)
+    if name ~= curAction then
+        curAction = name
+        getVisualScript():Invoke('SetAction', name)
+    end
+    -- 雪橇车外观模板按坐骑位显隐（只在变化时写控件）
+    local hasSled = math.floor(mountMask / Sled.bit) % 2 == 1
+    if hasSled ~= sledVisible then
+        sledVisible = hasSled
+        sledArt:SetVisible(hasSled)
+    end
 end
 
 -- 位掩码：算术实现（Lua 5.1 / Fengari 通用，不用位运算符）
@@ -91,6 +101,16 @@ end
 
 -- ===== 生命周期 =====
 
+-- 雪橇车占位模板：开局第一帧建一次（OnInit 里平台不允许建控件，返回 nil）；模板根居中，底边抬到脚底
+local function ensureSledArt()
+    if sledArt ~= nil then return end
+    sledArt = game.InstantiateClientUIControl(Sled.visual.frames[1], script.object)
+    sledArt:SetActive(true)
+    sledArt:SetVisible(false)
+    sledArt.anchoredPositionX = 0
+    sledArt.anchoredPositionY = Sled.boxH * 0.5
+end
+
 function OnInit()
     script:EnableUpdate(true)
     charX = game.GetUICanvasSize() * T.playerAnchorX
@@ -102,6 +122,7 @@ function OnInit()
 end
 
 function OnUpdate(dt)
+    ensureSledArt() -- 早于角色像素池创建 ⇒ 画在角色像素下面
     local s = getParent()
     -- 第 10 值是合力方向（环境主控算好的目标角）：角色自己不算坡度/不用插值
     local frozen, grounded, slopeDeg, vx, vy, alt, onRamp, tMin, tMs, forceDeg = s:Invoke('QueryEnvState')
@@ -110,7 +131,11 @@ function OnUpdate(dt)
     if not grounded and pressed then
         fallDeg = nil -- 起跳 / 空翻 = 起身，摔倒目标作废
         -- 空中按住：后空翻，每满 360° 记一次空翻（纯表现，不影响速度）
-        local delta = P.flipSpeedDeg * dt
+        -- 空中旋转速度按当前生效坐骑配置（没骑坐骑用人物本体）；缺配置直接报错，不兜底
+        local flipSpeed = CH.flipSpeedDeg
+        local mount = WC.GetBottomMount(mountMask)
+        if mount then flipSpeed = mount.flipSpeedDeg end
+        local delta = flipSpeed * dt
         rotDeg = rotDeg + delta
         flipAccum = flipAccum + delta
         while flipAccum >= 360 do
@@ -168,6 +193,11 @@ function SetMountBit(bit, enabled)
     mountMask = bitApply(mountMask, bit, enabled)
 end
 
+-- 只读查询：当前是否骑着某一位坐骑（木屋判定「已有雪橇车就不再判定」用）
+function HasMount(bit)
+    return math.floor(mountMask / bit) % 2 == 1
+end
+
 function SetEffectBit(bit, enabled)
     effectMask = bitApply(effectMask, bit, enabled)
 end
@@ -216,7 +246,7 @@ function OnEntityInteract(evtType, payload, topCos, fallDegArg)
         local mt = WC.GetBlockingMount(mountMask)
         if mt ~= nil then
             mountMask = bitApply(mountMask, mt.bit, false)
-            print(string.format('[CHAR] 撞%s → %s 挡伤并掉落！', hitName, tostring(mt.action or mt.bit)))
+            print(string.format('[CHAR] 撞%s → %s 挡伤并掉落！', hitName, tostring(mt.action or mt.name)))
             callFront('ApplyImpulse', P.rockBounceVx, P.rockBounceVy)
             callFront('ApplyReward', 'rock_safe', 'mount')
         else

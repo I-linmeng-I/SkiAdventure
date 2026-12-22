@@ -823,32 +823,71 @@ local function ensureFrontPoolSlot(pool)
     vis:SetVisible(false)
     view = PixelView.new(vis, APPB[src.anim], 0, -cfg.height * 0.5)
   end
+  local col = nil
+  if cfg.hasCollider then
+    col = game.InstantiateClientUIControl(TPL.Collider, script.object)
+    col:SetActive(true)
+    col.sizeDeltaX = cfg.width
+    col.sizeDeltaY = cfg.height
+    col:SetVisible(false)
+  end
   pool.slots[i] = {
     visual = vis,
     view = view,
+    collider = col,
     active = false,
+    triggered = false,
     owner = nil,
     worldX = 0,
     offsetY = cfg.height * 0.5,
+    halfW = cfg.width * 0.5,
+    halfH = cfg.height * 0.5,
   }
 end
 
 -- 把槽位贴到当前滚动/镜头：与地形块同一帧写（世界 x 减 scroll；y 用同一份 baseY），高速滚动也不落后一帧
 local function syncFrontSlot(pool, slot)
-  slot.visual.anchoredPositionX = slot.worldX - scroll
-  slot.visual.anchoredPositionY = HeightAt(slot.worldX) - groundY - playerBody.extraY + surfaceOffset +
-      slot.offsetY
-  slot.visual.localRotationZ = pool.cfg.upright == true and 0 or -SlopeDegAt(slot.worldX)
+  local x = slot.worldX - scroll
+  local y = HeightAt(slot.worldX) - groundY - playerBody.extraY + surfaceOffset + slot.offsetY
+  local rot = pool.cfg.upright == true and 0 or -SlopeDegAt(slot.worldX)
+  slot.visual.anchoredPositionX = x
+  slot.visual.anchoredPositionY = y
+  slot.visual.localRotationZ = rot
+  if slot.collider ~= nil then
+    slot.collider.anchoredPositionX = x
+    slot.collider.anchoredPositionY = y
+    slot.collider.localRotationZ = rot
+  end
+  return x, y, rot
 end
 
--- 每帧同步全部在场的前置静态实体（数量很小：默认同屏最多 1 栋）
+-- 每帧同步全部在场的前置静态实体（数量很小：默认同屏最多 1 栋），并对带碰撞箱的做一次性触发判定
 local function stepFrontEntities()
+  local poly = lastCharPoly
+  local charCx, mnX, mxX = 0, poly[1], poly[1]
+  for i = 1, 8, 2 do
+    charCx = charCx + poly[i] * 0.25
+    if poly[i] < mnX then mnX = poly[i] end
+    if poly[i] > mxX then mxX = poly[i] end
+  end
+  local charHalfW = (mxX - mnX) * 0.5
   for pIdx = 1, #frontPools do
     local pool = frontPools[pIdx]
     local slots = pool.slots
     for sIdx = 1, #slots do
       local slot = slots[sIdx]
-      if slot.active then syncFrontSlot(pool, slot) end
+      if slot.active then
+        local localX, localY, rot = syncFrontSlot(pool, slot)
+        if slot.collider ~= nil and not slot.triggered
+            and math.abs(charCx - localX) <= slot.halfW + charHalfW then
+          local obb = BuildOBB(localX, localY, slot.halfW, slot.halfH, rot)
+          if SatHit(poly, obb) then
+            slot.triggered = true -- 每栋房只触发一次（穿过期间不重复判定）
+            pool.handle:Invoke('OnCollide', script.object, slot.visual, slot.collider, { worldX = slot.worldX },
+              localX, localY)
+          end
+        end
+      end
     end
   end
 end
@@ -861,7 +900,7 @@ function PlaceFrontEntity(owner, id, worldX, offsetY)
       for s = 1, #pool.slots do
         local slot = pool.slots[s]
         if not slot.active then
-          slot.active, slot.owner = true, owner
+          slot.active, slot.owner, slot.triggered = true, owner, false
           slot.worldX, slot.offsetY = worldX, offsetY
           syncFrontSlot(pool, slot) -- 当场定位再显形：避免显形后隔一帧才归位
           slot.visual:SetVisible(true)
@@ -884,7 +923,7 @@ function ClearFrontEntity(owner, id)
       for s = 1, #pool.slots do
         local slot = pool.slots[s]
         if slot.active and slot.owner == owner then
-          slot.active, slot.owner = false, nil
+          slot.active, slot.owner, slot.triggered = false, nil, false
           slot.visual:SetVisible(false)
           print(string.format('[FRONT] 前置实体回收 %s（块 %s）', id, owner))
         end
@@ -1398,6 +1437,10 @@ local function resetPlayerRunState(p)
   tempAccels = {}
   tempImpulses = {}
   transientEvents = {}
+  for i = 1, #frontPools do
+    local slots = frontPools[i].slots
+    for s = 1, #slots do slots[s].triggered = false end
+  end
   groundY = HeightAt(playerBody.worldX)
   slopeDeg = SlopeDegAt(playerBody.worldX)
   -- 角色自己的旋转 / 空翻 / 按住输入一起复位；环境侧只负责发起复位。
@@ -1436,7 +1479,7 @@ function ResetRunState(params)
     local pool = frontPools[i]
     for s = 1, #pool.slots do
       local slot = pool.slots[s]
-      slot.active, slot.owner = false, nil
+      slot.active, slot.owner, slot.triggered = false, nil, false
       slot.visual:SetVisible(false)
     end
   end
