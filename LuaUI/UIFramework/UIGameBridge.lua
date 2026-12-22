@@ -35,30 +35,42 @@ function M.new(deps)
         applyFreeze()
     end
 
+    -- 点击开始：直接解冻当前固定场景，不换种子、不清场、不重载地形
     function bridge.startRun()
-        bridge.runGen = bridge.runGen + 1
         bridge.runStarted = true
         bridge.paused = false
-        -- worldReady 不清：建池只在开局发生一次，之后不会再报，清了就永远等不回来。
-        bridge.fitDone = false
-        bridge.fitGeneration = bridge.runGen
         applyFreeze()
-        -- 局次必须传给游戏侧：地形块回填完成后用它上报，UI 才认得出是不是当前局。
-        gameCall('ResetRunState', { runGen = bridge.runGen })
         return bridge.runGen
     end
 
+    -- 暂停页「重新开始」：只复位角色 / 计分 / 计时，不重载地形
     function bridge.restartRun()
-        return bridge.startRun()
+        bridge.runStarted = true
+        bridge.paused = false
+        gameCall('RestartRunSameLayout')
+        applyFreeze()
+        return bridge.runGen
     end
 
+    -- 返回主页：在同一固定地形上复位角色 / 计分 / 计时并冻结，不重载地形
     function bridge.returnToHome()
         bridge.runStarted = false
         bridge.paused = false
-        -- worldReady 同样不清：世界建池只有一次，回主页后再开局不会再报。
-        bridge.fitDone = false
-        bridge.runGen = bridge.runGen + 1
+        gameCall('RestartRunSameLayout')
         applyFreeze()
+    end
+
+    -- 死亡后重载地形：换一个随机种子（仍在当前场景），等新首屏回填完成再回开始页
+    function bridge.reloadWorld()
+        bridge.runGen = bridge.runGen + 1
+        bridge.runStarted = false
+        bridge.paused = false
+        bridge.fitDone = false
+        bridge.fitGeneration = bridge.runGen
+        gameCall('ClearPlayerInput')
+        applyFreeze()
+        gameCall('ResetRunState', { runGen = bridge.runGen })
+        return bridge.runGen
     end
 
     function bridge.pause()

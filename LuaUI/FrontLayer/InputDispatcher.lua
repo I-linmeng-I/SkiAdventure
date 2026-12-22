@@ -54,6 +54,15 @@ function OnInit()
         update()
         return true
     end)
+
+    -- 临时死亡测试入口（模拟器验收用）：运行中按 X 触发一次死亡重载。
+    script.object:AddKeyEventListener(Enum.KeyEventType.KeyboardDropKeyDown, function()
+        if frontHandle == nil then
+            frontHandle = WC.GetScript(script.object.parent:GetChild('FrontRoot'), 'FrontLayer/FrontRoot')
+        end
+        frontHandle:Invoke('DebugTriggerDeath')
+        return true
+    end)
 end
 
 function ClearPlayerInput()

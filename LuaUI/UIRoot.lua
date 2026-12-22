@@ -92,11 +92,19 @@ end
 
 function OnInit()
     script:EnableUpdate(true)
-    ensureBlocker()
+    local mask = ensureBlocker()
     local bridge = Bridge.new({ gameHandle = ensureGame() })
     root = Nav.new(bridge, getScreen, screenDefs, loaderDef)
-    root.blocker = ensureBlocker()
+    root.blocker = mask
     root.rootHandle = script
+    -- 开始页的「点地图任意位置直接开局」由全屏遮罩接管（不需要美术额外摆点击区）。
+    mask:AddCursorEventListener(Enum.CursorEventType.CursorDown, function()
+        if root == nil or root.loaderActive then return end
+        local top = root.getTop()
+        if top ~= nil and top.id == 'ScreenHome' then
+            root.request({ action = 'start' })
+        end
+    end)
     -- 不在这里取子脚本句柄：它们还没 OnInit，等子脚本反向登记后由 finishBoot 收尾。
     bootPending = true
 end
@@ -122,8 +130,9 @@ local function drainPendingOpen()
     pendingOpen = false
     root.setLoaderHandle({ object = screens.Loader.object, handle = screens.Loader.handle })
     root.request({ mode = 'replace', target = { 'ScreenHome' } })
-    -- 若世界建池在开屏前已经完成，就不必再开加载层，避免错过唯一一次 ReportPoolReady。
-    if not (root.bridge ~= nil and root.bridge.worldReady) then
+    -- 初始加载要等建池 + 首屏地形/实体回填都完成；若两者在开屏前已经完成，就不用再开加载层。
+    local bridge = root.bridge
+    if not (bridge ~= nil and bridge.worldReady and bridge.fitDone) then
         root.showLoader(nil)
     end
 end
