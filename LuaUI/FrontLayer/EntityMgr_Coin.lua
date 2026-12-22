@@ -55,14 +55,16 @@ end
 local function collectOccupied(placed)
     local occupied = {}
     for kind, rec in pairs(placed) do
-        for i = 1, #rec.items do
-            occupied[#occupied + 1] = {
-                kind = kind,
-                x = rec.items[i].worldX,
-                y = rec.items[i].offsetY,
-                w = rec.w,
-                h = rec.h,
-            }
+        if kind ~= 'cloud' then -- 云在高空且自带云上金币；地面金币不按云做二维避让
+            for i = 1, #rec.items do
+                occupied[#occupied + 1] = {
+                    kind = kind,
+                    x = rec.items[i].worldX,
+                    y = rec.items[i].offsetY,
+                    w = rec.w,
+                    h = rec.h,
+                }
+            end
         end
     end
     return occupied
@@ -247,7 +249,29 @@ end
 -- 入参 placed = 本块「已决定」的实际摆放表（只读，结构 { kind = { w, h, items } }）。
 function Produce(x0, x1, summary, quota, placed)
     if quota <= 0 then return {} end
-    if math.random() > E.spawnChance then return {} end
+
+    local out = {}
+    local occupied = collectOccupied(placed)
+
+    -- 云上金币：逐朵云独立掷概率（不中 = 整朵没有；中了 = 按 gap 沿云顶整排铺满，额度不够整排放弃）
+    local clouds = placed.cloud and placed.cloud.items or {}
+    for i = 1, #clouds do
+        local c = clouds[i]
+        if math.random() <= E.cloudChance then
+            local count = math.floor(c.width / E.gap)
+            if count < 1 then count = 1 end
+            if #out + count <= quota then
+                local topY = W.HeightAt(c.worldX) + c.offsetY + c.height * 0.5
+                local startX = c.worldX - (count - 1) * E.gap * 0.5
+                for k = 0, count - 1 do
+                    local wx = startX + k * E.gap
+                    pushCoin(out, occupied, wx, topY + E.height * E.groundRatio - W.HeightAt(wx))
+                end
+            end
+        end
+    end
+
+    if math.random() > E.spawnChance then return out end -- 地面金币没抽中：云上金币照常保留
 
     local groups = E.groupsMin + math.floor(math.random() * (E.groupsMax - E.groupsMin + 1))
     local rocks = placed.rock and placed.rock.items or {}
@@ -255,8 +279,6 @@ function Produce(x0, x1, summary, quota, placed)
     local chunkW = x1 - x0
     local houses = W.HouseXsNear(x0 - chunkW, x1 + chunkW, summary.originX)
 
-    local out = {}
-    local occupied = collectOccupied(placed)
     local segments = {}
     local limitX = x1 - E.width * 0.5
     local leftBound = math.max(x0, E.safeX) + E.width * 0.5

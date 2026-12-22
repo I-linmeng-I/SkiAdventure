@@ -149,6 +149,7 @@ const SCRIPTS = [
   { guid: 1073741933, path: 'FrontLayer/EntityMgr_Sign.lua', controlId: 'n38' },
   { guid: 1073741934, path: 'FrontLayer/EntityMgr_Tree.lua', controlId: 'n44' },
   { guid: 1073741935, path: 'FrontLayer/EntityMgr_House.lua', controlId: 'n57' },
+  { guid: 1073745120, path: 'FrontLayer/EntityMgr_Cloud.lua', controlId: 'n80' },
   // 全局状态容器：挂在 n1（WorldRoot 层）上，是 FrontRoot 的父容器的脚本
   { guid: 1073741930, path: 'GlobalLayer/GlobalRoot.lua', controlId: 'n1' },
   { guid: 1073745101, path: 'GlobalLayer/GlobalEventBoard.lua', controlId: 'n1' },
@@ -215,6 +216,7 @@ const FRONT_CHILDREN = [
   containerNode('n44', 'Mgr_Tree', 1073741959, { scriptMappingIds: mountOf('n44') }),
   // 房子管理器：只做选址决策，控件由 FrontRoot 的前置静态池建（块容器层级盖不住坐骑）
   containerNode('n57', 'Mgr_House', 1073742020, { scriptMappingIds: mountOf('n57') }),
+  containerNode('n80', 'Mgr_Cloud', 1073742033, { scriptMappingIds: mountOf('n80') }),
   ...stressNodes
 ]
 
@@ -639,6 +641,47 @@ const houseArtTemplate = makeNode({
     showCursor: false
   }
 })
+
+// 云占位模板：根容器 360×110（基准宽高运行时直接读根控件，不在 WorldConfig 手填）。
+// 模拟器用与真机相同的模板 ID 1073744819；真机模板在编辑器里建。
+const CLOUD_ART_TEMPLATE = 1073744819
+const cloudArtTemplate = makeNode({
+  id: 'n81',
+  kind: 'container',
+  name: '占位云',
+  guid: CLOUD_ART_TEMPLATE,
+  giaInfoIndex: 200,
+  layout: center(360, 110),
+  children: [
+    imageRectNode('n82', '云主体', 1073744820, 201, {
+      w: 320,
+      h: 64,
+      x: 0,
+      y: 0,
+      color: 0xfff4fbff
+    }),
+    imageRectNode('n83', '云左团', 1073744821, 202, {
+      w: 96,
+      h: 56,
+      x: -120,
+      y: 18,
+      color: 0xfff4fbff
+    }),
+    imageRectNode('n84', '云右团', 1073744822, 203, {
+      w: 80,
+      h: 46,
+      x: 110,
+      y: 12,
+      color: 0xffeaf6ff
+    })
+  ],
+  fields: {
+    isolateNavigation: false,
+    disableKeyEventPassthrough: false,
+    disableCursorEventPassthrough: false,
+    showCursor: false
+  }
+})
 // ===== 石头破碎 / 撞路牌：控件帧序列的测试模板（5 帧，每帧同一组同名图片控件）=====
 // 真机模板索引已按石头破碎交付的 5 个真实模板填写；signfx 当前共用这 5 个模板占位（独立配置槽位）。
 // 真实美术按帧在编辑器里摆；这里给模拟器一组占位，用来验证「开局读控件 → 换帧只改变换」。
@@ -1006,6 +1049,7 @@ const clientTemplates = [
   treeArtTemplateB,
   penguinArtTemplate,
   houseArtTemplate,
+  cloudArtTemplate,
   ...rockFxTemplates,
   uiHomeTpl.node,
   uiShopTpl.node,
@@ -1071,6 +1115,7 @@ function patchWorldConfigForDemo(src) {
     )
   }
   out = swap(out, 'M.Templates.HouseArt', String(HOUSE_ART_TEMPLATE), '把木屋模板切换到占位木屋')
+  out = swap(out, 'M.Templates.CloudArt', String(CLOUD_ART_TEMPLATE), '把云模板切换到占位云')
   // 验房子画面用：
   //   HOUSE_CHANCE=1  只在存档快照里把投放概率拉满（仓库配置不动），跑完重新生成即可恢复
   //   HOUSE_FORCE=1   再放松缓坡 / 清净半径，保证开局几屏内一定看得到一栋（只用于看画面与层级）

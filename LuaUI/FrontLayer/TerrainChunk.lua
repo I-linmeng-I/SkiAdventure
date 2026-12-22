@@ -93,8 +93,8 @@ local initialFit = false
 local summary = nil
 -- 待显形清单按「生成批次」各存一份：同一品种只属于一个批次（见各实体配置里的 batch），
 -- 每批各留一个游标 —— 后一批晚一帧才产出，共用游标会把「已经兑现过的那段 x」里新补的项静默丢掉。
--- 四批：① 房子（最先占空地，谁都还没决策） ② 石头 + 告示板 + 树（避开房子）
---       ③ 跳台（避开①②） ④ 金币（避开①②③ + 房子周围那一圈；树不参与房子的清净判定）
+-- 四批：① 房子（最先占空地，谁都还没决策） ② 石头 + 告示板 + 树 + 云（地面实体避开房子；云在高空）
+--       ③ 跳台（避开①②） ④ 金币（读①②③的已决定表：含云上金币；避开房子周围那一圈）
 -- ⚠️ 新增批次要同步改 BATCH_N 与 newBatchTables 的所有调用点（表长都由它派生）。
 local BATCH_N = 4
 
@@ -219,6 +219,8 @@ local function normalize(e)
         max = cfg.maxPerChunk,
         w = cfg.width,
         h = cfg.height,
+        baseScaleX = 1,
+        baseScaleY = 1,
         isFx = cfg.isEffect,
         duration = cfg.duration,
         hasCollider = cfg.hasCollider,
@@ -227,6 +229,8 @@ local function normalize(e)
         upright = cfg.upright,         -- 世界竖直摆放：不贴坡旋转（牌面高度恒定，地面滑行永远从下面过）
         textPath = cfg.textPath,       -- 模板实体显形时要写一次文字的子控件路径
         isRamp = cfg.isRamp,
+        isCloud = cfg.isCloud,         -- 云：只挡顶面的一次性支撑平台（不回调 OnCollide）
+        sizeFromTemplate = cfg.sizeFromTemplate, -- 基准宽高直接读模板根控件实际宽高（云）
         batch = cfg.batch or 1,        -- 生成批次：缺省第一批（房子=1，石头/告示板/树=2，跳台=3，金币=4）
         frontLayer = cfg.frontLayer,   -- 前置静态实体：控件不在块里，由 FrontRoot 的前置静态池持有并每帧摆位
         renderLayer = cfg.renderLayer, -- 全局渲染顺序表层号（由 FrontRoot 逐层放行建池）
@@ -365,6 +369,13 @@ local function spawnEntities()
             local c = game.InstantiateClientUIControl(src.frames[1], parent)
             c:SetActive(true)
             c:SetVisible(false) -- 开局全部隐藏，回填时再显形
+            if pool.sizeFromTemplate and pool.w == nil then
+                -- 基准宽高直接读模板根控件实际尺寸（含根自身缩放）；后续拉伸在原尺寸上乘系数
+                pool.baseScaleX = c.localScaleX
+                pool.baseScaleY = c.localScaleY
+                pool.w = c.sizeDeltaX * c.localScaleX
+                pool.h = c.sizeDeltaY * c.localScaleY
+            end
             if pool.ctlDef == nil then pool.ctlDef = callScript(getParent(), 'GetCtlAnim', pool.mgrId) end
             pool.visual[j.slot] = c
             pool.views[j.slot] = PixelView.newCtl(c, pool.ctlDef)
@@ -425,7 +436,8 @@ local function placeEntity(p, slot, item)
         rotDeg = 0 -- 世界竖直：牌面高度恒定，任何坡度都能从牌面下方滑过
     end
 
-    local halfW = p.w * 0.5
+    local scaleX = item.scaleX or 1
+    local halfW = p.w * 0.5 * scaleX
     local halfH = p.h * 0.5
     local ctrl = p.visual[slot]
     local coll = p.collider[slot]
@@ -438,10 +450,14 @@ local function placeEntity(p, slot, item)
     ctrl.anchoredPositionX = localX
     ctrl.anchoredPositionY = localY
     ctrl.localRotationZ = rotDeg
-    -- 树等按生成项自带 scale 随机缩放；池位复用每次显形都重写，避免残留上一棵的尺寸
+    -- 树等按生成项自带 scale 随机缩放；云只横向拉伸（scaleX，乘在模板根原缩放上）；
+    -- 池位复用每次显形都重写，避免残留上一份的尺寸
     if item.scale ~= nil then
         ctrl.localScaleX = item.scale
         ctrl.localScaleY = item.scale
+    elseif item.scaleX ~= nil then
+        ctrl.localScaleX = p.baseScaleX * item.scaleX
+        ctrl.localScaleY = p.baseScaleY
     end
     ctrl:SetVisible(true)
     -- 文本控件（如路牌的里程数字）：按路径或递归按名查找，找不到直接报错
@@ -476,6 +492,7 @@ local function placeEntity(p, slot, item)
             halfH = halfH,
             rotDeg = rotDeg,
             isRamp = p.isRamp,
+            isCloud = p.isCloud,
             oneShot = p.oneShot,
             hitOnce = p.hitOnce,
             live = live,
@@ -536,7 +553,8 @@ local function decideEntities(batchIdx)
             if left > 0 then
                 -- 默认调 Produce；多池共用一个管理器时，配置可用 produce 指定自己的产出函数（如 ProduceA / ProduceB）。
                 local produceName = p.cfg.produce or 'Produce'
-                local list = callScript(p.mgrHandle, produceName, fitX0, fitX0 + chunkW, summary, left, placedByKind)
+                local list = callScript(p.mgrHandle, produceName, fitX0, fitX0 + chunkW, summary, left, placedByKind,
+                    { baseW = p.w, baseH = p.h })
                 if #list > 0 then
                     local n = #list
                     if n > left then n = left end
@@ -931,7 +949,9 @@ function Fit(x0)
 end
 
 -- 统一碰撞：4 顶点多边形（FrontRoot 坐标）vs 地表 + 本块已显形实体 OBB
-function CheckSAT(p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y, playerWorldX, extraY, prevGrounded)
+-- onCloudId：角色当前站着的云标识（= 云的世界 x；nil = 没站在云上）
+-- 云候选规则：站在云上只认同一朵；在空中只取「云顶不高于脚底」的最高一朵 ⇒ 不会把旁云云顶当目标
+function CheckSAT(p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y, playerWorldX, extraY, prevGrounded, onCloudId)
     local ox = script.object.anchoredPositionX
     local oy = script.object.anchoredPositionY
     local poly = { p1x - ox, p1y - oy, p2x - ox, p2y - oy, p3x - ox, p3y - oy, p4x - ox, p4y - oy }
@@ -944,6 +964,8 @@ function CheckSAT(p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y, playerWorldX, extraY, 
     local hitGround = minCharY <= groundY + tol and extraY <= tol
     local supNx, supNy = SurfaceNormalAt(playerWorldX)
     local hitRamp, rampTopOffsetY = false, 0
+    local cloudTopY, cloudId = nil, nil
+    local footWorldY = groundY + extraY
 
     -- 角色水平中心与半宽（粗筛用）
     local charCx, minX, maxX = 0, poly[1], poly[1]
@@ -958,45 +980,61 @@ function CheckSAT(p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y, playerWorldX, extraY, 
     for i = 1, #activeEntities do
         local e = activeEntities[i]
         if e.active and math.abs(charCx - e.cx) <= e.halfW + charHalfW then
-            local obb, co, si = BuildOBB(e.cx, e.cy, e.halfW, e.halfH, e.rotDeg)
-            if SatHit(poly, obb) then
-                if e.isRamp then
-                    -- 跳台：持续改写支撑力方向，并给出板面顶边相对地表的抬升
-                    hitRamp = true
-                    local topX, topY = e.cx + e.halfH * si, e.cy + e.halfH * co
-                    local off
-                    if math.abs(co) > 1e-6 then
-                        off = topY + (charCx - topX) * (si / co) - groundY
-                    else
-                        off = topY - groundY
+            if e.isCloud then
+                -- 云只挡顶面：这里只给候选云顶世界高度与云标识；不跑 SAT、不回调 OnCollide
+                -- ⇒ 左右两侧与下方碰撞零回调、零惩罚；是否踩住由 FrontRoot.stepBody 按越过方向/速度/角度判
+                local topY = e.cy + e.halfH
+                local id = e.data.worldX
+                if onCloudId ~= nil then
+                    -- 已在云上：只认当前这朵云（离开水平范围就失支撑，不会被旁云云顶吸走）
+                    if id == onCloudId then
+                        cloudTopY, cloudId = topY, id
                     end
-                    if off < 0 then off = 0 end
-                    if off >= rampTopOffsetY then
-                        rampTopOffsetY = off
-                        supNx, supNy = -si, co
-                    end
-                    callScript(e.mgrHandle, 'OnCollide', script.object, e.ctrl, e.collider, e.data, e.cx, e.cy)
-                elseif e.oneShot or e.hitOnce then
-                    -- 一次性实体 / 撞一次就失效的实体：先失效再回调 ⇒ 天然防重复触发
-                    e.active = false
-                    if e.oneShot then
-                        e.ctrl:SetVisible(false)
-                        e.collider:SetVisible(false)
-                        if not e.live.released then
-                            e.live.released = true -- 撞掉 = 离场，还一份名额
-                            releaseOne(e.mgrId)
+                elseif topY <= footWorldY + 0.5 and (cloudTopY == nil or topY > cloudTopY) then
+                    -- 空中：只选不高于脚底的云顶中最高的一朵（低云上方压着高云时不会漏踩低云）
+                    cloudTopY, cloudId = topY, id
+                end
+            else
+                local obb, co, si = BuildOBB(e.cx, e.cy, e.halfW, e.halfH, e.rotDeg)
+                if SatHit(poly, obb) then
+                    if e.isRamp then
+                        -- 跳台：持续改写支撑力方向，并给出板面顶边相对地表的抬升
+                        hitRamp = true
+                        local topX, topY = e.cx + e.halfH * si, e.cy + e.halfH * co
+                        local off
+                        if math.abs(co) > 1e-6 then
+                            off = topY + (charCx - topX) * (si / co) - groundY
+                        else
+                            off = topY - groundY
                         end
+                        if off < 0 then off = 0 end
+                        if off >= rampTopOffsetY then
+                            rampTopOffsetY = off
+                            supNx, supNy = -si, co
+                        end
+                        callScript(e.mgrHandle, 'OnCollide', script.object, e.ctrl, e.collider, e.data, e.cx, e.cy)
+                    elseif e.oneShot or e.hitOnce then
+                        -- 一次性实体 / 撞一次就失效的实体：先失效再回调 ⇒ 天然防重复触发
+                        e.active = false
+                        if e.oneShot then
+                            e.ctrl:SetVisible(false)
+                            e.collider:SetVisible(false)
+                            if not e.live.released then
+                                e.live.released = true -- 撞掉 = 离场，还一份名额
+                                releaseOne(e.mgrId)
+                            end
+                        end
+                        -- 接触法线 vs 本实体顶面法线（用实体自身旋转，坡上实体是贴坡旋转的）：余弦交给角色判踩顶
+                        local nx, ny = W.SatNormal(poly, obb)
+                        local topCos = nx * -si + ny * co
+                        callScript(e.mgrHandle, 'OnCollide', script.object, e.ctrl, e.collider, e.data, e.cx, e.cy, topCos)
                     end
-                    -- 接触法线 vs 本实体顶面法线（用实体自身旋转，坡上实体是贴坡旋转的）：余弦交给角色判踩顶
-                    local nx, ny = W.SatNormal(poly, obb)
-                    local topCos = nx * -si + ny * co
-                    callScript(e.mgrHandle, 'OnCollide', script.object, e.ctrl, e.collider, e.data, e.cx, e.cy, topCos)
                 end
             end
         end
     end
 
-    return hitGround, hitRamp, supNx, supNy, rampTopOffsetY
+    return hitGround, hitRamp, supNx, supNy, rampTopOffsetY, cloudTopY, cloudId
 end
 
 -- 块内一次性特效：复用该管理器池的第 1 个控件，播完自动隐藏
