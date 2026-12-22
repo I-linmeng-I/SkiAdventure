@@ -591,6 +591,47 @@ const penguinArtTemplate = makeNode({
   }
 })
 
+// 雪崩占位模板：根容器 600×900（= WorldConfig.Avalanche.width/height），pivot 居中；
+// 使用真机同一个模板索引 1073744816，方便在模拟器里直接看到雪浪推进与层级。
+const AVALANCHE_ART_TEMPLATE = 1073744816
+const avalancheArtTemplate = makeNode({
+  id: 'n_avalanche',
+  kind: 'container',
+  name: '占位雪崩',
+  guid: AVALANCHE_ART_TEMPLATE,
+  giaInfoIndex: 205,
+  layout: center(600, 900),
+  children: [
+    imageRectNode('n_avalanche_body', '雪浪主体', 1073744817, 206, {
+      w: 560,
+      h: 900,
+      x: -20,
+      y: 0,
+      color: 0xe6e8f6ff
+    }),
+    imageRectNode('n_avalanche_crest', '雪浪前沿', 1073744818, 207, {
+      w: 70,
+      h: 900,
+      x: 265,
+      y: 0,
+      color: 0xffffffff
+    }),
+    imageRectNode('n_avalanche_shade', '雪浪阴影', 1073744819, 208, {
+      w: 360,
+      h: 900,
+      x: -120,
+      y: 0,
+      color: 0x9984aab7
+    })
+  ],
+  fields: {
+    isolateNavigation: false,
+    disableKeyEventPassthrough: false,
+    disableCursorEventPassthrough: false,
+    showCursor: false
+  }
+})
+
 // 木屋占位模板：根容器 420×340（= WorldConfig.Entities.House.width/height），pivot 居中；
 // 房身画在中心下方、房顶在中心上方，底边 = 模板底边（运行时再按 sinkPx 沉进雪里 60px）。
 // 只写进模拟器存档：真机模板由美术在编辑器里建好后填 M.Templates.HouseArt。
@@ -865,6 +906,14 @@ const uiHomeTpl = uiScreenTemplate('tpl_ui_home', 'ScreenHomeContainer', [
     y: -40,
     label: '开始游戏',
     bgColor: 0xff2ecc71
+  }),
+  uiButtonNode('tpl_home_switch_map', 'SwitchMapButton', {
+    w: 220,
+    h: 64,
+    x: -360,
+    y: -120,
+    label: '切换地图',
+    bgColor: 0xff27ae60
   })
 ])
 
@@ -894,6 +943,43 @@ const uiHudTpl = uiScreenTemplate('tpl_ui_hud', 'ScreenHUDContainer', [
     y: 390,
     label: '暂停',
     bgColor: 0xcc2c3e50
+  }),
+  makeNode({
+    id: 'tpl_hud_avalanche_warn',
+    kind: 'container',
+    name: 'AvalancheWarn',
+    guid: nextUiGuid(),
+    giaInfoIndex: nextUiGia(),
+    layout: { anchorMin: [0.5, 0.5], anchorMax: [0.5, 0.5], size: [96, 96], offset: [-700, 360] },
+    children: [
+      uiLabelNode('tpl_hud_warn_txt', 'WarnText', {
+        w: 96,
+        h: 96,
+        text: '!',
+        fontSize: 54,
+        fontColor: 0xffffffff
+      }),
+      imageRectNode('tpl_hud_warn_bg', 'WarnBg', nextUiGuid(), nextUiGia(), {
+        w: 96,
+        h: 96,
+        color: 0xe6e74c3c
+      })
+    ],
+    fields: {
+      isolateNavigation: false,
+      disableKeyEventPassthrough: false,
+      disableCursorEventPassthrough: false,
+      showCursor: false
+    }
+  }),
+  uiLabelNode('tpl_hud_coin_txt', 'CoinText', {
+    w: 220,
+    h: 56,
+    x: -660,
+    y: -380,
+    text: '0',
+    fontSize: 42,
+    fontColor: 0xffffd54f
   })
 ])
 
@@ -1033,6 +1119,7 @@ const clientTemplates = [
   penguinArtTemplate,
   houseArtTemplate,
   sledArtTemplate,
+  avalancheArtTemplate,
   ...rockFxTemplates,
   uiHomeTpl.node,
   uiShopTpl.node,

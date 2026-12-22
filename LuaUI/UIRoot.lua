@@ -33,6 +33,11 @@ local eventBoard = nil
 local bootPending = false
 -- 控件生命周期（OnInit 那一帧）不能实例化控件，开界面要等第一帧 OnUpdate。
 local pendingOpen = false
+-- 开始页一键切地图的当前索引（对应 WorldConfig.SceneOrder）
+local sceneIdx = 1
+for i = 1, #WC.SceneOrder do
+    if WC.SceneOrder[i] == WC.ActiveScene then sceneIdx = i break end
+end
 
 -- 界面脚本句柄由子脚本反向登记：父容器脚本的 OnInit 早于子控件脚本的 OnInit，
 -- 那一刻在父里主动取子脚本句柄会拿到 nil（控件找得到、脚本还没起）。
@@ -196,6 +201,9 @@ function OnScreenIntent(screenId, index)
     if root == nil then return end
     if screenId == 'ScreenHome' and index == 1 then
         root.request({ action = 'start' })
+    elseif screenId == 'ScreenHome' and index == 2 then
+        sceneIdx = (sceneIdx % #WC.SceneOrder) + 1
+        root.request({ action = 'switch_scene', scene = WC.SceneOrder[sceneIdx] })
     elseif screenId == 'ScreenHUD' and index == 1 then
         root.request({ action = 'pause' })
     elseif screenId == 'ScreenPause' then
@@ -224,6 +232,13 @@ end
 function LoaderFinished()
     if root == nil then return end
     root.finishLoader()
+end
+
+-- HUD 只读查询：一次返回 分数、倍率、本局金币、最新雪崩接近状态（避免 UI 界面直连游戏）
+function QueryHUDState()
+    if root == nil or root.bridge == nil then return 0, 1, 0, nil end
+    local score, mult, coins = root.bridge.getScore()
+    return score, mult, coins, root.near
 end
 
 function OnGameEvent(event, payload)

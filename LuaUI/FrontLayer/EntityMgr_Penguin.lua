@@ -32,7 +32,7 @@ function OnInit()
     front:Invoke('RegisterEntityManager', script, CONFIG)
 end
 
-function SetRunSeed(seed) W.SetRunSeed(seed) end
+function SetRunSeed(seed, sceneName) W.SetRunSeed(seed, sceneName) end
 
 -- 捡企鹅：只负责告诉角色「骑上的是哪种坐骑」（位号来自坐骑表配置，换坐骑不用改这里）
 -- 角色那边统一走「获得坐骑」入口：登记坐骑 + 按该坐骑配置加一脚冲刺

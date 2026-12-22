@@ -42,7 +42,8 @@ local function paletteIndexOf(src, c)
 end
 
 -- host：向上挂池位的宿主控件；ax / ay：把「原点在脚底中心」的数据挪到宿主局部坐标系的偏移（UI 单位）
-function View.new(host, def, ax, ay)
+-- poolNOverride：可选池容量覆盖（用于按所有场景的最大值预建槽位，换场景不用重建池）
+function View.new(host, def, ax, ay, poolNOverride)
     local v = setmetatable({
         host = host,
         def = def,
@@ -51,7 +52,7 @@ function View.new(host, def, ax, ay)
         px = PX, -- 像素帧：数据单位是「格」；控件帧改成 1（数据就是 UI 单位）
         pal = buildPalette(def.palette),
         slot = {}, -- 槽位控件，1 起
-        n = def.poolN,
+        n = poolNOverride or def.poolN,
         built = 0,
         -- 影子：上次真正写进控件的值（控件帧的图片源另存在 imgSrc，只读一次）
         sx = {}, sy = {}, sw = {}, sh = {}, sc = {}, sr = {}, si = {}, imgSrc = {},
@@ -249,6 +250,41 @@ function View:update(dt)
         self.frame = idx
         self:apply()
     end
+end
+
+-- 换场景复用控件帧池位：不重建控件，校验图片槽位数一致后清影子并重套第 1 帧。
+function View:rebindCtl(def)
+    if #self.slot ~= def.slots then
+        error(string.format('[PIXEL] 换场景模板图片槽位数不一致: 原 %d ≠ 新 %d', #self.slot, def.slots))
+    end
+    self.def = def
+    self.pal = buildPalette(def.palette)
+    self.sx, self.sy, self.sw, self.sh, self.sc, self.sr, self.si = {}, {}, {}, {}, {}, {}, {}
+    self.prev, self.prevN = {}, 0
+    self.act, self.name = def.actions[def.default], def.default
+    self.t, self.frame = 0, 1
+    self:apply()
+end
+
+-- 换场景复用像素帧池位：校验新数据槽位数不超过预建容量后更新图元、清影子并重套第 1 帧。
+function View:rebindPixel(def)
+    if def.poolN > self.n then
+        error(string.format('[PIXEL] 换场景像素槽位数超出池容量: 新 %d > 池 %d', def.poolN, self.n))
+    end
+    self.def = def
+    self.pal = buildPalette(def.palette)
+    for s = 1, self.built do
+        local c = self.slot[s]
+        local t = def.slotType[s] or RECT
+        c:SetImage(Enum.ImageSource.StaticReference, t)
+    end
+    self.sx, self.sy, self.sw, self.sh, self.sc, self.sr, self.si = {}, {}, {}, {}, {}, {}, {}
+    self.prev, self.prevN = {}, 0
+    local name = self.name
+    if def.actions[name] == nil then name = def.default end
+    self.act, self.name = def.actions[name], name
+    self.t, self.frame = 0, 1
+    self:apply()
 end
 
 -- 供调试 / 压测：当前动作名、已建槽位、总槽位、上一帧写了几项

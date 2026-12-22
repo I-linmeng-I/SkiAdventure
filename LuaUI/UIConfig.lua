@@ -9,15 +9,15 @@ local M = {}
 -- 销毁时销毁这个实例（= 销毁整个界面的根容器，连同下面所有控件）。
 -- 美术交付约定（只换模板索引 / 控件皮肤，不改逻辑脚本）：
 --   ScreenHome 内容根：透明或留出中间地图可视区（游戏场景直接画在 UI 后面）；
---     必须保留名为 StartButton 的光标检测区按钮（点击开始）；
+--     必须保留名为 StartButton 的光标检测区按钮（点击开始）和 SwitchMapButton（一键切地图）；
 --     点画面其余任意位置开局由全屏遮罩 UIMask 接管，美术不需要额外摆全屏点击区；
 --     标题 / 装饰控件可自由增删（例如 Title），不接逻辑，不参与按钮掩码。
 --   ScreenLoader 内容根：加载覆盖层（初始加载与死亡重载共用）；退出动画接口见 ScreenLoader.lua
 --     的 OnOpen / OnReady，动画播完由脚本通知 UIRoot 销毁本次内容根。
 M.Templates = {
-  ScreenHome = 1073744742,       -- 开始页界面模板（美术接口：StartButton + 可选标题装饰）
+  ScreenHome = 1073744836,       -- 开始页界面模板（美术接口：StartButton + 可选标题装饰）
   ScreenShop = 1073744742,       -- 商店页界面模板
-  ScreenHUD = 1073744742,        -- HUD 界面模板
+  ScreenHUD = 1073744846,        -- HUD 界面模板
   ScreenPause = 1073744742,      -- 暂停页界面模板
   ScreenSettings = 1073744742,   -- 设置页界面模板
   ScreenLoader = 1073744742,     -- 全局加载层界面模板（初始加载 / 死亡重载共用）
@@ -37,6 +37,7 @@ M.Screens = {
     -- 开始页点击「开始按钮」或「画面任意位置（全屏遮罩）」都走 start 意图；模板必须保留 StartButton。
     Buttons = {
       { name = 'StartButton', template = 0 },
+      { name = 'SwitchMapButton', template = 0 },
     },
   },
   ScreenShop = {
@@ -51,8 +52,14 @@ M.Screens = {
     script = 'UIScreens/ScreenHUD',
     kind = 'primary',
     blocksGameInput = false,
+    pollInterval = 0.1, -- HUD 只读刷新间隔（秒）：稳态 0 写/帧，变化时才写控件
     Buttons = {
       { name = 'PauseButton', template = 0 },
+    },
+    -- 非按钮子控件名表：逻辑脚本只读这张表，美术改控件名只需改这里
+    Controls = {
+      avalancheWarn = 'AvalancheWarn', -- 雪崩警告图标
+      coinText = 'CoinText',           -- 本局金币数量文本
     },
   },
   ScreenPause = {

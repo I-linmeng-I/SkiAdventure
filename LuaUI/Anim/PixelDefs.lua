@@ -8,7 +8,8 @@ local WC = require('WorldConfig')
 local defs = {}
 
 local function get(name)
-    local cached = defs[name]
+    local key = WC.ActiveScene .. ':' .. name
+    local cached = defs[key]
     if cached ~= nil then return cached end
     local scene = WC.Scenes[WC.ActiveScene]
     local moduleName = scene.pixel[name]
@@ -16,8 +17,26 @@ local function get(name)
         error(string.format('[PIXEL] 当前场景 %s 的 pixel 表没有外观 %s', tostring(WC.ActiveScene), tostring(name)))
     end
     local def = require(moduleName)
-    defs[name] = def
+    defs[key] = def
     return def
 end
 
-return { get = get }
+-- 取所有场景里某个外观的最大像素槽位数（开局建池按最大值分配，换场景不用重建池）
+local function maxPoolN(name)
+    local best = 0
+    for sceneName, scene in pairs(WC.Scenes) do
+        local moduleName = scene.pixel[name]
+        if moduleName ~= nil then
+            local key = sceneName .. ':' .. name
+            local def = defs[key]
+            if def == nil then
+                def = require(moduleName)
+                defs[key] = def
+            end
+            if def.poolN > best then best = def.poolN end
+        end
+    end
+    return best
+end
+
+return { get = get, maxPoolN = maxPoolN }

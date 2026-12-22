@@ -7,6 +7,8 @@ local M = {}
 -- 每个地图的 templates 表独立维护：每个实体各有自己的模板 ID 槽位；当前美术模板未齐，先填默认地图
 -- snow 的模板 ID 当占位，后续美术就绪只需替换对应地图、对应实体的模板 ID，不改代码和结构。
 M.ActiveScene = 'snow'
+-- 一键切换地图时的轮换顺序（策划增删/调整顺序改这里；键名必须与 M.Scenes 一致）
+M.SceneOrder = { 'snow', 'volcano', 'desert', 'night_forest' }
 M.Scenes = {
   snow = {
     -- 美术模板索引（本表只归 snow；每个实体独立模板槽位，当前作为其它地图的占位默认值）
@@ -46,6 +48,8 @@ M.Scenes = {
       SignFx3 = 1073744209,
       SignFx4 = 1073744300,
       SignFx5 = 1073744367,
+      -- 雪崩模板（全场 1 份，直挂 FrontRoot 最上层）
+      AvalancheArt = 1073744816,
     },
     -- 地形几何与分帧回填配置
     terrain = {
@@ -136,6 +140,8 @@ M.Scenes = {
       SignFx3 = 1073744209,
       SignFx4 = 1073744300,
       SignFx5 = 1073744367,
+      -- 雪崩模板（全场 1 份，直挂 FrontRoot 最上层）
+      AvalancheArt = 1073744816,
     },
     terrain = {
       colWidth = 8,
@@ -203,6 +209,8 @@ M.Scenes = {
       SignFx3 = 1073744209,
       SignFx4 = 1073744300,
       SignFx5 = 1073744367,
+      -- 雪崩模板（全场 1 份，直挂 FrontRoot 最上层）
+      AvalancheArt = 1073744816,
     },
     terrain = {
       colWidth = 8,
@@ -270,6 +278,8 @@ M.Scenes = {
       SignFx3 = 1073744209,
       SignFx4 = 1073744300,
       SignFx5 = 1073744367,
+      -- 雪崩模板（全场 1 份，直挂 FrontRoot 最上层）
+      AvalancheArt = 1073744816,
     },
     terrain = {
       colWidth = 8,
@@ -323,6 +333,8 @@ M.Camera = {
   altFull = 420,     -- 达到最大拉远/上移的离地高度（px）
   zoomOutLerp = 5.5, -- 飞高拉远插值速率（跟手）
   zoomInLerp = 3.2,  -- 下落回拉插值速率（柔和不突兀）
+  homeOffsetX = 0.25, -- 开始页画面横向偏移（占画布宽比例：0.25 = 把左偏 25% 的角色和小屋移到屏幕正中）
+  homePanTime = 1.2,  -- 开局镜头从居中位平滑移到滑行位（屏幕左起 25%）的时长（秒；越大越慢，0 = 瞬切）
 }
 
 -- ===== 物理与手感参数（速度向量 + 限幅转向 + 唯一惩罚函数，见 技术文档/角色运动与碰撞.md）=====
@@ -493,9 +505,24 @@ M.RenderLayers = {
   SIGN_FX = 11, -- 撞路牌特效（独立特效，块内一次性；与碎石共用模板占位但渲染层独立）
   MOUNT = 12,   -- 坐骑（动态实体，穿过石头和跳台）
   STRESS = 13,  -- 压测实体（仅压测存档用，平时无参与者自动跳过）
-  HOUSE = 14,   -- 房子（纯背景，全场最前：坐骑也会穿过它，所以必须画在坐骑之上）
+  HOUSE = 14,     -- 房子（纯背景，全场最前：坐骑也会穿过它，所以必须画在坐骑之上）
+  AVALANCHE = 15, -- 雪崩（全场 1 份，直挂 FrontRoot 最上层，压在房子之上）
 }
-M.RenderLayerCount = 14
+M.RenderLayerCount = 15
+
+-- ===== 雪崩（全场 1 份，直挂 FrontRoot 最上层，推进逻辑只在环境主控内）=====
+M.Avalanche = {
+  renderLayer = M.RenderLayers.AVALANCHE,
+  speed = 260,              -- 雪崩初始推进速度（px/s）：向右推进的起始速度
+  accel = 12,               -- 雪崩推进加速度（px/s²）：滑行中每秒增加的速度，越大越紧迫
+  startDistanceMeters = 80, -- 开局相对角色起点的初始落后距离（米）
+  warnDistanceMeters = 60,  -- 雪崩警告出现距离（米）：雪崩离角色多少米以内显示警告图标
+  pollInterval = 0.1,       -- 接近警告事件刷新间隔（秒）：避免每帧跨沙箱通知 UI
+  catchOffsetPx = 0,        -- 吞没判定偏移（px）：正值更早判定追上，负值更宽容（对齐画面雪浪前沿用）
+  width = 600,              -- 模板宽（px）
+  height = 900,             -- 模板高（px）
+  offsetY = 0,              -- 垂直偏移（px）：相对雪崩前沿地表高度 h(avalancheX) 的上下微调
+}
 
 M.Entities = {
   Ramp = {
@@ -798,7 +825,9 @@ M.RunSeed = 0
 -- 死亡重载时改用 NextRunSeed 随机种子，不再套用下面的显式摆放（只换种子，始终留在当前场景）。
 M.Opening = {
   seed = 20261222,
-  houseX = 300, -- 小屋中心世界 x（画布 1600 宽、起点 scroll=0 时视野是 [-800, 800]）
+  -- 小屋中心相对角色起点的水平偏移（px）：0 = 角色正好待在小屋里；正数往右、负数往左。
+  -- 角色起点 = 画布宽 × playerAnchorX（1600 宽时是世界 x = -400，即屏幕左起 25% 处）。
+  houseOffsetX = 0,
   trees = {
     { x = -680, kind = 'A', scale = 0.95, float = 18 },
     { x = -140, kind = 'B', scale = 1.05, float = -22 },
@@ -808,17 +837,48 @@ M.Opening = {
     { x = 740,  kind = 'B', scale = 1.08, float = -20 },
   },
 }
+-- 是否启用开局固定小屋 / 树摆放（与局种子解耦：死亡重载换随机种子时仍保留开局小屋）
+M.OpeningLayout = true
+
+-- 切换当前场景并原地刷新全局别名与实体模板帧索引（各脚本独立沙箱各自调一次）
+function M.SetScene(sceneName)
+  local sc = M.Scenes[sceneName]
+  if sc == nil then error('[WorldConfig] 场景不存在: ' .. tostring(sceneName)) end
+  local prevOrigin = M.Terrain and M.Terrain.runOriginX or nil
+  M.ActiveScene = sceneName
+  M.Templates = sc.templates
+  M.Terrain = sc.terrain
+  if prevOrigin ~= nil and M.Terrain.runOriginX == nil then
+    M.Terrain.runOriginX = prevOrigin
+  end
+  M.RectTemplate = sc.templates.Rect
+  protoWeightsCache, protoWeightSum = nil, nil
+  resetTerrainCache()
+  local tpl = sc.templates
+  M.Entities.Ramp.visual.frames[1] = tpl.RampArt
+  M.Entities.Rock.visual.frames[1] = tpl.RockArt
+  M.Entities.Tree.visual.frames[1] = tpl.TreeArtA
+  M.Entities.Tree.visual2.frames[1] = tpl.TreeArtB
+  M.Entities.Coin.visual.frames[1] = tpl.CoinArt
+  M.Entities.Penguin.visual.frames[1] = tpl.PenguinArt
+  M.Entities.Sign.visual.frames[1] = tpl.SignArt
+  M.Entities.House.visual.frames[1] = tpl.HouseArt
+  M.Mounts.Sled.visual.frames[1] = tpl.SledArt
+  M.Entities.RockFx.visual.frames = { tpl.RockFx1, tpl.RockFx2, tpl.RockFx3, tpl.RockFx4, tpl.RockFx5 }
+  M.Entities.SignFx.visual.frames = { tpl.SignFx1, tpl.SignFx2, tpl.SignFx3, tpl.SignFx4, tpl.SignFx5 }
+end
 
 -- 开局固定种子（只设置种子，不切换 ActiveScene）
 function M.UseOpeningSeed()
   M.RunSeed = M.Opening.seed
+  M.OpeningLayout = true
   resetTerrainCache()
   return M.RunSeed
 end
 
--- 当前是否处于开局固定布局（各脚本沙箱都通过广播收到同一个 RunSeed）
+-- 当前是否处于开局固定布局（与种子解耦：死亡重载换随机种子时首屏仍可保留小屋与树）
 function M.IsOpeningLayout()
-  return M.RunSeed == M.Opening.seed
+  return M.OpeningLayout == true
 end
 
 -- 开局固定树的摆放清单（纯函数；按块区间与 A/B 池过滤，位置与缩放来自 M.Opening.trees）
@@ -849,8 +909,11 @@ function M.NextRunSeed()
   return M.RunSeed
 end
 
--- 同步局种子（供地形块与各实体管理器沙箱接收 FrontRoot 广播的同一局种子）
-function M.SetRunSeed(seed)
+-- 同步局种子（供地形块与各实体管理器沙箱接收 FrontRoot 广播的同一局种子；可选同时切场景）
+function M.SetRunSeed(seed, sceneName)
+  if sceneName ~= nil and sceneName ~= M.ActiveScene then
+    M.SetScene(sceneName)
+  end
   M.RunSeed = seed
   resetTerrainCache()
 end
@@ -990,8 +1053,8 @@ end
 -- 某段地形上房子的 X 坐标清单（0 或 1 个；全场上限由环境黑板管，这里只回答"本段地形允许在哪"）
 function M.HouseSlots(x0, x1, originX)
   if M.IsOpeningLayout() then
-    local hx = M.Opening.houseX
-    return (hx >= x0 and hx < x1) and { hx } or {}
+    local hx = M.Terrain.runOriginX + M.Opening.houseOffsetX
+    if hx >= x0 and hx < x1 then return { hx } end
   end
   local x = houseSlotRaw(x0, x1, originX or M.Terrain.runOriginX)
   return x ~= nil and { x } or {}

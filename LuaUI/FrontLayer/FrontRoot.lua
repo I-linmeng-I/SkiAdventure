@@ -41,6 +41,15 @@ local rewardScore = 0
 local rewardMultiplier = WC.Reward.initialMultiplier
 local rewardDistanceAccum = 0
 local rewardLastScroll = 0
+local runCoins = 0 -- 本局拾取金币数（由瞬变事件 pick_coin 累加，复位清零）
+
+-- ===== 雪崩（全场 1 份，直挂 FrontRoot 最上层，推进逻辑全在环境主控内）=====
+local avalancheCtl = nil
+local avalancheX = 0
+local avalancheSpeed = WC.Avalanche.speed
+local avalancheCaught = false
+local avalancheWarned = false
+local avalancheWarnTimer = 0
 
 -- 唯一全局奖励函数：所有加分与倍率变更都只走这里；调用方只上报事件事实，不传分数。
 -- 距离由函数自己读世界位置算帧差，不接收距离参数。
@@ -96,9 +105,9 @@ function ApplyReward(eventName, fact1, fact2)
   rewardMultiplier = math.min(R.maxMultiplier, rewardMultiplier + R.multiplierStep)
 end
 
--- 只读查询：总分与当前倍率（供 UI / 验收读取，不能改状态）
+-- 只读查询：总分、当前倍率、本局拾取金币数（供 UI / 验收读取，不能改状态）
 function GetRewardState()
-  return rewardScore, rewardMultiplier
+  return rewardScore, rewardMultiplier, runCoins
 end
 
 -- ===== 本帧临时受力（帧末清空）=====
@@ -114,6 +123,7 @@ local renderBuckets = {} -- layer -> { { handle, key }, ... }
 local ctlCache = {}      -- 外观 id -> CtlBake 烘出来的帧数据（一次烘焙，所有池位 / 四个地形块共用）
 local renderStarted = false
 local renderDone = false
+local reloading = false     -- 换场景重载阶段（沿用渲染顺序表逐层重套贴图/帧数据，期间不触发地形 Fit）
 local curLayer = 0
 local layerRemain = 0
 local buildingDyn = false   -- 当前是否轮到 FrontRoot 自己建动态坐骑层（MOUNT）
@@ -144,6 +154,11 @@ local chunks = {}                                          -- { { ctl, fit, x0, 
 local surfaceOffset = T.surfaceOffset
 local camScale = 1                                         -- FrontRoot 当前缩放（1 → CAM.minScale）
 local camOffsetY = 0                                       -- FrontRoot 当前上移（0 → CAM.maxOffsetY）
+local camOffsetX = 0                                       -- 开始页横向偏移（让角色与小屋居中；滑行时为 0）
+local homeCam = true                                       -- 当前是否停留在开始页居中镜头
+local homePanActive = false
+local homePanT = 0
+local homePanFromX = 0
 local jumpCd = 0
 local jumpHold = false                                     -- 本次跳跃是否还按着（松手 / 落地 / 重开清掉）
 local jumpHoldT = 0                                        -- 按住已持续时长（秒）
@@ -193,7 +208,7 @@ end
 -- 计算当前缩放镜头下的可视世界左右边界
 local function getViewBounds()
   local charX = chunkW * T.playerAnchorX
-  local frontX = charX * (1 - camScale)
+  local frontX = charX * (1 - camScale) + camOffsetX
   local inv = 1 / math.max(camScale, 0.25)
   local viewLeft = scroll + (-chunkW * 0.5 - frontX) * inv - T.viewMarginLeft
   local viewRight = scroll + (chunkW * 0.5 - frontX) * inv + T.viewMarginRight
@@ -201,7 +216,23 @@ local function getViewBounds()
 end
 
 -- 镜头更新：离地越高 FrontRoot 越缩小且越上移；同步补偿水平偏移，保证角色在屏幕里的 X 坐标恒定
+-- 开始页到滑行位之间做平滑横向过渡（homePanTime 秒）。
 local function updateCamera(dt)
+  if homePanActive then
+    homePanT = homePanT + dt
+    local dur = CAM.homePanTime
+    if dur <= 0 or homePanT >= dur then
+      camOffsetX = 0
+      homePanActive = false
+    else
+      local u = homePanT / dur
+      local s = u * u * (3 - 2 * u)
+      camOffsetX = homePanFromX * (1 - s)
+    end
+  elseif homeCam then
+    camOffsetX = chunkW * CAM.homeOffsetX
+  end
+
   local t = 0
   if altitude > CAM.altStart then
     t = (altitude - CAM.altStart) / math.max(CAM.altFull - CAM.altStart, 1)
@@ -217,8 +248,8 @@ local function updateCamera(dt)
   local charX = chunkW * T.playerAnchorX
   script.object.localScaleX = camScale
   script.object.localScaleY = camScale
-  -- 设 FrontRoot 锚点在画布中心：角色屏幕 X = frontX + charX * camScale = charX ⇒ frontX = charX * (1 - camScale)
-  script.object.anchoredPositionX = charX * (1 - camScale)
+  -- 设 FrontRoot 锚点在画布中心：角色屏幕 X = frontX + charX * camScale = charX + camOffsetX
+  script.object.anchoredPositionX = charX * (1 - camScale) + camOffsetX
   script.object.anchoredPositionY = camOffsetY
 end
 
@@ -937,11 +968,11 @@ end
 -- 控件帧：渲染表轮到某层时，把该层要用的控件帧动画各烘一次。
 -- CtlBake 会临时实例化每帧模板、按控件名读 8 个字段、生成纯数字帧表，读完销毁临时控件；
 -- 结果按外观 id 缓存在 FrontRoot，四个地形块与所有池位共用同一份（100 个特效实例也只烘一次）。
-local function bakeCtlLayer(layer)
+local function bakeCtlLayer(layer, force)
   for i = 1, #registry do
     local cfg = registry[i].config
     local src = cfg.visual
-    if cfg.renderLayer == layer and src ~= nil and src.kind == 'ctl' and ctlCache[cfg.id] == nil then
+    if cfg.renderLayer == layer and src ~= nil and src.kind == 'ctl' and (force or ctlCache[cfg.id] == nil) then
       ctlCache[cfg.id] = CtlBake.bake(script.object, src, cfg.duration)
       print(string.format('[CTLBAKE] %s：%d 帧 → %d 槽位', tostring(cfg.id), #src.frames,
         ctlCache[cfg.id].slots))
@@ -949,27 +980,159 @@ local function bakeCtlLayer(layer)
   end
 end
 
--- 启动下一层（跳过空桶）；全部层走完后通知 4 块就绪并解冻
+-- 换场景重载时把 FrontRoot 自己持有的动态坐骑池/前置静态池重套新帧数据（不重建控件）
+local function rebindPoolViews(pools)
+  for pIdx = 1, #pools do
+    local pool = pools[pIdx]
+    local cfg = pool.cfg
+    local src = cfg.visual
+    for sIdx = 1, #pool.slots do
+      local v = pool.slots[sIdx].view
+      if v ~= nil then
+        if src.kind == 'ctl' then
+          v:rebindCtl(ctlCache[cfg.id])
+        else
+          v:rebindPixel(PixelDefs.get(src.anim))
+        end
+      end
+    end
+  end
+end
+
+-- 把雪崩控件摆到当前前沿世界坐标（贴该处地表高度，自动继承高空镜头缩放与上移）
+local function placeAvalanche()
+  if avalancheCtl == nil or avalancheCtl.alive == false then return end
+  local AV = WC.Avalanche
+  local localX = avalancheX - scroll
+  local localY = HeightAt(avalancheX) + AV.offsetY - groundY - playerBody.extraY + surfaceOffset
+  avalancheCtl.anchoredPositionX = localX
+  avalancheCtl.anchoredPositionY = localY
+end
+
+local function publishAvalancheEvent(event, payload)
+  local board = WC.GetScript(script.object.parent, 'GlobalLayer/GlobalEventBoard')
+  if board ~= nil and board.Invoke ~= nil then
+    board:Invoke('Publish', event, payload)
+  end
+end
+
+local function resetAvalanche()
+  local AV = WC.Avalanche
+  local wasWarned = avalancheWarned
+  avalancheX = playerBody.worldX - AV.startDistanceMeters * WC.Distance.pxPerMeter
+  avalancheSpeed = AV.speed
+  avalancheCaught = false
+  avalancheWarned = false
+  avalancheWarnTimer = 0
+  if avalancheCtl ~= nil and avalancheCtl.alive ~= false then
+    avalancheCtl:SetVisible(true)
+    placeAvalanche()
+  end
+  if wasWarned then
+    publishAvalancheEvent('avalanche_near', { level = 0, distance = AV.startDistanceMeters })
+  end
+end
+
+local function stepAvalanche(dt)
+  local AV = WC.Avalanche
+  avalancheSpeed = avalancheSpeed + AV.accel * dt
+  avalancheX = avalancheX + avalancheSpeed * dt
+  placeAvalanche()
+  if avalancheCaught then return end
+
+  local distPx = playerBody.worldX - (avalancheX + AV.catchOffsetPx)
+  if distPx <= 0 then
+    avalancheCaught = true
+    publishAvalancheEvent('avalanche_caught', { reason = 'avalanche', finalScore = rewardScore })
+    return
+  end
+
+  local distMeters = distPx / WC.Distance.pxPerMeter
+  local near = distMeters <= AV.warnDistanceMeters
+  if near ~= avalancheWarned then
+    avalancheWarned = near
+    avalancheWarnTimer = 0
+    publishAvalancheEvent('avalanche_near', { level = near and 1 or 0, distance = distMeters })
+  elseif near then
+    avalancheWarnTimer = avalancheWarnTimer + dt
+    if avalancheWarnTimer >= AV.pollInterval then
+      avalancheWarnTimer = 0
+      publishAvalancheEvent('avalanche_near', { level = 1, distance = distMeters })
+    end
+  end
+end
+
+-- 消费瞬变事件通道：目前接收拾取金币
+local function drainCoins()
+  if #transientEvents == 0 then return end
+  local events = transientEvents
+  transientEvents = {}
+  for i = 1, #events do
+    local evt = events[i]
+    if evt.type == 'pick_coin' then
+      runCoins = runCoins + (evt.data or 1)
+    end
+  end
+end
+
+-- 启动下一层（跳过空桶）；建池与换场景重载共用同一张 renderBuckets 顺序表
 local function startNextLayer()
   while curLayer < WC.RenderLayerCount do
     curLayer = curLayer + 1
     local bucket = renderBuckets[curLayer]
     if bucket ~= nil and #bucket > 0 then
       layerRemain = CHUNK_N
-      bakeCtlLayer(curLayer) -- 控件帧动画在开建这一层之前烘一次（阅后即焚），之后全池共用
-      print(string.format('[FRONT] 渲染顺序表 → 启动第 %d 层（参与者 %d）', curLayer, #bucket))
-      if curLayer == WC.RenderLayers.MOUNT then
-        buildingDyn = true
-      elseif frontLayers[curLayer] then
-        buildingFront = true
+      bakeCtlLayer(curLayer, reloading) -- 控件帧动画在开建/重载这一层之前烘一次（阅后即焚），之后全池共用
+      if reloading then
+        print(string.format('[FRONT] 重载顺序表 → 启动第 %d 层（参与者 %d）', curLayer, #bucket))
+        if curLayer == WC.RenderLayers.MOUNT then
+          rebindPoolViews(dynPools)
+          for _ = 1, CHUNK_N do NextLayer() end
+        elseif frontLayers[curLayer] then
+          rebindPoolViews(frontPools)
+          for _ = 1, CHUNK_N do NextLayer() end
+        elseif curLayer == WC.RenderLayers.AVALANCHE then
+          if avalancheCtl ~= nil and avalancheCtl.alive ~= false then
+            game.DestroyClientUIControl(avalancheCtl)
+          end
+          avalancheCtl = game.InstantiateClientUIControl(TPL.AvalancheArt, script.object)
+          avalancheCtl:SetActive(true)
+          resetAvalanche()
+          for _ = 1, CHUNK_N do NextLayer() end
+        else
+          for i = 1, #bucket do
+            local entry = bucket[i]
+            entry.handle:Invoke('ReloadRenderPool', curLayer, entry.key)
+          end
+        end
       else
-        for i = 1, #bucket do
-          local entry = bucket[i]
-          entry.handle:Invoke('BuildRenderPool', curLayer, entry.key)
+        print(string.format('[FRONT] 渲染顺序表 → 启动第 %d 层（参与者 %d）', curLayer, #bucket))
+        if curLayer == WC.RenderLayers.MOUNT then
+          buildingDyn = true
+        elseif frontLayers[curLayer] then
+          buildingFront = true
+        elseif curLayer == WC.RenderLayers.AVALANCHE then
+          avalancheCtl = game.InstantiateClientUIControl(TPL.AvalancheArt, script.object)
+          avalancheCtl:SetActive(true)
+          resetAvalanche()
+          for _ = 1, CHUNK_N do NextLayer() end
+        else
+          for i = 1, #bucket do
+            local entry = bucket[i]
+            entry.handle:Invoke('BuildRenderPool', curLayer, entry.key)
+          end
         end
       end
       return
     end
+  end
+  if reloading then
+    reloading = false
+    for i = 1, #chunks do
+      chunks[i].fitted = false
+    end
+    print('[FRONT] 换场景重载顺序表完成，开始回填首屏')
+    return
   end
   -- 所有层全部建完（只在开局触发一次）
   renderDone = true
@@ -985,19 +1148,24 @@ local function startNextLayer()
   print('[FRONT] 渲染顺序表全部建池完成，等待 UI 门闩')
 end
 
--- 把本局随机种子广播到 4 个地形块与全部已注册实体管理器，避免各独立 Lua 沙箱的地形曲线分叉。
-local function broadcastRunSeed(seed)
+-- 把本局随机种子与可选场景名广播到 4 个地形块与全部已注册实体管理器，避免各独立 Lua 沙箱分叉。
+local function broadcastRunSeed(seed, sceneName)
+  if sceneName ~= nil and sceneName ~= WC.ActiveScene then
+    WC.SetScene(sceneName)
+    T = WC.Terrain
+    TPL = WC.Templates
+  end
   for i = 1, #chunks do
     local c = chunks[i]
     if c.fit == nil then c.fit = WC.GetScript(c.ctl, 'FrontLayer/TerrainChunk') end
-    if c.fit ~= nil then c.fit:Invoke('SetRunSeed', seed) end
+    if c.fit ~= nil then c.fit:Invoke('SetRunSeed', seed, sceneName) end
   end
   local sent = {}
   for i = 1, #registry do
     local h = registry[i].handle
     if h ~= nil and not sent[h] then
       sent[h] = true
-      h:Invoke('SetRunSeed', seed)
+      h:Invoke('SetRunSeed', seed, sceneName)
     end
   end
 end
@@ -1036,6 +1204,10 @@ local function finalizeRenderBuckets()
       end
     end
   end
+  -- 雪崩层：无需外部 Mgr 容器，直挂 FrontRoot 最上层
+  local avLayer = WC.RenderLayers.AVALANCHE
+  if renderBuckets[avLayer] == nil then renderBuckets[avLayer] = {} end
+  renderBuckets[avLayer][1] = { handle = script, key = 'avalanche' }
 end
 
 -- 动态坐骑层（MOUNT）分帧建池：全部槽位 + 像素槽位建满后连续调 CHUNK_N 次 NextLayer()
@@ -1102,6 +1274,11 @@ function OnInit()
   WC.SetRunOrigin(chunkW * T.playerAnchorX)
   scroll = 0
   playerBody.worldX = chunkW * T.playerAnchorX
+  -- 开局停留在开始页居中镜头（把左偏 25% 的角色与小屋移到屏幕正中）
+  homeCam = true
+  homePanActive = false
+  camOffsetX = chunkW * CAM.homeOffsetX
+  script.object.anchoredPositionX = camOffsetX
   for i = 1, CHUNK_N do
     local ctl = script.object:GetChild(T.chunks[i])
     ctl.sizeDeltaX = chunkW
@@ -1116,6 +1293,8 @@ function OnInit()
   end
   -- 开局不经过 ResetRunState，这里补一次计分基准初始化（否则距离分不会累计）。
   ApplyReward('run_start')
+  runCoins = 0
+  resetAvalanche()
 end
 
 function OnUpdate(dt)
@@ -1135,7 +1314,7 @@ function OnUpdate(dt)
   if gFrozen then -- 冻结期间仍要定位 4 块并触发首次 Fit（建池与首填不能等解冻）
     groundY = HeightAt(playerBody.worldX)
     slopeDeg = SlopeDegAt(playerBody.worldX)
-    placeChunks()
+    if not reloading then placeChunks() end
     return
   end
 
@@ -1155,6 +1334,8 @@ function OnUpdate(dt)
   stepDynamicEntities(dt)
   stepFrontEntities()
   reconcileMounts()
+  drainCoins()
+  stepAvalanche(dt)
 
   countLogTimer = countLogTimer + dt
   if countLogTimer >= WC.Debug.countLogInterval then
@@ -1348,9 +1529,9 @@ function RegisterRender(layer, handle, key)
   bucket[#bucket + 1] = { handle = handle, key = key }
 end
 
--- 无参回调：当前层一名参与者建池完成 → 计数器减 1，归零立刻启动下一层
+-- 无参回调：当前层一名参与者建池/重载完成 → 计数器减 1，归零立刻启动下一层
 function NextLayer()
-  if renderDone then return end
+  if renderDone and not reloading then return end
   layerRemain = layerRemain - 1
   if layerRemain > 0 then return end
   startNextLayer()
@@ -1447,19 +1628,45 @@ local function resetPlayerRunState(p)
   local character = getCharacter()
   if character ~= nil then character:Invoke('ResetCharacter') end
   ApplyReward('run_start')
+  runCoins = 0
+  resetAvalanche()
 end
 
--- 死亡后重载地形：换随机种子（不换场景）+ 清场 + 四块重新回填
-function ResetRunState(params)
-  -- 换局种子并广播到全部地形块与实体管理器（各自是独立沙箱，必须保持同一条地形曲线）。
-  local seed = WC.NextRunSeed()
-  broadcastRunSeed(seed)
+-- 切换开始页居中镜头：enabled=true 居中小屋，false 移回滑行位；instant=true 跳过平滑过渡
+function SetHomeCamera(enabled, instant)
+  local charX = chunkW * T.playerAnchorX
+  if enabled then
+    homeCam = true
+    homePanActive = false
+    camOffsetX = chunkW * CAM.homeOffsetX
+    script.object.anchoredPositionX = charX * (1 - camScale) + camOffsetX
+    return
+  end
+  homeCam = false
+  if instant or CAM.homePanTime <= 0 then
+    homePanActive = false
+    camOffsetX = 0
+    script.object.anchoredPositionX = charX * (1 - camScale)
+  else
+    homePanFromX = camOffsetX
+    homePanT = 0
+    homePanActive = true
+  end
+end
+
+-- 换种子 + 可选换场景 + 清场 + 四块重新回填（重开 / 回主页 / 死亡 / 换地图统一入口）
+local function reloadWorld(seed, sceneName, params)
+  local targetScene = sceneName or WC.ActiveScene
+  local sceneChanged = targetScene ~= WC.ActiveScene
+  -- 局种子与场景名广播到全部地形块与实体管理器（各自是独立沙箱，必须保持同一条地形曲线与材质）。
+  broadcastRunSeed(seed, targetScene)
   local p = params or {}
   scroll = p.startScroll or 0
   entityCount = {} -- 数量黑板整表清零：新一局从 0 起算
   mountRidden = {}
   countLogTimer = 0
   resetPlayerRunState(p)
+  SetHomeCamera(p.homeCam == true, true)
   for i = 1, #chunks do
     chunks[i].x0 = scroll + (i - 2) * chunkW
     chunks[i].fitted = false
@@ -1483,11 +1690,33 @@ function ResetRunState(params)
       slot.visual:SetVisible(false)
     end
   end
+  if sceneChanged then
+    -- 场景变了：沿用同一张渲染顺序表按层重烘模板、给已有池位重套第 1 帧（不重建池）
+    reloading = true
+    curLayer = 0
+    startNextLayer()
+  else
+    reloading = false
+  end
 end
 
--- 暂停页「重新开始」：只复位角色 / 计分 / 计时，不换种子、不重载地形
-function RestartRunSameLayout()
-  resetPlayerRunState({})
+-- 统一场景重载对外接口（重开 / 回主页 / 死亡 / 换地图共用）
+function ReloadScene(params)
+  local p = params or {}
+  local seed = p.seedMode == 'opening' and WC.UseOpeningSeed() or WC.NextRunSeed()
+  WC.OpeningLayout = true
+  reloadWorld(seed, p.scene, p)
+end
+
+-- 死亡后重载地形：保留开局小屋，换随机种子生成小屋之后的地形
+function ResetRunState(params)
+  WC.OpeningLayout = true
+  reloadWorld(WC.NextRunSeed(), nil, params)
+end
+
+-- 重开 / 回主页：回到开局固定场景（开局种子 + 滚动归零 ⇒ 小屋 / 树 / 角色都回到起点）
+function ResetToOpening(params)
+  reloadWorld(WC.UseOpeningSeed(), nil, params)
 end
 
 -- 临时死亡测试入口（模拟器验收用）：运行中按 X 触发一次 avalanche_caught。
