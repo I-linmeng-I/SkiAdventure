@@ -1,23 +1,27 @@
 -- UI 根：唯一导航入口、唯一游戏服务入口、唯一反向事件订阅者。
 -- 具体界面脚本只通过导航意图和 ButtonRouter 工作，不持有游戏句柄。
 local WC = require('WorldConfig')
+local UIConfig = require('UIConfig')
 local Nav = require('UIFramework/UINavigation')
 local Bridge = require('UIFramework/UIGameBridge')
 
-local screenDefs = {
-    ScreenHome = { script = 'UIScreens/ScreenHome', contentName = 'ScreenHomeContainer', template = nil, kind = 'primary', blocksGameInput = true },
-    ScreenShop = { script = 'UIScreens/ScreenShop', contentName = 'ScreenShopContainer', template = nil, kind = 'primary', blocksGameInput = true },
-    ScreenHUD = { script = 'UIScreens/ScreenHUD', contentName = 'ScreenHUDContainer', template = nil, kind = 'primary', blocksGameInput = false },
-    ScreenPause = { script = 'UIScreens/ScreenPause', contentName = 'ScreenPauseContainer', template = nil, kind = 'modal', blocksGameInput = true },
-    ScreenSettings = { script = 'UIScreens/ScreenSettings', contentName = 'ScreenSettingsContainer', template = nil, kind = 'modal', blocksGameInput = true },
-}
+-- 界面表从 UIConfig 派生：模板索引与按钮表都住在配置里，本文件只做组装。
+local screenDefs = {}
+for name, def in pairs(UIConfig.Screens) do
+    screenDefs[name] = {
+        script = def.script,
+        template = UIConfig.Templates[name] or 0,
+        kind = def.kind,
+        blocksGameInput = def.blocksGameInput,
+        Buttons = def.Buttons,
+    }
+end
 
 local loaderDef = {
-    script = 'UIScreens/ScreenLoader',
-    contentName = 'ScreenLoaderContainer',
-    template = nil,
-    kind = 'overlay',
-    blocksGameInput = true,
+    script = UIConfig.Loader.script,
+    template = UIConfig.Templates.ScreenLoader or 0,
+    kind = UIConfig.Loader.kind,
+    blocksGameInput = UIConfig.Loader.blocksGameInput,
 }
 
 ---@type UINav
@@ -26,19 +30,38 @@ local screens = {}
 local blocker = nil
 local gameHandle = nil
 local eventBoard = nil
+local bootPending = false
+-- 控件生命周期（OnInit 那一帧）不能实例化控件，开界面要等第一帧 OnUpdate。
+local pendingOpen = false
 
+-- 界面脚本句柄由子脚本反向登记：父容器脚本的 OnInit 早于子控件脚本的 OnInit，
+-- 那一刻在父里主动取子脚本句柄会拿到 nil（控件找得到、脚本还没起）。
+-- 依据见 memo client-platform-pitfalls 第 86-88 行。
 local function getScreen(id)
     local rt = screens[id]
-    if rt ~= nil then return rt end
-    local def = screenDefs[id]
-    if def == nil then error('UI 界面未登记: ' .. tostring(id)) end
-    local ctl = script.object:GetChild(id)
-    if ctl == nil then error('UI 界面容器缺失: ' .. id) end
-    local handle = WC.GetScript(ctl, def.script)
-    if handle == nil then error('UI 界面脚本缺失: ' .. def.script) end
-    rt = { id = id, object = ctl, handle = handle, open = false, content = nil }
-    screens[id] = rt
+    if rt == nil then return nil end
     return rt
+end
+
+-- 五个界面 + 加载层全部登记齐后，才建导航栈、开加载层。
+local finishBoot
+
+-- 子界面脚本在自家 OnInit 里调这个，把自己登记给 UIRoot（子脚本 OnInit 一定晚于本脚本 OnInit）。
+function RegisterScreen(name, handle)
+    local def = screenDefs[name]
+    if def == nil then error('UI 界面未登记: ' .. tostring(name)) end
+    local ctl = script.object:GetChild(name)
+    if ctl == nil then error('UI 界面容器缺失: ' .. name) end
+    screens[name] = { id = name, object = ctl, handle = handle, open = false, content = nil }
+    if finishBoot then finishBoot() end
+end
+
+-- 加载层单独登记（名字不在 screenDefs 里）。
+function RegisterLoader(handle)
+    local ctl = script.object:GetChild('ScreenLoader')
+    if ctl == nil then error('UI 加载层容器缺失: ScreenLoader') end
+    screens.Loader = { id = 'Loader', object = ctl, handle = handle, open = false, content = nil }
+    if finishBoot then finishBoot() end
 end
 
 local function ensureGame()
@@ -70,25 +93,41 @@ end
 function OnInit()
     script:EnableUpdate(true)
     ensureBlocker()
-    for id in pairs(screenDefs) do getScreen(id) end
     local bridge = Bridge.new({ gameHandle = ensureGame(), readyTarget = WC.ReadyTargetCount })
     root = Nav.new(bridge, getScreen, screenDefs, loaderDef)
-    local loaderHost = script.object:GetChild('ScreenLoader')
-    if loaderHost ~= nil then
-        root.setLoaderHandle({ object = loaderHost, handle = WC.GetScript(loaderHost, loaderDef.script) })
-    end
     root.blocker = ensureBlocker()
     root.rootHandle = script
-    root.request({ mode = 'replace', target = { 'ScreenHome' } })
-    root.showLoader(nil)
+    -- 不在这里取子脚本句柄：它们还没 OnInit，等子脚本反向登记后由 finishBoot 收尾。
+    bootPending = true
+end
+
+-- 五个界面 + 加载层全部登记齐后，才建导航栈、开加载层。
+finishBoot = function()
+    if not bootPending then return end
+    for id in pairs(screenDefs) do
+        if screens[id] == nil then return end
+    end
+    if screens.Loader == nil then return end
+    bootPending = false
     local board = ensureEventBoard()
     if board ~= nil and board.Invoke ~= nil then
         board:Invoke('Subscribe', script, 'OnGameEvent')
     end
+    -- 控件生命周期（所有 OnInit 所在的这一帧）里不能实例化控件，开界面推到第一帧 OnUpdate。
+    pendingOpen = true
+end
+
+local function drainPendingOpen()
+    if not pendingOpen then return end
+    pendingOpen = false
+    root.setLoaderHandle({ object = screens.Loader.object, handle = screens.Loader.handle })
+    root.request({ mode = 'replace', target = { 'ScreenHome' } })
+    root.showLoader(nil)
 end
 
 function OnUpdate(dt)
     if root == nil then return end
+    drainPendingOpen()
     root.updateTop(dt)
 end
 

@@ -1,15 +1,28 @@
--- 界面脚本基类（占位实现，只负责最小状态表和按钮路由）。
--- 后续具体 UI 只需要替换 button 名称和 state 配置。
+-- 界面脚本基类：状态表由 UIConfig 的 Buttons 派生，按钮名与掩码位顺序都只在配置里写一次。
 local Router = require('UIFramework/UIButtonRouter')
 local State = require('UIFramework/UIState')
+local UIConfig = require('UIConfig')
 
 local M = {}
+
+--- 把 UIConfig.Screens[id].Buttons 转成状态表：第 i 项就是掩码第 i 位。
+local function buildState(id)
+    local def = UIConfig.Screens[id]
+    if def == nil then error('UI 界面未配置: ' .. tostring(id)) end
+    local buttons = def.Buttons
+    if buttons == nil then error('UI 界面按钮表缺失: ' .. tostring(id)) end
+    local state = {}
+    for i = 1, #buttons do
+        state[i] = { button = buttons[i].name, enabled = true }
+    end
+    return state
+end
 
 function M.new(def)
     local screen = {
         def = def,
         id = def.id,
-        state = def.state or {},
+        state = def.state or buildState(def.id),
         open = false,
         rootHandle = nil,
         content = nil,

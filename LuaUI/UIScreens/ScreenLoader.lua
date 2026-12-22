@@ -6,6 +6,11 @@ local screen = {
     ready = false,
 }
 
+function OnInit()
+    -- 反向登记给 UIRoot：父容器脚本的 OnInit 早于本脚本，那时它主动取本句柄会拿到 nil。
+    script.object.parent:GetScripts()[1]:Invoke('RegisterLoader', script)
+end
+
 function OnOpen(params)
     if params == nil or params.content == nil then
         error('ScreenLoader 打开失败: 缺少 content')

@@ -88,14 +88,12 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
         local rt = nav.getScreen(entry.id)
         local cfg = nav.config[entry.id]
         if rt == nil or cfg == nil or rt.object == nil then return end
-        -- 模板根就是界面内容根；运行期只创建 / 销毁这一层，宿主容器常驻。
-        local content = rt.object:GetChild(cfg.contentName or (entry.id .. 'Container'))
-        if content == nil and cfg.template ~= nil then
-            content = game.InstantiateClientUIControl(cfg.template, rt.object)
+        -- 内容根每次都由控件模板实例化：平台没有「清空容器下所有子控件」的 API，
+        -- 要撤掉整个界面只能销毁这个根容器，所以它必须是运行期建的，不能靠编辑器摆。
+        if cfg.template == nil or cfg.template == 0 then
+            error('UI 界面模板未配置: ' .. tostring(entry.id) .. '（在 UIConfig.Templates 里填模板索引）')
         end
-        if content == nil then
-            error('UI 内容容器缺失: ' .. tostring(cfg.contentName or entry.id))
-        end
+        local content = game.InstantiateClientUIControl(cfg.template, rt.object)
         rt.content = content
         content:SetActive(true)
     end
@@ -187,13 +185,11 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
         if nav.loader == nil or nav.loaderHandle == nil or nav.loaderHandle.object == nil then return end
         if nav.loaderContent ~= nil then return end
         local host = nav.loaderHandle.object
-        local content = host:GetChild(nav.loader.contentName or 'ScreenLoaderContainer')
-        if content == nil and nav.loader.template ~= nil then
-            content = game.InstantiateClientUIControl(nav.loader.template, host)
+        -- 同界面内容根：加载层也是每次从模板实例化，退出动画结束后销毁。
+        if nav.loader.template == nil or nav.loader.template == 0 then
+            error('UI 加载层模板未配置（在 UIConfig.Templates.ScreenLoader 里填模板索引）')
         end
-        if content == nil then
-            error('UI 加载层容器缺失: ' .. tostring(nav.loader.contentName or 'ScreenLoaderContainer'))
-        end
+        local content = game.InstantiateClientUIControl(nav.loader.template, host)
         nav.loaderContent = content
         nav.loaderActive = true
         content:SetActive(true)
