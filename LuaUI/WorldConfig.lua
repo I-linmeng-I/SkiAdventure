@@ -510,7 +510,8 @@ M.Entities = {
   },
   -- 树：一个实体管理器注册两个池，每个树种一个池（各 maxPerChunk 个槽位，共 8 个）。
   -- 两个池共用同一套分层抖动生成函数；每个候选点用哈希决定进 A 池还是 B 池（各 50%）。
-  -- 树高固定；一高一低只靠纵向位置浮动：offsetY = height/2 - sinkPx ± floatPx。
+  -- 每棵树按坐标哈希在 scaleMin~scaleMax 间随机缩放（同一位置尺寸稳定）；
+  -- 纵向位置同时按缩放补偿，保证树干底部埋深一致：offsetY = height*scale/2 - sinkPx ± floatPx。
   Tree = {
     idA = 'tree_a',
     idB = 'tree_b',
@@ -520,10 +521,12 @@ M.Entities = {
     countMax = 4,      -- 每块最多几个候选点：不能超过 maxPerChunk，否则某个池装不下
     maxSlopeDeg = 30,  -- 陡坡阈值（度）：候选点及左右树宽边缘任一点超过它就不种
     width = 120,       -- 树模板根容器宽（px）：两个树模板都用这个尺寸
-    height = 320,      -- 树模板根容器高（px）：缩放不参与，只用来算纵向浮动基准
+    height = 320,      -- 树模板根容器高（px）：缩放补偿与纵向浮动基准
+    scaleMin = 0.75,   -- 随机缩放下限（视觉大小，不影响碰撞：树无碰撞）
+    scaleMax = 1.15,   -- 随机缩放上限
     sinkPx = 80,       -- 基准埋深（px）：树根埋进雪里多少；必须大于 floatPx，保证最高的一棵也不露根
     floatPx = 40,      -- 上下浮动幅度（px）：相邻候选点交替上浮 / 下沉，形成一根高一根低
-    seed = 31,         -- 坐标哈希盐：改它 = 换一批树位置 / 分流
+    seed = 31,         -- 坐标哈希盐：改它 = 换一批树位置 / 分流 / 大小
     visual = { kind = 'ctl', frames = { M.Templates.TreeArtA }, fps = 0, loop = false },
     visual2 = { kind = 'ctl', frames = { M.Templates.TreeArtB }, fps = 0, loop = false },
   },

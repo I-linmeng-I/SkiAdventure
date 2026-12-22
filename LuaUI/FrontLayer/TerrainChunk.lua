@@ -438,6 +438,11 @@ local function placeEntity(p, slot, item)
   ctrl.anchoredPositionX = localX
   ctrl.anchoredPositionY = localY
   ctrl.localRotationZ = rotDeg
+  -- 树等按生成项自带 scale 随机缩放；池位复用每次显形都重写，避免残留上一棵的尺寸
+  if item.scale ~= nil then
+    ctrl.localScaleX = item.scale
+    ctrl.localScaleY = item.scale
+  end
   ctrl:SetVisible(true)
   -- 文本控件（如路牌的里程数字）：按路径或递归按名查找，找不到直接报错
   if p.textPath ~= nil then
