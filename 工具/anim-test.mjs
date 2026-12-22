@@ -96,10 +96,10 @@ function Color.ToRGBA(c) return c.r, c.g, c.b, c.a end
 Enum = { ImageSource = { StaticReference = 1 } }
 package.loaded['WorldConfig'] = {
   ActiveScene = 'snow',
-  Scenes = { snow = { pixel = { char = 'StubBaked', rock = 'MissingBaked' } } },
+  Scenes = { snow = { pixel = { char = 'Anim/snow/CharBaked', rock = 'Anim/snow/MissingBaked' } } },
   Templates = { Rect = 9 },
 }
-package.loaded['StubBaked'] = { marker = 1 }
+package.loaded['Anim/snow/CharBaked'] = { marker = 1 }
 `
 
 function run(code, name) {
@@ -113,7 +113,7 @@ function run(code, name) {
 run(stubs, 'stubs')
 run(
   `package.path = ${JSON.stringify(resolve(REPO, 'LuaUI').replaceAll('\\', '/'))} .. '/?.lua;' .. package.path\n` +
-    `_G.Bake = require('CtlBake')\n_G.View = require('PixelView')\n_G.PixelDefs = require('PixelDefs')\n`,
+    `_G.Bake = require('Anim/CtlBake')\n_G.View = require('Anim/PixelView')\n_G.PixelDefs = require('Anim/PixelDefs')\n`,
   'modules'
 )
 

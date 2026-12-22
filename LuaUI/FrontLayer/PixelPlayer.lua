@@ -3,8 +3,8 @@
 -- ⚠️ 对外函数必须是裸全局函数 —— Invoke 按函数名查找，写成 local 找不到。
 
 local WC = require('WorldConfig')
-local PixelView = require('PixelView')
-local PixelDefs = require('PixelDefs')
+local PixelView = require('Anim/PixelView')
+local PixelDefs = require('Anim/PixelDefs')
 local DEF = PixelDefs.get('char')
 
 local BUILD_BATCH = 32 -- 每帧最多建几个槽位（InstantiateClientUIControl ≈ 92~150µs/个）

@@ -7,8 +7,8 @@
 -- ⚠️ Fit / CheckSAT / PlayChunkEffect 必须是裸全局函数 —— Invoke 按函数名查找，写成 local 找不到。
 
 local W = require('WorldConfig')
-local PixelView = require('PixelView')
-local PixelDefs = require('PixelDefs')
+local PixelView = require('Anim/PixelView')
+local PixelDefs = require('Anim/PixelDefs')
 
 local T = W.Terrain
 local P = W.Physics

@@ -1,5 +1,5 @@
-// 动画烘焙器：读 LuaUI/*Anim.lua 原始拟合数据（一变体一份）→ 各自生成一个 LuaUI/<名>Baked.lua。
-// 例：CharSnowAnim.lua → CharSnowBaked.lua；场景表 pixel 映射指向产物模块名。
+// 动画烘焙器：读 LuaUI/Anim/<场景>/*Anim.lua 原始拟合数据 → 同目录生成 <名>Baked.lua。
+// 例：LuaUI/Anim/snow/CharAnim.lua → LuaUI/Anim/snow/CharBaked.lua；场景表 pixel 映射指向模块路径。
 // 做四件事：矩形二维合并、逐帧配槽（不变 → 原地改色 → 平移 → 伸缩 → 残差）、逐帧等价断言、统计打印。
 // 用法：node 工具/anim-bake.mjs
 
@@ -481,7 +481,7 @@ function compareGrids(live, target, where) {
 
 function emit(def) {
   const lines = []
-  lines.push('-- 由 工具/anim-bake.mjs 从 LuaUI/*Anim.lua 生成，不要手改。')
+  lines.push('-- 由 工具/anim-bake.mjs 从 LuaUI/Anim/<场景>/*Anim.lua 生成，不要手改。')
   lines.push(
     '-- 改原始拟合数据后重跑 npm run anim:bake。格式见 技术文档/动画呈现.md 三、数据格式。'
   )
@@ -708,34 +708,49 @@ function checkEntityVisuals(bakedDefs) {
 
 // ===== 入口 =====
 
-const files = readdirSync(LUA_DIR)
-  .filter((f) => /^[A-Z][A-Za-z0-9]*Anim\.lua$/.test(f))
+const ANIM_DIR = join(LUA_DIR, 'Anim')
+const sceneDirs = readdirSync(ANIM_DIR, { withFileTypes: true })
+  .filter((e) => e.isDirectory())
+  .map((e) => e.name)
   .sort()
-if (files.length === 0) fail('扫目录', 'LuaUI 下没有任何 *Anim.lua 原始数据')
 
-const bakedDefs = {} // 产物模块名 -> 外观数据
-const defsByBase = {} // 原始文件基名 -> 外观数据（统计用）
-const moduleByBase = {}
+const fileJobs = [] // { scene, file, base, relPath }
+for (const scene of sceneDirs) {
+  const dir = join(ANIM_DIR, scene)
+  for (const file of readdirSync(dir).sort()) {
+    if (/^[A-Z][A-Za-z0-9]*Anim\.lua$/.test(file)) {
+      const base = file.replace(/Anim\.lua$/, '') // 例：Char
+      fileJobs.push({ scene, file, base, relPath: `Anim/${scene}/${file}` })
+    }
+  }
+}
+if (fileJobs.length === 0) fail('扫目录', 'LuaUI/Anim/<场景>/ 下没有任何 *Anim.lua 原始数据')
+
+const bakedDefs = {} // 产物模块路径 -> 外观数据（模块路径不含 .lua，例 Anim/snow/CharBaked）
+const defsByKey = {} // 场景/外观基名 -> 外观数据（统计用）
 const stats = []
-for (const file of files) {
-  const base = file.replace(/Anim\.lua$/, '') // 例：CharSnow
-  const moduleName = base + 'Baked'
-  if (bakedDefs[moduleName] !== undefined) fail(file, `产物名 ${moduleName} 重复`)
-  const def = bakeAppearance(base, parseLuaFile(join(LUA_DIR, file), file), stats)
+for (const job of fileJobs) {
+  const key = `${job.scene}/${job.base}` // 例：snow/Char
+  const moduleName = `Anim/${job.scene}/${job.base}Baked`
+  if (bakedDefs[moduleName] !== undefined) fail(job.relPath, `产物模块 ${moduleName} 重复`)
+  const srcPath = join(ANIM_DIR, job.scene, job.file)
+  const def = bakeAppearance(key, parseLuaFile(srcPath, job.relPath), stats)
   bakedDefs[moduleName] = def
-  defsByBase[base] = def
-  moduleByBase[base] = moduleName
+  defsByKey[key] = def
 }
 
 // 先把全部断言跑完，再落盘：断言失败绝不能覆盖上一份能用的产物
 const rowsByName = new Map()
-for (const s of stats) rowsByName.set(s.name, replay(defsByBase[s.name], s.name))
+for (const s of stats) rowsByName.set(s.name, replay(defsByKey[s.name], s.name))
 checkEntityVisuals(bakedDefs)
 
-for (const s of stats) writeFileSync(join(LUA_DIR, moduleByBase[s.name] + '.lua'), emit(defsByBase[s.name]), 'utf8')
+for (const s of stats) {
+  const scene = s.name.split('/')[0]
+  writeFileSync(join(ANIM_DIR, scene, s.name.split('/')[1] + 'Baked.lua'), emit(defsByKey[s.name]), 'utf8')
+}
 
 // 统计：不设门槛，只报数字
-console.log(`\n烘焙完成：${files.length} 个变体 → ${LUA_DIR} 下各自独立的 Baked.lua\n`)
+console.log(`\n烘焙完成：${fileJobs.length} 个变体 → LuaUI/Anim/<场景>/ 下各自独立的 Baked.lua\n`)
 let totalBefore = 0
 let totalAfter = 0
 for (const s of stats) {

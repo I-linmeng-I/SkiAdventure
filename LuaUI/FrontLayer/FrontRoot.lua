@@ -5,9 +5,9 @@
 -- ⚠️ 冻结与局内计时**不归本脚本持有**，真相在上一层 WorldRoot 的 GlobalRoot.lua，这里只是每帧同步的镜像。
 
 local WC = require('WorldConfig')
-local PixelView = require('PixelView')
-local PixelDefs = require('PixelDefs')
-local CtlBake = require('CtlBake')
+local PixelView = require('Anim/PixelView')
+local PixelDefs = require('Anim/PixelDefs')
+local CtlBake = require('Anim/CtlBake')
 local P = WC.Physics
 local T = WC.Terrain
 local CAM = WC.Camera
