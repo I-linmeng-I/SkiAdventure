@@ -12,6 +12,14 @@ local screenDefs = {
     ScreenSettings = { script = 'UIScreens/ScreenSettings', contentName = 'ScreenSettingsContainer', template = nil, kind = 'modal', blocksGameInput = true },
 }
 
+local loaderDef = {
+    script = 'UIScreens/ScreenLoader',
+    contentName = 'ScreenLoaderContainer',
+    template = nil,
+    kind = 'overlay',
+    blocksGameInput = true,
+}
+
 ---@type UINav
 local root = nil
 local screens = {}
@@ -64,10 +72,15 @@ function OnInit()
     ensureBlocker()
     for id in pairs(screenDefs) do getScreen(id) end
     local bridge = Bridge.new({ gameHandle = ensureGame(), readyTarget = WC.ReadyTargetCount })
-    root = Nav.new(bridge, getScreen, screenDefs)
+    root = Nav.new(bridge, getScreen, screenDefs, loaderDef)
+    local loaderHost = script.object:GetChild('ScreenLoader')
+    if loaderHost ~= nil then
+        root.setLoaderHandle({ object = loaderHost, handle = WC.GetScript(loaderHost, loaderDef.script) })
+    end
     root.blocker = ensureBlocker()
     root.rootHandle = script
     root.request({ mode = 'replace', target = { 'ScreenHome' } })
+    root.showLoader(nil)
     local board = ensureEventBoard()
     if board ~= nil and board.Invoke ~= nil then
         board:Invoke('Subscribe', script, 'OnGameEvent')
@@ -151,6 +164,20 @@ function OnScreenIntent(screenId, index)
 end
 
 -- 游戏事件唯一入口（由事件黑板回调）。
+-- 加载界面完成加载内容就绪，交给加载界面播退出动画；动画结束后再销毁。
+function LoaderReady()
+    if root == nil then return end
+    if root.loaderHandle ~= nil then
+        root.loaderHandle.handle:Invoke('OnReady')
+    end
+end
+
+-- 加载界面退出动画结束：销毁本次创建的内容根。
+function LoaderFinished()
+    if root == nil then return end
+    root.finishLoader()
+end
+
 function OnGameEvent(event, payload)
     if root == nil then return end
     root.handleGameEvent(event, payload)

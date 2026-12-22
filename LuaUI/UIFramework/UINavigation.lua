@@ -19,11 +19,18 @@ local M = {}
 ---@field readyCount integer
 ---@field near table|nil
 ---@field lastGameEvent table|nil
+---@field loader table|nil
+---@field loaderHandle table|nil
+---@field loaderContent table|nil
+---@field loaderActive boolean
 ---@field request fun(intent:table, params?:table)
 ---@field handleGameEvent fun(event:string, payload?:table)
 ---@field onPoolReady fun(name:string, generation?:integer)
 ---@field onFitDone fun(generation?:integer)
 ---@field setRunReady fun(runGen?:integer)
+---@field showLoader fun(params?:table)
+---@field finishLoader fun()
+---@field setLoaderHandle fun(handle:table)
 
 local function cloneTarget(list)
     local out = {}
@@ -31,11 +38,15 @@ local function cloneTarget(list)
     return out
 end
 
-function M.new(bridge, getScreen, screenConfig)
+function M.new(bridge, getScreen, screenConfig, loaderDef)
     local nav = {
         bridge = bridge,
         getScreen = getScreen,
         config = screenConfig,
+        loader = loaderDef,
+        loaderHandle = nil,
+        loaderContent = nil,
+        loaderActive = false,
         stack = {},
         pending = {},
         transition = nil,
@@ -153,6 +164,44 @@ function M.new(bridge, getScreen, screenConfig)
         end
     end
 
+    local function destroyLoader()
+        if nav.loaderHandle ~= nil then
+            invoke(nav.loaderHandle, 'OnClose')
+        end
+        if nav.loaderContent ~= nil then
+            if nav.loaderContent.alive ~= false then
+                game.DestroyClientUIControl(nav.loaderContent)
+            end
+            nav.loaderContent = nil
+        end
+        nav.loaderActive = false
+    end
+
+    local function showLoader(params)
+        if nav.loader == nil or nav.loaderHandle == nil or nav.loaderHandle.object == nil then return end
+        if nav.loaderContent ~= nil then return end
+        local host = nav.loaderHandle.object
+        local content = host:GetChild(nav.loader.contentName or 'ScreenLoaderContainer')
+        if content == nil and nav.loader.template ~= nil then
+            content = game.InstantiateClientUIControl(nav.loader.template, host)
+        end
+        if content == nil then
+            error('UI 加载层容器缺失: ' .. tostring(nav.loader.contentName or 'ScreenLoaderContainer'))
+        end
+        nav.loaderContent = content
+        nav.loaderActive = true
+        content:SetActive(true)
+        local p = params or {}
+        p.rootHandle = nav.rootHandle
+        p.content = content
+        invoke(nav.loaderHandle, 'OnOpen', p)
+    end
+
+    local function finishLoader()
+        if not nav.loaderActive then return end
+        destroyLoader()
+    end
+
     local function applyOpen(targets, params, mode)
         local old = nav.stack
         local newStack = cloneTarget(targets)
@@ -210,6 +259,7 @@ function M.new(bridge, getScreen, screenConfig)
         if intent.action == 'start' or intent.action == 'restart' then
             nav.runOver = false
             nav.paused = false
+            showLoader(params)
             local runGen = callBridge(intent.action == 'restart' and 'restartRun' or 'startRun')
             nav.runGen = runGen or nav.runGen
             nav.runStarted = true
@@ -226,11 +276,13 @@ function M.new(bridge, getScreen, screenConfig)
             nav.runOver = false
             nav.runStarted = false
             nav.paused = false
+            showLoader(params)
             callBridge('returnToHome')
             applyOpen({ 'ScreenHome' }, params, 'replace')
         elseif intent.action == 'catch' then
             nav.runOver = true
             nav.paused = false
+            showLoader(params)
             callBridge('returnToHome')
             applyOpen({ 'ScreenPause' }, params, 'replace')
         elseif mode == 'push' then
@@ -255,6 +307,18 @@ function M.new(bridge, getScreen, screenConfig)
     function nav.request(intent, params)
         nav.pending[#nav.pending + 1] = { intent = intent, params = params }
         drain()
+    end
+
+    function nav.showLoader(params)
+        showLoader(params)
+    end
+
+    function nav.finishLoader()
+        finishLoader()
+    end
+
+    function nav.setLoaderHandle(handle)
+        nav.loaderHandle = handle
     end
 
     function nav.handleGameEvent(event, payload)
