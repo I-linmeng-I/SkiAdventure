@@ -234,6 +234,13 @@ function LoaderFinished()
     root.finishLoader()
 end
 
+-- HUD 只读查询：一次返回 分数、倍率、本局金币、最新雪崩接近状态（避免 UI 界面直连游戏）
+function QueryHUDState()
+    if root == nil or root.bridge == nil then return 0, 1, 0, nil end
+    local score, mult, coins = root.bridge.getScore()
+    return score, mult, coins, root.near
+end
+
 function OnGameEvent(event, payload)
     if root == nil then return end
     root.handleGameEvent(event, payload)

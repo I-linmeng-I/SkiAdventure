@@ -92,6 +92,7 @@ const config: GstsConfig = {
 | `npm run anim:bake` | 烘焙 `LuaUI/Anim/<场景>/*Anim.lua` → 同目录 `<名>Baked.lua`（改动画数据后必须重跑） |
 | `npm run anim:test` | 序列帧播放逻辑离线断言（控件帧烘焙字段 / 哨兵 / 最小写入） |
 | `npm run terrain:check` | 地形离线断言（改 `WorldConfig.lua` 的地形数学 / 缓坡档位后必须重跑） |
+| `npm run mount:check` | 坐骑离线断言（挡伤顺序 / 坐骑空中旋转速度 / 木屋掉落判定） |
 | `npm run sim` | 起网页渲染测试台（`http://127.0.0.1:4400`，浏览器直渲染 `LuaUI/` 脚本） |
 
 改完 `LuaUI/` 的脚本后，先 `pwsh -File 工具/sim-sync.ps1 -Port <端口>` 把脚本写进模拟器存档，再试玩。

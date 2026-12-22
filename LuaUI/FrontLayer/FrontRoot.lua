@@ -44,6 +44,15 @@ local rewardScore = 0
 local rewardMultiplier = WC.Reward.initialMultiplier
 local rewardDistanceAccum = 0
 local rewardLastScroll = 0
+local runCoins = 0 -- 本局拾取金币数（由瞬变事件 pick_coin 累加，复位清零）
+
+-- ===== 雪崩（全场 1 份，直挂 FrontRoot 最上层，推进逻辑全在环境主控内）=====
+local avalancheCtl = nil
+local avalancheX = 0
+local avalancheSpeed = WC.Avalanche.speed
+local avalancheCaught = false
+local avalancheWarned = false
+local avalancheWarnTimer = 0
 
 -- 唯一全局奖励函数：所有加分与倍率变更都只走这里；调用方只上报事件事实，不传分数。
 -- 距离由函数自己读世界位置算帧差，不接收距离参数。
@@ -99,9 +108,9 @@ function ApplyReward(eventName, fact1, fact2)
   rewardMultiplier = math.min(R.maxMultiplier, rewardMultiplier + R.multiplierStep)
 end
 
--- 只读查询：总分与当前倍率（供 UI / 验收读取，不能改状态）
+-- 只读查询：总分、当前倍率、本局拾取金币数（供 UI / 验收读取，不能改状态）
 function GetRewardState()
-  return rewardScore, rewardMultiplier
+  return rewardScore, rewardMultiplier, runCoins
 end
 
 -- ===== 本帧临时受力（帧末清空）=====
@@ -897,32 +906,71 @@ local function ensureFrontPoolSlot(pool)
     vis:SetVisible(false)
     view = PixelView.new(vis, APPB[src.anim], 0, -cfg.height * 0.5)
   end
+  local col = nil
+  if cfg.hasCollider then
+    col = game.InstantiateClientUIControl(TPL.Collider, script.object)
+    col:SetActive(true)
+    col.sizeDeltaX = cfg.width
+    col.sizeDeltaY = cfg.height
+    col:SetVisible(false)
+  end
   pool.slots[i] = {
     visual = vis,
     view = view,
+    collider = col,
     active = false,
+    triggered = false,
     owner = nil,
     worldX = 0,
     offsetY = cfg.height * 0.5,
+    halfW = cfg.width * 0.5,
+    halfH = cfg.height * 0.5,
   }
 end
 
 -- 把槽位贴到当前滚动/镜头：与地形块同一帧写（世界 x 减 scroll；y 用同一份 baseY），高速滚动也不落后一帧
 local function syncFrontSlot(pool, slot)
-  slot.visual.anchoredPositionX = slot.worldX - scroll
-  slot.visual.anchoredPositionY = HeightAt(slot.worldX) - groundY - playerBody.extraY + surfaceOffset +
-      slot.offsetY
-  slot.visual.localRotationZ = pool.cfg.upright == true and 0 or -SlopeDegAt(slot.worldX)
+  local x = slot.worldX - scroll
+  local y = HeightAt(slot.worldX) - groundY - playerBody.extraY + surfaceOffset + slot.offsetY
+  local rot = pool.cfg.upright == true and 0 or -SlopeDegAt(slot.worldX)
+  slot.visual.anchoredPositionX = x
+  slot.visual.anchoredPositionY = y
+  slot.visual.localRotationZ = rot
+  if slot.collider ~= nil then
+    slot.collider.anchoredPositionX = x
+    slot.collider.anchoredPositionY = y
+    slot.collider.localRotationZ = rot
+  end
+  return x, y, rot
 end
 
--- 每帧同步全部在场的前置静态实体（数量很小：默认同屏最多 1 栋）
+-- 每帧同步全部在场的前置静态实体（数量很小：默认同屏最多 1 栋），并对带碰撞箱的做一次性触发判定
 local function stepFrontEntities()
+  local poly = lastCharPoly
+  local charCx, mnX, mxX = 0, poly[1], poly[1]
+  for i = 1, 8, 2 do
+    charCx = charCx + poly[i] * 0.25
+    if poly[i] < mnX then mnX = poly[i] end
+    if poly[i] > mxX then mxX = poly[i] end
+  end
+  local charHalfW = (mxX - mnX) * 0.5
   for pIdx = 1, #frontPools do
     local pool = frontPools[pIdx]
     local slots = pool.slots
     for sIdx = 1, #slots do
       local slot = slots[sIdx]
-      if slot.active then syncFrontSlot(pool, slot) end
+      if slot.active then
+        local localX, localY, rot = syncFrontSlot(pool, slot)
+        if slot.collider ~= nil and not slot.triggered
+            and math.abs(charCx - localX) <= slot.halfW + charHalfW then
+          local obb = BuildOBB(localX, localY, slot.halfW, slot.halfH, rot)
+          if SatHit(poly, obb) then
+            slot.triggered = true -- 每栋房只触发一次（穿过期间不重复判定）
+            pool.handle:Invoke('OnCollide', script.object, slot.visual, slot.collider, { worldX = slot.worldX },
+              localX, localY)
+          end
+        end
+      end
     end
   end
 end
@@ -935,7 +983,7 @@ function PlaceFrontEntity(owner, id, worldX, offsetY)
       for s = 1, #pool.slots do
         local slot = pool.slots[s]
         if not slot.active then
-          slot.active, slot.owner = true, owner
+          slot.active, slot.owner, slot.triggered = true, owner, false
           slot.worldX, slot.offsetY = worldX, offsetY
           syncFrontSlot(pool, slot) -- 当场定位再显形：避免显形后隔一帧才归位
           slot.visual:SetVisible(true)
@@ -958,7 +1006,7 @@ function ClearFrontEntity(owner, id)
       for s = 1, #pool.slots do
         local slot = pool.slots[s]
         if slot.active and slot.owner == owner then
-          slot.active, slot.owner = false, nil
+          slot.active, slot.owner, slot.triggered = false, nil, false
           slot.visual:SetVisible(false)
           print(string.format('[FRONT] 前置实体回收 %s（块 %s）', id, owner))
         end
@@ -1003,6 +1051,82 @@ local function rebindPoolViews(pools)
   end
 end
 
+-- 把雪崩控件摆到当前前沿世界坐标（贴该处地表高度，自动继承高空镜头缩放与上移）
+local function placeAvalanche()
+  if avalancheCtl == nil or avalancheCtl.alive == false then return end
+  local AV = WC.Avalanche
+  local localX = avalancheX - scroll
+  local localY = HeightAt(avalancheX) + AV.offsetY - groundY - playerBody.extraY + surfaceOffset
+  avalancheCtl.anchoredPositionX = localX
+  avalancheCtl.anchoredPositionY = localY
+end
+
+local function publishAvalancheEvent(event, payload)
+  local board = WC.GetScript(script.object.parent, 'GlobalLayer/GlobalEventBoard')
+  if board ~= nil and board.Invoke ~= nil then
+    board:Invoke('Publish', event, payload)
+  end
+end
+
+local function resetAvalanche()
+  local AV = WC.Avalanche
+  local wasWarned = avalancheWarned
+  avalancheX = playerBody.worldX - AV.startDistanceMeters * WC.Distance.pxPerMeter
+  avalancheSpeed = AV.speed
+  avalancheCaught = false
+  avalancheWarned = false
+  avalancheWarnTimer = 0
+  if avalancheCtl ~= nil and avalancheCtl.alive ~= false then
+    avalancheCtl:SetVisible(true)
+    placeAvalanche()
+  end
+  if wasWarned then
+    publishAvalancheEvent('avalanche_near', { level = 0, distance = AV.startDistanceMeters })
+  end
+end
+
+local function stepAvalanche(dt)
+  local AV = WC.Avalanche
+  avalancheSpeed = avalancheSpeed + AV.accel * dt
+  avalancheX = avalancheX + avalancheSpeed * dt
+  placeAvalanche()
+  if avalancheCaught then return end
+
+  local distPx = playerBody.worldX - (avalancheX + AV.catchOffsetPx)
+  if distPx <= 0 then
+    avalancheCaught = true
+    publishAvalancheEvent('avalanche_caught', { reason = 'avalanche', finalScore = rewardScore })
+    return
+  end
+
+  local distMeters = distPx / WC.Distance.pxPerMeter
+  local near = distMeters <= AV.warnDistanceMeters
+  if near ~= avalancheWarned then
+    avalancheWarned = near
+    avalancheWarnTimer = 0
+    publishAvalancheEvent('avalanche_near', { level = near and 1 or 0, distance = distMeters })
+  elseif near then
+    avalancheWarnTimer = avalancheWarnTimer + dt
+    if avalancheWarnTimer >= AV.pollInterval then
+      avalancheWarnTimer = 0
+      publishAvalancheEvent('avalanche_near', { level = 1, distance = distMeters })
+    end
+  end
+end
+
+-- 消费瞬变事件通道：目前接收拾取金币
+local function drainCoins()
+  if #transientEvents == 0 then return end
+  local events = transientEvents
+  transientEvents = {}
+  for i = 1, #events do
+    local evt = events[i]
+    if evt.type == 'pick_coin' then
+      runCoins = runCoins + (evt.data or 1)
+    end
+  end
+end
+
 -- 启动下一层（跳过空桶）；建池与换场景重载共用同一张 renderBuckets 顺序表
 local function startNextLayer()
   while curLayer < WC.RenderLayerCount do
@@ -1019,6 +1143,14 @@ local function startNextLayer()
         elseif frontLayers[curLayer] then
           rebindPoolViews(frontPools)
           for _ = 1, CHUNK_N do NextLayer() end
+        elseif curLayer == WC.RenderLayers.AVALANCHE then
+          if avalancheCtl ~= nil and avalancheCtl.alive ~= false then
+            game.DestroyClientUIControl(avalancheCtl)
+          end
+          avalancheCtl = game.InstantiateClientUIControl(TPL.AvalancheArt, script.object)
+          avalancheCtl:SetActive(true)
+          resetAvalanche()
+          for _ = 1, CHUNK_N do NextLayer() end
         else
           for i = 1, #bucket do
             local entry = bucket[i]
@@ -1031,6 +1163,11 @@ local function startNextLayer()
           buildingDyn = true
         elseif frontLayers[curLayer] then
           buildingFront = true
+        elseif curLayer == WC.RenderLayers.AVALANCHE then
+          avalancheCtl = game.InstantiateClientUIControl(TPL.AvalancheArt, script.object)
+          avalancheCtl:SetActive(true)
+          resetAvalanche()
+          for _ = 1, CHUNK_N do NextLayer() end
         else
           for i = 1, #bucket do
             local entry = bucket[i]
@@ -1119,6 +1256,10 @@ local function finalizeRenderBuckets()
       end
     end
   end
+  -- 雪崩层：无需外部 Mgr 容器，直挂 FrontRoot 最上层
+  local avLayer = WC.RenderLayers.AVALANCHE
+  if renderBuckets[avLayer] == nil then renderBuckets[avLayer] = {} end
+  renderBuckets[avLayer][1] = { handle = script, key = 'avalanche' }
 end
 
 -- 动态坐骑层（MOUNT）分帧建池：全部槽位 + 像素槽位建满后连续调 CHUNK_N 次 NextLayer()
@@ -1204,6 +1345,8 @@ function OnInit()
   end
   -- 开局不经过 ResetRunState，这里补一次计分基准初始化（否则距离分不会累计）。
   ApplyReward('run_start')
+  runCoins = 0
+  resetAvalanche()
 end
 
 function OnUpdate(dt)
@@ -1243,6 +1386,8 @@ function OnUpdate(dt)
   stepDynamicEntities(dt)
   stepFrontEntities()
   reconcileMounts()
+  drainCoins()
+  stepAvalanche(dt)
 
   countLogTimer = countLogTimer + dt
   if countLogTimer >= WC.Debug.countLogInterval then
@@ -1527,12 +1672,18 @@ local function resetPlayerRunState(p)
   tempAccels = {}
   tempImpulses = {}
   transientEvents = {}
+  for i = 1, #frontPools do
+    local slots = frontPools[i].slots
+    for s = 1, #slots do slots[s].triggered = false end
+  end
   groundY = HeightAt(playerBody.worldX)
   slopeDeg = SlopeDegAt(playerBody.worldX)
   -- 角色自己的旋转 / 空翻 / 按住输入一起复位；环境侧只负责发起复位。
   local character = getCharacter()
   if character ~= nil then character:Invoke('ResetCharacter') end
   ApplyReward('run_start')
+  runCoins = 0
+  resetAvalanche()
 end
 
 -- 切换开始页居中镜头：enabled=true 居中小屋，false 移回滑行位；instant=true 跳过平滑过渡
@@ -1589,7 +1740,7 @@ local function reloadWorld(seed, sceneName, params)
     local pool = frontPools[i]
     for s = 1, #pool.slots do
       local slot = pool.slots[s]
-      slot.active, slot.owner = false, nil
+      slot.active, slot.owner, slot.triggered = false, nil, false
       slot.visual:SetVisible(false)
     end
   end

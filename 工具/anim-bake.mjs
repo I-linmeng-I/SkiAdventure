@@ -562,8 +562,7 @@ function sliceTable(src, marker, where) {
 }
 
 // 一套外观（visual / visual2 …）：两态之一 + 像素帧的单帧约束
-function checkOneVisual(entityName, key, v, cfg, bakedDefs, templateNames, scenePixel) {
-  const where = `Entities.${entityName}.${key}`
+function checkOneVisual(where, v, cfg, bakedDefs, templateNames, scenePixel) {
   if (v === null || typeof v !== 'object')
     fail('WorldConfig', `${where} 必须是表（像素帧 / 控件帧）`)
   if (v.kind === 'pixel') {
@@ -584,7 +583,7 @@ function checkOneVisual(entityName, key, v, cfg, bakedDefs, templateNames, scene
         if (def.actions[actionName].frames.length !== 1)
           fail(
             'WorldConfig',
-            `Entities.${entityName} 是块内静态实体，像素外观 '${v.anim}' 的 ${actionName} 有 ` +
+            `${where} 是块内静态实体，像素外观 '${v.anim}' 的 ${actionName} 有 ` +
               `${def.actions[actionName].frames.length} 帧 —— 块内静态实体不推进帧；要多帧请改用控件帧`
           )
       }
@@ -620,7 +619,7 @@ function checkOneVisual(entityName, key, v, cfg, bakedDefs, templateNames, scene
     if (cfg.duration < minDur)
       fail(
         'WorldConfig',
-        `Entities.${entityName}.duration = ${cfg.duration}s 小于 (帧数−1)/fps = ${minDur.toFixed(3)}s，` +
+        `${where}.duration = ${cfg.duration}s 小于 (帧数−1)/fps = ${minDur.toFixed(3)}s，` +
           `末帧会被截断：把 duration 调大或 fps 调小`
       )
   }
@@ -698,7 +697,7 @@ function checkEntityVisuals(bakedDefs) {
       fail('WorldConfig', `Entities.${name} 缺少 visual（外观来源：像素帧 / 控件帧）`)
     for (const key of keys) {
       const v = cfg[key]
-      checkOneVisual(name, key, v, cfg, bakedDefs, templateNames, scene.pixel)
+      checkOneVisual(`Entities.${name}.${key}`, v, cfg, bakedDefs, templateNames, scene.pixel)
       if (v && v.kind === 'ctl' && Array.isArray(v.frames)) {
         for (const f of v.frames) {
           if (typeof f === 'string' && f.startsWith('M.Templates.'))
@@ -708,7 +707,25 @@ function checkEntityVisuals(bakedDefs) {
     }
   }
 
-  // 每个地图各自维护 templates（独立占位、后续换模板 ID 不用改代码）：实体引用到的每个模板名都必须存在
+  // 坐骑外观（Mounts.*.visual）同样走两态，引用的模板每张地图都必须有槽位
+  const mountToks = tokenize(sliceTable(src, 'M.Mounts', 'WorldConfig'), 'WorldConfig')
+  const mounts = parseValue(mountToks, { i: 0 }, 'WorldConfig')
+  for (const name of Object.keys(mounts)) {
+    const mount = mounts[name]
+    const keys = Object.keys(mount).filter((k) => k === 'visual' || /^visual\d+$/.test(k))
+    for (const key of keys) {
+      const v = mount[key]
+      checkOneVisual(`Mounts.${name}.${key}`, v, mount, bakedDefs, templateNames, scene.pixel)
+      if (v && v.kind === 'ctl' && Array.isArray(v.frames)) {
+        for (const f of v.frames) {
+          if (typeof f === 'string' && f.startsWith('M.Templates.'))
+            referencedTemplates.add(f.slice('M.Templates.'.length))
+        }
+      }
+    }
+  }
+
+  // 每个地图各自维护 templates（独立占位、后续换模板 ID 不用改代码）：实体 / 坐骑引用到的每个模板名都必须存在
   for (const sceneName of Object.keys(scenes)) {
     const tpl = scenes[sceneName].templates
     for (const name of referencedTemplates) {

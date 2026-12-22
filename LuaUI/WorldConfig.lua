@@ -34,6 +34,8 @@ M.Scenes = {
       -- 木屋模板（基线新增）：美术建好「木屋」客户端控件模板后填索引
       HouseArt = 1073742514,
       CloudArt = 1073744819, -- 云模板控件 ID（碰撞箱基准宽高运行时直接读模板根控件）
+      -- 雪橇车占位模板（通用占位，四张地图先填同一个 ID）：美术交付后按地图替换各自 ID
+      SledArt = 1073742066,
       -- 石头破碎特效 rock_fx：5 帧控件模板（一帧一个模板，按美术交付的真实索引填写）。
       RockFx1 = 1073744027,
       RockFx2 = 1073744118,
@@ -47,6 +49,8 @@ M.Scenes = {
       SignFx3 = 1073744209,
       SignFx4 = 1073744300,
       SignFx5 = 1073744367,
+      -- 雪崩模板（全场 1 份，直挂 FrontRoot 最上层）
+      AvalancheArt = 1073744816,
     },
     -- 地形几何与分帧回填配置
     terrain = {
@@ -126,6 +130,8 @@ M.Scenes = {
       -- 木屋模板（基线新增）：美术建好「木屋」客户端控件模板后填索引
       HouseArt = 1073742514,
       CloudArt = 1073744819, -- 云模板控件 ID（碰撞箱基准宽高运行时直接读模板根控件）
+      -- 雪橇车占位模板（通用占位，四张地图先填同一个 ID）：美术交付后按地图替换各自 ID
+      SledArt = 1073742066,
       RockFx1 = 1073744027,
       RockFx2 = 1073744118,
       RockFx3 = 1073744209,
@@ -136,6 +142,8 @@ M.Scenes = {
       SignFx3 = 1073744209,
       SignFx4 = 1073744300,
       SignFx5 = 1073744367,
+      -- 雪崩模板（全场 1 份，直挂 FrontRoot 最上层）
+      AvalancheArt = 1073744816,
     },
     terrain = {
       colWidth = 8,
@@ -192,6 +200,8 @@ M.Scenes = {
       -- 木屋模板（基线新增）：美术建好「木屋」客户端控件模板后填索引
       HouseArt = 1073742514,
       CloudArt = 1073744819, -- 云模板控件 ID（碰撞箱基准宽高运行时直接读模板根控件）
+      -- 雪橇车占位模板（通用占位，四张地图先填同一个 ID）：美术交付后按地图替换各自 ID
+      SledArt = 1073742066,
       RockFx1 = 1073744027,
       RockFx2 = 1073744118,
       RockFx3 = 1073744209,
@@ -202,6 +212,8 @@ M.Scenes = {
       SignFx3 = 1073744209,
       SignFx4 = 1073744300,
       SignFx5 = 1073744367,
+      -- 雪崩模板（全场 1 份，直挂 FrontRoot 最上层）
+      AvalancheArt = 1073744816,
     },
     terrain = {
       colWidth = 8,
@@ -258,6 +270,8 @@ M.Scenes = {
       -- 木屋模板（基线新增）：美术建好「木屋」客户端控件模板后填索引
       HouseArt = 1073742514,
       CloudArt = 1073744819, -- 云模板控件 ID（碰撞箱基准宽高运行时直接读模板根控件）
+      -- 雪橇车占位模板（通用占位，四张地图先填同一个 ID）：美术交付后按地图替换各自 ID
+      SledArt = 1073742066,
       RockFx1 = 1073744027,
       RockFx2 = 1073744118,
       RockFx3 = 1073744209,
@@ -268,6 +282,8 @@ M.Scenes = {
       SignFx3 = 1073744209,
       SignFx4 = 1073744300,
       SignFx5 = 1073744367,
+      -- 雪崩模板（全场 1 份，直挂 FrontRoot 最上层）
+      AvalancheArt = 1073744816,
     },
     terrain = {
       colWidth = 8,
@@ -315,12 +331,12 @@ M.RectTemplate = M.Templates.Rect
 
 -- ===== 镜头随离地高度缩放与上移（作用在 FrontRoot 容器自身）=====
 M.Camera = {
-  minScale = 0.56,   -- 最高空最小缩放（1.0 → 0.56，缩小拉远视野）
-  maxOffsetY = 155,  -- 最高空 FrontRoot 最大上移像素（角色往画面上方走）
-  altStart = 25,     -- 开始触发拉远的离地高度阈值（px，小颠簸不抖镜头）
-  altFull = 420,     -- 达到最大拉远/上移的离地高度（px）
-  zoomOutLerp = 5.5, -- 飞高拉远插值速率（跟手）
-  zoomInLerp = 3.2,  -- 下落回拉插值速率（柔和不突兀）
+  minScale = 0.56,    -- 最高空最小缩放（1.0 → 0.56，缩小拉远视野）
+  maxOffsetY = 155,   -- 最高空 FrontRoot 最大上移像素（角色往画面上方走）
+  altStart = 25,      -- 开始触发拉远的离地高度阈值（px，小颠簸不抖镜头）
+  altFull = 420,      -- 达到最大拉远/上移的离地高度（px）
+  zoomOutLerp = 5.5,  -- 飞高拉远插值速率（跟手）
+  zoomInLerp = 3.2,   -- 下落回拉插值速率（柔和不突兀）
   homeOffsetX = 0.25, -- 开始页画面横向偏移（占画布宽比例：0.25 = 把左偏 25% 的角色和小屋移到屏幕正中）
   homePanTime = 1.2,  -- 开局镜头从居中位平滑移到滑行位（屏幕左起 25%）的时长（秒；越大越慢，0 = 瞬切）
 }
@@ -351,7 +367,6 @@ M.Physics = {
   landingBoostAccel = 1200, -- 落地后短时窗口内额外向前的加速度（px/s²）：与 overSpeedFallRate 同时生效，净变化 = 它 − overSpeedFallRate
   landingBoostTime = 0.2,   -- 落地奖励窗口时长（秒）：窗口结束后只剩超速回落
   jumpCooldown = 0.14,      -- 跳跃防连触冷却（秒）
-  flipSpeedDeg = 460,       -- 空中按住时的后空翻角速度（度/秒，逆时针）
   groundEnterTol = 10,      -- 进入着地的滞回容差（px）
   groundLeaveTol = 22,      -- 离开着地的滞回容差（px）
   rampNormalBoost = 520,    -- 跳台板面额外向上推升加速度（px/s²）
@@ -362,8 +377,24 @@ M.Physics = {
 
 -- ===== 坐骑层级表（位号从低位到高位排死，环境只取最靠前为 1 的最底层坐骑加成）=====
 -- bitMask = 1 << (level - 1)
+-- 挡伤顺序同样按 level 从小到大：雪橇车（1 层）先挡，再轮到企鹅（4 层）
 M.Mounts = {
-  -- 预留：1=雪车, 2=老鹰, 3=雪人；本轮优先实现企鹅坐骑（占第 4 位）
+  -- 1=雪橇车（已实现）；预留 2=老鹰, 3=雪人；企鹅占第 4 位
+  Sled = {
+    bit = 1, -- 位掩码 1<<0
+    level = 1,
+    name = '雪橇车', -- 不配 action：骑乘时角色仍播本体动作，雪橇车外观由下方 visual 模板叠在角色脚下
+    rideAccelX = 240, -- 角色骑乘雪橇车时提供的额外固有前进加速度（px/s²）
+    rideMaxSpeedX = 900, -- 角色骑乘雪橇车时的超速回落阈值（px/s）：超过它才按回落速率下降，不是硬上限
+    accelX = 240, -- 兼容旧键名（等同 rideAccelX）
+    maxSpeedX = 900, -- 兼容旧键名（等同 rideMaxSpeedX）
+    canBlockDamage = true, -- 能否替角色挡一次碰撞伤害（撞石头时按层级优先消耗）
+    dashImpulseVx = 600, -- 骑上瞬间额外加的水平速度（px/s）：这就是「冲刺」的力度，策划改这一个数即可
+    boxW = 124, -- 骑雪橇车时的角色碰撞箱宽（px），也是占位模板根尺寸宽
+    boxH = 64, -- 骑雪橇车时的角色碰撞箱高（px），也是占位模板根尺寸高
+    flipSpeedDeg = 260, -- 空中按住时的后空翻角速度（度/秒，逆时针）：低于人物本体 460
+    visual = { kind = 'ctl', frames = { M.Templates.SledArt }, fps = 0, loop = false },
+  },
   Penguin = {
     bit = 8, -- 位掩码 1<<3
     level = 4,
@@ -373,10 +404,11 @@ M.Mounts = {
     rideMaxSpeedX = 780,     -- 角色骑乘企鹅时的超速回落阈值（px/s）：超过它才按回落速率下降，不是硬上限
     accelX = 180,            -- 兼容旧键名（等同 rideAccelX）
     maxSpeedX = 780,         -- 兼容旧键名（等同 rideMaxSpeedX）
-    canBlockDamage = true,   -- 能否替角色挡一次碰撞伤害（撞石头时优先消耗它）；新增坐骑默认 true
+    canBlockDamage = true,   -- 能否替角色挡一次碰撞伤害（撞石头时按层级优先消耗）；新增坐骑默认 true
     dashImpulseVx = 700,     -- 骑上瞬间额外加的水平速度（px/s）：这就是「冲刺」的力度，策划改这一个数即可
     boxW = 92,               -- 骑企鹅时的角色碰撞箱宽（px）
     boxH = 68,               -- 骑企鹅时的角色碰撞箱高（px）
+    flipSpeedDeg = 460,      -- 空中按住时的后空翻角速度（度/秒，逆时针）
   },
 }
 
@@ -385,6 +417,7 @@ M.Character = {
   action = 'char', -- 常态动作名（对应当前场景角色数据 Anim/snow/CharBaked.lua 的 actions 键）
   boxW = 72,
   boxH = 56,
+  flipSpeedDeg = 460, -- 未骑坐骑时空中按住的后空翻角速度（度/秒，逆时针）；每个坐骑在 Mounts 里各自配置
 }
 
 -- ===== 奖励与分数倍率（唯一奖励函数只读这张表，策划改数值不用碰逻辑）=====
@@ -463,23 +496,38 @@ M.Miles.FlatLevels = {
 -- ===== 全局渲染顺序表（建池顺序 = 绘制层序，从底到顶；只在开局跑一次）=====
 -- 层号越小越先建、画在越下面；新增实体/层只改这张表，不动 FrontRoot 推进逻辑。
 M.RenderLayers = {
-  TREE = 1,     -- 树（未做，占位）
-  SIGN = 2,     -- 路牌（在地形之下，立柱自然被雪遮住，不再用 behindTerrain / SetAsFirstSibling）
-  RAMP = 3,     -- 跳台（紧随路牌吸取：路牌要显示在跳台之后）
-  ICE = 4,      -- 冰层
-  RIM = 5,      -- 雪缘
-  BODY = 6,     -- 雪身（未做，占位）
-  CLOUD = 7,    -- 云（天空平台：画在地形之上、金币和角色之下）
-  COIN = 8,     -- 金币
-  CHAR = 9,     -- 角色
-  ROCK = 10,    -- 石头
-  ROCK_FX = 11, -- 碎石特效（块内一次性特效）
-  SIGN_FX = 12, -- 撞路牌特效（独立特效，块内一次性；与碎石共用模板占位但渲染层独立）
-  MOUNT = 13,   -- 坐骑（动态实体，穿过石头和跳台）
-  STRESS = 14,  -- 压测实体（仅压测存档用，平时无参与者自动跳过）
-  HOUSE = 15,   -- 房子（纯背景，全场最前：坐骑也会穿过它，所以必须画在坐骑之上）
+  TREE = 1,       -- 树（未做，占位）
+  SIGN = 2,       -- 路牌（在地形之下，立柱自然被雪遮住，不再用 behindTerrain / SetAsFirstSibling）
+  RAMP = 3,       -- 跳台（紧随路牌吸取：路牌要显示在跳台之后）
+  ICE = 4,        -- 冰层
+  RIM = 5,        -- 雪缘
+  BODY = 6,       -- 雪身（未做，占位）
+  CLOUD = 7,      -- 云（天空平台：画在地形之上、金币和角色之下）
+  COIN = 8,       -- 金币
+  CHAR = 9,       -- 角色
+  ROCK = 10,      -- 石头
+  ROCK_FX = 11,   -- 碎石特效（块内一次性特效）
+  SIGN_FX = 12,   -- 撞路牌特效（独立特效，块内一次性；与碎石共用模板占位但渲染层独立）
+  MOUNT = 13,     -- 坐骑（动态实体，穿过石头和跳台）
+  STRESS = 14,    -- 压测实体（仅压测存档用，平时无参与者自动跳过）
+  HOUSE = 15,     -- 房子（纯背景，全场最前：坐骑也会穿过它，所以必须画在坐骑之上）
+  AVALANCHE = 16, -- 雪崩（全场 1 份，直挂 FrontRoot 最上层，压在房子之上）
 }
-M.RenderLayerCount = 15
+M.RenderLayerCount = 16
+
+-- ===== 雪崩（全场 1 份，直挂 FrontRoot 最上层，推进逻辑只在环境主控内）=====
+M.Avalanche = {
+  renderLayer = M.RenderLayers.AVALANCHE,
+  speed = 600,              -- 雪崩初始推进速度（px/s）：向右推进的起始速度
+  accel = 12,               -- 雪崩推进加速度（px/s²）：滑行中每秒增加的速度，越大越紧迫
+  startDistanceMeters = 80, -- 开局相对角色起点的初始落后距离（米）
+  warnDistanceMeters = 60,  -- 雪崩警告出现距离（米）：雪崩离角色多少米以内显示警告图标
+  pollInterval = 0.1,       -- 接近警告事件刷新间隔（秒）：避免每帧跨沙箱通知 UI
+  catchOffsetPx = 0,        -- 吞没判定偏移（px）：正值更早判定追上，负值更宽容（对齐画面雪浪前沿用）
+  width = 600,              -- 模板宽（px）
+  height = 900,             -- 模板高（px）
+  offsetY = 0,              -- 垂直偏移（px）：相对雪崩前沿地表高度 h(avalancheX) 的上下微调
+}
 
 M.Entities = {
   Ramp = {
@@ -660,7 +708,8 @@ M.Entities = {
     -- 路牌常驻生成（不打概率）：模板索引来自 M.Templates.SignArt，美术未交付时真机开局会在 CtlBake 报错
     visual = { kind = 'ctl', frames = { M.Templates.SignArt }, fps = 0, loop = false },
   },
-  -- 房子：纯背景（不挡角色也不挡坐骑，两者穿过去），画面最前（排在坐骑之后建池）。
+  -- 房子：纯背景（不挡角色也不挡坐骑，两者穿过去），画面最前（排在坐骑之后建池）；
+  -- 碰撞只做一次性触发事件（撞上后按 sledChance 概率获得雪橇车，已持有雪橇车时不判定）。
   -- 控件不在地形块里：块容器在编辑器里排在角色/坐骑之下、层级改不了，
   -- 所以房子控件由 FrontRoot 的「前置静态池」直接建在 FrontRoot 下（见 渲染编排.md §一·五）。
   -- 生成方向：房子**最先决策**（第 1 批）—— 它先挑一块缓坡空地，后面的石头/跳台/金币再来躲开它；
@@ -675,11 +724,12 @@ M.Entities = {
     spawnChance = 0.06,                                                                  -- 投放概率：本块 6% 概率尝试出房子（还要过缓坡 + 避开路牌两道关）
     clearRadius = 500,                                                                   -- 清净半径（px）：石头/跳台/金币都要离房子中心 ≥ 这个距离（房子第 1 批先决策，它们负责避让）
     maxSlopeDeg = 14,                                                                    -- 缓坡阈值（度）：房基任一点超过它就不出（与地形块的缓坡段口径一致）
-    width = 420,                                                                         -- 模板根容器宽（px），也是房基采样宽度
-    height = 340,                                                                        -- 模板根容器高（px）
+    width = 420,                                                                         -- 模板根容器宽（px），也是房基采样宽度和碰撞箱宽
+    height = 340,                                                                        -- 模板根容器高（px），也是碰撞箱高
     sinkPx = 60,                                                                         -- 埋深（px）：房子世界竖直摆放，靠下沉盖住 14° 坡上房基一头翘起的高度差（约 52px）
     safeX = 500,                                                                         -- 出生点前多少 px 内不生成房子
     seed = 41,                                                                           -- 坐标哈希盐：改它 = 换一批房子位置
+    sledChance = 0.5,                                                                    -- 撞木屋掉落雪橇车的概率（0~1）：仅在当前没有雪橇车时掷一次
     visual = { kind = 'ctl', frames = { M.Templates.HouseArt }, fps = 0, loop = false }, -- 单帧控件模板（美术手动摆放；房子不做像素拟合）
   },
   -- 压力测试实体：同一份脚本可挂 N 个容器（各自容器名 Mgr_Stress1..N），用于测"最多同时承载多少种实体"。
@@ -844,6 +894,7 @@ function M.SetScene(sceneName)
   M.Entities.Sign.visual.frames[1] = tpl.SignArt
   M.Entities.House.visual.frames[1] = tpl.HouseArt
   M.Entities.Cloud.visual.frames[1] = tpl.CloudArt
+  M.Mounts.Sled.visual.frames[1] = tpl.SledArt
   M.Entities.RockFx.visual.frames = { tpl.RockFx1, tpl.RockFx2, tpl.RockFx3, tpl.RockFx4, tpl.RockFx5 }
   M.Entities.SignFx.visual.frames = { tpl.SignFx1, tpl.SignFx2, tpl.SignFx3, tpl.SignFx4, tpl.SignFx5 }
 end

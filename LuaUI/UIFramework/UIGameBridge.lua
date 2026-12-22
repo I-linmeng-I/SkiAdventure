@@ -107,8 +107,8 @@ function M.new(deps)
     end
 
     function bridge.getScore()
-        local score, multiplier = gameCall('GetRewardState')
-        return score or 0, multiplier or 1
+        local score, multiplier, coins = gameCall('GetRewardState')
+        return score or 0, multiplier or 1, coins or 0
     end
 
     function bridge.getClock()

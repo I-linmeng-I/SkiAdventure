@@ -593,6 +593,47 @@ const penguinArtTemplate = makeNode({
   }
 })
 
+// 雪崩占位模板：根容器 600×900（= WorldConfig.Avalanche.width/height），pivot 居中；
+// 使用真机同一个模板索引 1073744816，方便在模拟器里直接看到雪浪推进与层级。
+const AVALANCHE_ART_TEMPLATE = 1073744816
+const avalancheArtTemplate = makeNode({
+  id: 'n_avalanche',
+  kind: 'container',
+  name: '占位雪崩',
+  guid: AVALANCHE_ART_TEMPLATE,
+  giaInfoIndex: 205,
+  layout: center(600, 900),
+  children: [
+    imageRectNode('n_avalanche_body', '雪浪主体', 1073744817, 206, {
+      w: 560,
+      h: 900,
+      x: -20,
+      y: 0,
+      color: 0xe6e8f6ff
+    }),
+    imageRectNode('n_avalanche_crest', '雪浪前沿', 1073744818, 207, {
+      w: 70,
+      h: 900,
+      x: 265,
+      y: 0,
+      color: 0xffffffff
+    }),
+    imageRectNode('n_avalanche_shade', '雪浪阴影', 1073744823, 208, {
+      w: 360,
+      h: 900,
+      x: -120,
+      y: 0,
+      color: 0x9984aab7
+    })
+  ],
+  fields: {
+    isolateNavigation: false,
+    disableKeyEventPassthrough: false,
+    disableCursorEventPassthrough: false,
+    showCursor: false
+  }
+})
+
 // 木屋占位模板：根容器 420×340（= WorldConfig.Entities.House.width/height），pivot 居中；
 // 房身画在中心下方、房顶在中心上方，底边 = 模板底边（运行时再按 sinkPx 沉进雪里 60px）。
 // 只写进模拟器存档：真机模板由美术在编辑器里建好后填 M.Templates.HouseArt。
@@ -682,6 +723,41 @@ const cloudArtTemplate = makeNode({
     showCursor: false
   }
 })
+
+// 雪橇车占位模板：根容器 124×64（= WorldConfig.Mounts.Sled.boxW/boxH），pivot 居中；底边贴角色脚底。
+// 只写进模拟器存档：真机模板由美术在编辑器里建好后填四张场景表的 SledArt。
+const SLED_ART_TEMPLATE = 1073742040
+const sledArtTemplate = makeNode({
+  id: 'n75',
+  kind: 'container',
+  name: '雪橇车模板',
+  guid: SLED_ART_TEMPLATE,
+  giaInfoIndex: 130,
+  layout: center(124, 64),
+  children: [
+    imageRectNode('n76', '雪橇车身', 1073742041, 131, {
+      w: 100,
+      h: 20,
+      x: 0,
+      y: -16,
+      color: 0xffb06a3a
+    }),
+    imageRectNode('n77', '雪橇滑板', 1073742042, 132, {
+      w: 124,
+      h: 8,
+      x: 0,
+      y: -28,
+      color: 0xff4a4a55
+    })
+  ],
+  fields: {
+    isolateNavigation: false,
+    disableKeyEventPassthrough: false,
+    disableCursorEventPassthrough: false,
+    showCursor: false
+  }
+})
+
 // ===== 石头破碎 / 撞路牌：控件帧序列的测试模板（5 帧，每帧同一组同名图片控件）=====
 // 真机模板索引已按石头破碎交付的 5 个真实模板填写；signfx 当前共用这 5 个模板占位（独立配置槽位）。
 // 真实美术按帧在编辑器里摆；这里给模拟器一组占位，用来验证「开局读控件 → 换帧只改变换」。
@@ -911,6 +987,43 @@ const uiHudTpl = uiScreenTemplate('tpl_ui_hud', 'ScreenHUDContainer', [
     y: 390,
     label: '暂停',
     bgColor: 0xcc2c3e50
+  }),
+  makeNode({
+    id: 'tpl_hud_avalanche_warn',
+    kind: 'container',
+    name: 'AvalancheWarn',
+    guid: nextUiGuid(),
+    giaInfoIndex: nextUiGia(),
+    layout: { anchorMin: [0.5, 0.5], anchorMax: [0.5, 0.5], size: [96, 96], offset: [-700, 360] },
+    children: [
+      uiLabelNode('tpl_hud_warn_txt', 'WarnText', {
+        w: 96,
+        h: 96,
+        text: '!',
+        fontSize: 54,
+        fontColor: 0xffffffff
+      }),
+      imageRectNode('tpl_hud_warn_bg', 'WarnBg', nextUiGuid(), nextUiGia(), {
+        w: 96,
+        h: 96,
+        color: 0xe6e74c3c
+      })
+    ],
+    fields: {
+      isolateNavigation: false,
+      disableKeyEventPassthrough: false,
+      disableCursorEventPassthrough: false,
+      showCursor: false
+    }
+  }),
+  uiLabelNode('tpl_hud_coin_txt', 'CoinText', {
+    w: 220,
+    h: 56,
+    x: -660,
+    y: -380,
+    text: '0',
+    fontSize: 42,
+    fontColor: 0xffffd54f
   })
 ])
 
@@ -1050,6 +1163,8 @@ const clientTemplates = [
   penguinArtTemplate,
   houseArtTemplate,
   cloudArtTemplate,
+  sledArtTemplate,
+  avalancheArtTemplate,
   ...rockFxTemplates,
   uiHomeTpl.node,
   uiShopTpl.node,
@@ -1116,6 +1231,7 @@ function patchWorldConfigForDemo(src) {
   }
   out = swap(out, 'M.Templates.HouseArt', String(HOUSE_ART_TEMPLATE), '把木屋模板切换到占位木屋')
   out = swap(out, 'M.Templates.CloudArt', String(CLOUD_ART_TEMPLATE), '把云模板切换到占位云')
+  out = swap(out, 'M.Templates.SledArt', String(SLED_ART_TEMPLATE), '把雪橇车模板切换到占位雪橇车')
   // 验房子画面用：
   //   HOUSE_CHANCE=1  只在存档快照里把投放概率拉满（仓库配置不动），跑完重新生成即可恢复
   //   HOUSE_FORCE=1   再放松缓坡 / 清净半径，保证开局几屏内一定看得到一栋（只用于看画面与层级）
@@ -1126,6 +1242,16 @@ function patchWorldConfigForDemo(src) {
       `$1spawnChance = ${houseChance}`
     )
     if (next === out) throw new Error('模拟器存档：未能调整房子投放概率')
+    out = next
+  }
+  // 验撞木屋掉落雪橇车用：SLED_CHANCE=1 只在存档快照里把掉落概率拉满（仓库配置不动）
+  const sledChance = Number(process.env.SLED_CHANCE || NaN)
+  if (Number.isFinite(sledChance)) {
+    const next = out.replace(
+      /(House\s*=\s*\{[\s\S]*?)sledChance\s*=\s*[\d.]+/,
+      `$1sledChance = ${sledChance}`
+    )
+    if (next === out) throw new Error('模拟器存档：未能调整木屋雪橇车掉落概率')
     out = next
   }
   if (process.env.HOUSE_FORCE === '1') {
@@ -1219,7 +1345,7 @@ if (STRESS_N > 0)
 console.log(
   `  手动摆放模板：石头 → ${ROCK_ART_TEMPLATE}，跳台 → ${RAMP_ART_TEMPLATE}，金币 → ${COIN_ART_TEMPLATE}，` +
     `里程路牌 → ${SIGN_ART_TEMPLATE}，占位树A/B → ${TREE_A_TEMPLATE}/${TREE_B_TEMPLATE}，` +
-    `企鹅 → ${PENGUIN_ART_TEMPLATE}，占位木屋 → ${HOUSE_ART_TEMPLATE}，` +
+    `企鹅 → ${PENGUIN_ART_TEMPLATE}，占位木屋 → ${HOUSE_ART_TEMPLATE}，占位雪橇车 → ${SLED_ART_TEMPLATE}，` +
     `5 帧碎石/撞路牌占位模板 → ${ROCKFX_TEMPLATES.join('/')}`
 )
 console.log(

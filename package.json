@@ -13,6 +13,7 @@
     "anim:test": "node 工具/anim-test.mjs",
     "terrain:check": "node 工具/terrain-check.mjs",
     "house:check": "node 工具/house-check.mjs",
+    "mount:check": "node 工具/mount-check.mjs",
     "backup": "gsts open backup",
     "sim": "npx --yes beyond-simulator-web@0.7.1 --workspace LuaUI/sim-workspace --host 127.0.0.1 --port 4400"
   },

@@ -15,9 +15,9 @@ local M = {}
 --   ScreenLoader 内容根：加载覆盖层（初始加载与死亡重载共用）；退出动画接口见 ScreenLoader.lua
 --     的 OnOpen / OnReady，动画播完由脚本通知 UIRoot 销毁本次内容根。
 M.Templates = {
-  ScreenHome = 1073744742,       -- 开始页界面模板（美术接口：StartButton + 可选标题装饰）
+  ScreenHome = 1073744836,       -- 开始页界面模板（美术接口：StartButton + 可选标题装饰）
   ScreenShop = 1073744742,       -- 商店页界面模板
-  ScreenHUD = 1073744742,        -- HUD 界面模板
+  ScreenHUD = 1073744846,        -- HUD 界面模板
   ScreenPause = 1073744742,      -- 暂停页界面模板
   ScreenSettings = 1073744742,   -- 设置页界面模板
   ScreenLoader = 1073744742,     -- 全局加载层界面模板（初始加载 / 死亡重载共用）
@@ -52,8 +52,14 @@ M.Screens = {
     script = 'UIScreens/ScreenHUD',
     kind = 'primary',
     blocksGameInput = false,
+    pollInterval = 0.1, -- HUD 只读刷新间隔（秒）：稳态 0 写/帧，变化时才写控件
     Buttons = {
       { name = 'PauseButton', template = 0 },
+    },
+    -- 非按钮子控件名表：逻辑脚本只读这张表，美术改控件名只需改这里
+    Controls = {
+      avalancheWarn = 'AvalancheWarn', -- 雪崩警告图标
+      coinText = 'CoinText',           -- 本局金币数量文本
     },
   },
   ScreenPause = {
