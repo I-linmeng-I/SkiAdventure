@@ -2,7 +2,8 @@
 -- 契约见 TerrainChunk.lua：产出函数必须是裸全局函数（Invoke 按函数名查找）。
 -- 一个管理器注册两个池：A 池只建 visual、B 池只建 visual2，每池 maxPerChunk 个槽位。
 -- 两个池共用同一套分层抖动生成；每个候选点用哈希决定进 A 池还是 B 池（各 50%）。
--- 树高固定；一高一低只靠纵向位置浮动（offsetY），不做缩放。
+-- 每棵树按世界坐标哈希在 scaleMin~scaleMax 间随机缩放（同一位置回绕/重开尺寸稳定）；
+-- 纵向位置按缩放补偿，保持树干底部埋深一致；另保留上下浮动（offsetY）。
 -- 允许重叠；除陡坡外不设间距 / 避让 / 出生点保护。
 
 local W = require('WorldConfig')
@@ -82,9 +83,12 @@ local function produceFor(x0, x1, quota, isA)
                 -- 相邻有效候选点交替上浮 / 下沉；基准埋深 > 浮动幅度 ⇒ 最高的一棵也不露根
                 local delta = W.Hash(x0 + valid * 7919, E.seed + 202) * E.floatPx
                 if valid % 2 == 0 then delta = -delta end
+                -- 按世界坐标哈希定缩放（同一位置尺寸稳定）；offsetY 按缩放补偿，保持树底埋深一致
+                local scale = E.scaleMin + W.Hash(x, E.seed + 303) * (E.scaleMax - E.scaleMin)
                 out[#out + 1] = {
                     worldX = x,
-                    offsetY = E.height * 0.5 - E.sinkPx + delta,
+                    offsetY = E.height * scale * 0.5 - E.sinkPx + delta,
+                    scale = scale,
                 }
             end
         end
