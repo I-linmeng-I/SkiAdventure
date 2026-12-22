@@ -38,6 +38,8 @@ function OnInit()
     front:Invoke('RegisterEntityManager', script, CONFIG_B)
 end
 
+function SetRunSeed(seed) W.SetRunSeed(seed) end
+
 -- 候选点及左右树宽边缘都不超过陡坡阈值才算可种
 local function slopeOk(x)
     local halfW = E.width * 0.5

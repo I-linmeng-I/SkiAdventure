@@ -38,6 +38,12 @@ local function cloneTarget(list)
     return out
 end
 
+local function cloneStack(stack)
+    local out = {}
+    for i = 1, #stack do out[i] = { id = stack[i].id } end
+    return out
+end
+
 function M.new(bridge, getScreen, screenConfig, loaderDef)
     local nav = {
         bridge = bridge,
@@ -58,16 +64,6 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
         near = nil,
         lastGameEvent = nil,
     }
-
-    local function findOnStack(id)
-        for i = #nav.stack, 1, -1 do
-            if nav.stack[i].id == id then return i end
-        end
-    end
-
-    local function isOnStack(id)
-        return findOnStack(id) ~= nil
-    end
 
     local function invoke(handle, name, ...)
         if handle ~= nil and handle.Invoke ~= nil then
@@ -110,6 +106,7 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
         if rt == nil then return end
         if keepContent then
             invoke(rt.handle, 'OnSuspend')
+            if rt.content ~= nil then rt.content:SetActive(false) end
         else
             invoke(rt.handle, 'OnClose')
             rt.open = false
@@ -121,6 +118,8 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
         local rt = nav.getScreen(entry.id)
         if rt == nil then return end
         if rt.content == nil then createContent(entry) end
+        rt.content:SetActive(true)
+        rt.open = true
         local p = params or {}
         p.rootHandle = nav.rootHandle
         p.content = rt.content
@@ -131,6 +130,7 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
         local rt = nav.getScreen(entry.id)
         if rt == nil then return end
         if rt.content == nil then createContent(entry) end
+        rt.content:SetActive(true)
         invoke(rt.handle, 'OnResume', rt.content)
     end
 
@@ -145,25 +145,6 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
             -- 遮罩是 CursorEventArea 控件（不是按钮，没有 interactable 字段）：
             -- raycastTarget 决定它是否吃光标事件，吃到就不再穿透到下面的游戏输入层。
             blocker.raycastTarget = on
-        end
-    end
-
-    local function activateTop(previous)
-        -- 宿主常驻；被盖住的底层内容根只停用，不销毁。
-        for i = 1, #nav.stack do
-            local rt = nav.getScreen(nav.stack[i].id)
-            if rt ~= nil and rt.content ~= nil then
-                rt.content:SetActive(i == #nav.stack)
-            end
-        end
-        setBlocker(true)
-        local top = nav.stack[#nav.stack]
-        if top == nil then return end
-        if previous == nil or previous.id ~= top.id then
-            local rt = nav.getScreen(top.id)
-            if rt ~= nil and rt.open then
-                invoke(rt.handle, 'OnResume', rt.content)
-            end
         end
     end
 
@@ -207,34 +188,38 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
 
     local function applyOpen(targets, params, mode)
         local old = nav.stack
-        local newStack = cloneTarget(targets)
+        local oldTop = old[#old]
+        local newStack
 
         if mode == 'push' then
-            newStack = cloneTarget(old)
+            newStack = cloneStack(old)
             for i = 1, #targets do newStack[#newStack + 1] = { id = targets[i] } end
         elseif mode == 'pop' then
-            newStack = cloneTarget(old)
+            newStack = cloneStack(old)
             if #newStack <= 1 then
                 error('UI 出栈失败: 栈深不足，当前栈深=' .. tostring(#newStack))
             end
             newStack[#newStack] = nil
+        else
+            newStack = cloneTarget(targets)
         end
 
-        -- 主界面切换：旧主界面关闭并销毁内容根，新主界面创建内容根。
-        -- 次级菜单 push/pop：只关闭或销毁菜单自己，底层主界面不销毁。
+        local newTop = newStack[#newStack]
         local keep = {}
         for i = 1, #newStack do keep[newStack[i].id] = true end
-        local closed = {}
+
+        -- 离开新栈的所有旧界面（无论主界面还是次级菜单）一律关闭并销毁内容根；
+        -- 仍留在新栈里但不再是栈顶的旧栈顶界面（被次级菜单压住的主界面）只挂起并停用，保留内容根。
+        local handled = {}
         for i = #old, 1, -1 do
             local entry = old[i]
-            if not keep[entry.id] and not closed[entry.id] then
-                closed[entry.id] = true
-                local cfg = nav.config[entry.id]
-                local keepContent = cfg ~= nil and cfg.kind == 'modal'
-                if cfg ~= nil and cfg.kind == 'primary' and mode ~= 'replace' then
-                    keepContent = true
+            if not handled[entry.id] then
+                handled[entry.id] = true
+                if not keep[entry.id] then
+                    closeEntry(entry, false)
+                elseif oldTop ~= nil and entry.id == oldTop.id and (newTop == nil or newTop.id ~= entry.id) then
+                    closeEntry(entry, true)
                 end
-                closeEntry(entry, keepContent)
             end
         end
 
@@ -248,16 +233,15 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
             end
         end
 
-        local top = newStack[#newStack]
-        if top ~= nil then
-            local rt = nav.getScreen(top.id)
+        if newTop ~= nil then
+            local rt = nav.getScreen(newTop.id)
             if rt ~= nil and not rt.open then
-                openEntry(top, params)
+                openEntry(newTop, params)
             else
-                resumeEntry(top)
+                resumeEntry(newTop)
             end
         end
-        setBlocker(top ~= nil)
+        setBlocker(newTop ~= nil)
     end
 
     local function processNavigation(entry)
@@ -274,6 +258,8 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
             nav.runStarted = true
             applyOpen({ 'ScreenHUD' }, params, 'replace')
         elseif intent.action == 'pause' then
+            local top = nav.stack[#nav.stack]
+            if top ~= nil and top.id == 'ScreenPause' then return end
             nav.paused = true
             callBridge('pause')
             applyOpen({ 'ScreenPause' }, params, 'push')
@@ -304,7 +290,9 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
             showLoader(params)
             callBridge('returnToHome')
             -- 结算界面尚未实现，局终暂时复用 Pause 占位页。
-            applyOpen({ 'ScreenPause' }, params, 'replace')
+            local catchParams = params or {}
+            catchParams.isGameOver = true
+            applyOpen({ 'ScreenPause' }, catchParams, 'replace')
             if nav.bridge ~= nil and nav.bridge.worldReady then
                 invoke(nav.rootHandle, 'LoaderReady')
             end

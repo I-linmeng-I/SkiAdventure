@@ -27,6 +27,8 @@ function OnInit()
     front:Invoke('RegisterEntityManager', script, CONFIG)
 end
 
+function SetRunSeed(seed) W.SetRunSeed(seed) end
+
 -- 不随地形生成，只由碰撞回调触发（产出恒为空表）
 function Produce(x0, x1, summary, quota)
     return {}

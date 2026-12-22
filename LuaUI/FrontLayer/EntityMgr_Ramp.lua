@@ -31,6 +31,8 @@ function OnInit()
     front:Invoke('RegisterEntityManager', script, CONFIG)
 end
 
+function SetRunSeed(seed) W.SetRunSeed(seed) end
+
 -- 与已决定石头的间距：中心距 ≥ rockMinGap（石头前后都算）
 local function clearOfRocks(x, rec)
     if rec == nil then return true end

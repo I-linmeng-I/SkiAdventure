@@ -777,6 +777,12 @@ function M.NextRunSeed()
   return M.RunSeed
 end
 
+-- 同步局种子（供地形块与各实体管理器沙箱接收 FrontRoot 广播的同一局种子）
+function M.SetRunSeed(seed)
+  M.RunSeed = seed
+  resetTerrainCache()
+end
+
 -- 带局种子的哈希：只给「每局应当不同的实体摆放」用，地形高度仍用 M.Hash。
 function M.RunHash(x, salt)
   return M.Hash(x, (salt or 1) + M.RunSeed * 0.0173)

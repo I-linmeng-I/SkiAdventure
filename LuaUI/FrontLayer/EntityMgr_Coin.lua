@@ -40,6 +40,8 @@ function OnInit()
     front:Invoke('RegisterEntityManager', script, CONFIG)
 end
 
+function SetRunSeed(seed) W.SetRunSeed(seed) end
+
 -- 贴地高度：0.5 = 外观底面正好落在地表线上（地形块会按每颗自己的 x 查高度）
 local function groundOffset()
     return E.height * E.groundRatio

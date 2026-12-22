@@ -33,6 +33,8 @@ function OnInit()
     front:Invoke('RegisterEntityManager', script, CONFIG)
 end
 
+function SetRunSeed(seed) W.SetRunSeed(seed) end
+
 -- 产出（自产清单）：位置全部来自 W.HouseSlots，返回空表 = 这段地形不出房子
 -- 入参 quota = 环境容器给的本次剩余名额；房子是第一批，此时别的实体都还没决策（不用看 placed）
 function Produce(x0, x1, summary, quota)

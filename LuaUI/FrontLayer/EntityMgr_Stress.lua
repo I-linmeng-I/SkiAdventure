@@ -43,6 +43,8 @@ function OnInit()
     front:Invoke('RegisterEntityManager', script, c)
 end
 
+function SetRunSeed(seed) W.SetRunSeed(seed) end
+
 -- 产出（自产清单）：一次调用里完成"要不要出、摆在哪"（本品种每块最多 1 个）
 function Produce(x0, x1, summary, quota)
     if quota <= 0 then return {} end

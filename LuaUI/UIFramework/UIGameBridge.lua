@@ -21,15 +21,18 @@ function M.new(deps)
     end
 
     local function applyFreeze()
+        local handle = bridge.deps.gameHandle
+        if handle == nil or handle.Invoke == nil then return end
         local shouldFreeze = not (bridge.runStarted and bridge.worldReady and bridge.fitDone and not bridge.paused)
         if bridge.lastFrozen ~= shouldFreeze then
             bridge.lastFrozen = shouldFreeze
-            gameCall('SetEnvFrozen', shouldFreeze)
+            handle:Invoke('SetEnvFrozen', shouldFreeze)
         end
     end
 
     function bridge.setGameHandle(handle)
         bridge.deps.gameHandle = handle
+        applyFreeze()
     end
 
     function bridge.startRun()
@@ -39,10 +42,9 @@ function M.new(deps)
         -- worldReady 不清：建池只在开局发生一次，之后不会再报，清了就永远等不回来。
         bridge.fitDone = false
         bridge.fitGeneration = bridge.runGen
-        gameCall('SetEnvFrozen', true)
+        applyFreeze()
         -- 局次必须传给游戏侧：地形块回填完成后用它上报，UI 才认得出是不是当前局。
         gameCall('ResetRunState', { runGen = bridge.runGen })
-        applyFreeze()
         return bridge.runGen
     end
 
@@ -56,7 +58,6 @@ function M.new(deps)
         -- worldReady 同样不清：世界建池只有一次，回主页后再开局不会再报。
         bridge.fitDone = false
         bridge.runGen = bridge.runGen + 1
-        gameCall('SetEnvFrozen', true)
         applyFreeze()
     end
 

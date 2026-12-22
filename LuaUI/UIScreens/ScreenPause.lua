@@ -7,6 +7,11 @@ screen.state[1].handler = function() screen.submit(1) end
 screen.state[2].handler = function() screen.submit(2) end
 screen.state[3].handler = function() screen.submit(3) end
 
+screen.onOpen = function(params)
+    -- 局终复用暂停占位页时禁用「继续游戏」，避免栈深为 1 时误点出栈。
+    screen.state[1].enabled = not (params and params.isGameOver == true)
+end
+
 function OnInit()
     -- 反向登记给 UIRoot：父容器脚本的 OnInit 早于本脚本，那时它主动取本句柄会拿到 nil。
     script.object.parent:GetScripts()[1]:Invoke('RegisterScreen', 'ScreenPause', script)

@@ -1070,6 +1070,12 @@ function OnAllPoolsReady()
     end
 end
 
+-- 同步本局随机种子并清地形缓存（与 FrontRoot 保持同一条地形高度曲线）
+function SetRunSeed(seed)
+    W.SetRunSeed(seed)
+    nextSummary, prepStage = nil, nil
+end
+
 -- 一局重置：首屏回填要重新上报，旧局未完成的回填不再上报
 -- runGen 是 UI 分配的局次，本块记下来，回填完成后原样上报（UI 只认当前局次的上报）
 function ResetFitProgress(runGen)

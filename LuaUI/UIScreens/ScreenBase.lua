@@ -60,9 +60,9 @@ function M.new(def)
             screen.content = params.content
         end
         screen.open = true
+        if screen.onOpen ~= nil then screen.onOpen(params) end
         local target = screen.content or script.object
         Router.apply(screen, target, screen.state)
-        if screen.onOpen ~= nil then screen.onOpen(params) end
     end
 
     function screen.close()

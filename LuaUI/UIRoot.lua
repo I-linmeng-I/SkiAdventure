@@ -122,7 +122,10 @@ local function drainPendingOpen()
     pendingOpen = false
     root.setLoaderHandle({ object = screens.Loader.object, handle = screens.Loader.handle })
     root.request({ mode = 'replace', target = { 'ScreenHome' } })
-    root.showLoader(nil)
+    -- 若世界建池在开屏前已经完成，就不必再开加载层，避免错过唯一一次 ReportPoolReady。
+    if not (root.bridge ~= nil and root.bridge.worldReady) then
+        root.showLoader(nil)
+    end
 end
 
 function OnUpdate(dt)
@@ -156,21 +159,17 @@ end
 
 function PauseGame()
     if root == nil then return end
-    root.paused = true
-    if root.bridge ~= nil and root.bridge.pause ~= nil then root.bridge.pause() end
+    root.request({ action = 'pause' })
 end
 
 function ResumeGame()
     if root == nil then return end
-    root.paused = false
-    if root.bridge ~= nil and root.bridge.resume ~= nil then root.bridge.resume() end
+    root.request({ action = 'resume' })
 end
 
 function ReturnToHome()
     if root == nil then return end
-    root.runOver = false
-    root.paused = false
-    if root.bridge ~= nil and root.bridge.returnToHome ~= nil then root.bridge.returnToHome() end
+    root.request({ action = 'home' })
 end
 
 -- 导航意图入口：界面只调用这里，不直接改栈。

@@ -946,12 +946,30 @@ local function startNextLayer()
   print('[FRONT] 渲染顺序表全部建池完成，等待 UI 门闩')
 end
 
+-- 把本局随机种子广播到 4 个地形块与全部已注册实体管理器，避免各独立 Lua 沙箱的地形曲线分叉。
+local function broadcastRunSeed(seed)
+  for i = 1, #chunks do
+    local c = chunks[i]
+    if c.fit == nil then c.fit = WC.GetScript(c.ctl, 'FrontLayer/TerrainChunk') end
+    if c.fit ~= nil then c.fit:Invoke('SetRunSeed', seed) end
+  end
+  local sent = {}
+  for i = 1, #registry do
+    local h = registry[i].handle
+    if h ~= nil and not sent[h] then
+      sent[h] = true
+      h:Invoke('SetRunSeed', seed)
+    end
+  end
+end
+
 -- 第一帧 OnUpdate 时所有子脚本 OnInit 均已结束：把静态/动态 EntityMgr 汇总进对应层桶
 local function finalizeRenderBuckets()
   for i = 1, #chunks do
     local c = chunks[i]
     if c.fit == nil then c.fit = WC.GetScript(c.ctl, 'FrontLayer/TerrainChunk') end
   end
+  broadcastRunSeed(WC.RunSeed)
   local seenStaticLayer = {}
   for i = 1, #registry do
     local cfg = registry[i].config
@@ -1356,9 +1374,9 @@ end
 
 -- 统一可传参初始化 / 重置一局状态（后续供全局游戏初始化与重开流程直接调用）
 function ResetRunState(params)
-  -- 换局种子：树 / 石头 / 房子 / 跳台 / 金币的摆放每局都要不一样（地形高度不受影响）。
-  WC.NextRunSeed()
-  WC.ResetTerrainCache()
+  -- 换局种子并广播到全部地形块与实体管理器（各自是独立沙箱，必须保持同一条地形曲线）。
+  local seed = WC.NextRunSeed()
+  broadcastRunSeed(seed)
   local p = params or {}
   scroll = p.startScroll or 0
   playerBody.worldX = scroll + chunkW * T.playerAnchorX
