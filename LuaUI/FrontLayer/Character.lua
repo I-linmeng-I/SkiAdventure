@@ -141,6 +141,20 @@ function OnPlayerInput(isPressed)
     pressed = not not isPressed
 end
 
+function ResetCharacter()
+    pressed = false
+    rotDeg = 0
+    flipAccum = 0
+    flipCount = 0
+    mountMask = 0
+    effectMask = 0
+    fallDeg = nil
+    script.object.localRotationZ = 0
+    updateBox()
+    refreshVisual()
+end
+
+
 -- 物理快照：零表分配多返回值（朝向, 坐骑掩码, 4 顶点）
 function QueryCharacterPhysics()
     return rotDeg, mountMask, p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y

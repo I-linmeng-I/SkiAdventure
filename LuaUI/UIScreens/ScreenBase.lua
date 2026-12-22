@@ -1,0 +1,64 @@
+-- 界面脚本基类（占位实现，只负责最小状态表和按钮路由）。
+-- 后续具体 UI 只需要替换 button 名称和 state 配置。
+local Router = require('UIFramework/UIButtonRouter')
+local State = require('UIFramework/UIState')
+
+local M = {}
+
+function M.new(def)
+    local screen = {
+        def = def,
+        id = def.id,
+        state = def.state or {},
+        open = false,
+        rootHandle = nil,
+        listener = nil,
+    }
+
+    function screen.submit(index)
+        if screen.rootHandle ~= nil then
+            screen.rootHandle:Invoke('OnScreenIntent', screen.id, index)
+        end
+    end
+
+    function screen.setRootHandle(handle, id)
+        screen.rootHandle = handle
+        screen.id = id
+    end
+
+    function screen.dispatchClick(index)
+        if not screen.open then return end
+        local handler = State.handlerAt(screen.state, index)
+        if handler ~= nil then
+            handler()
+            return
+        end
+        screen.submit(index)
+    end
+
+    function screen.openWith(params, rootHandle)
+        if rootHandle ~= nil then
+            screen.rootHandle = rootHandle
+        end
+        screen.open = true
+        Router.apply(screen, script.object, screen.state)
+        if screen.onOpen ~= nil then screen.onOpen(params) end
+    end
+
+
+    function screen.close()
+        Router.clear(screen, script.object)
+        screen.open = false
+        if screen.onClose ~= nil then screen.onClose() end
+    end
+
+    function screen.resume()
+        screen.open = true
+        Router.apply(screen, script.object, screen.state)
+        if screen.onResume ~= nil then screen.onResume() end
+    end
+
+    return screen
+end
+
+return M

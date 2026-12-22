@@ -158,7 +158,7 @@ local lastCharPoly = nil -- 角色本帧 4 顶点 OBB（供动态坐骑 SAT 复�
 -- 所有权在上一层容器 WorldRoot 的 GlobalRoot.lua：暂停与时间会被无数系统依赖或修改，不能关在环境容器里。
 -- 这里只做"每帧同步一次 + 对外转发"，冻结与计时的真相不在本脚本。
 local globalHandle = nil
-local gFrozen = true             -- 本帧冻结状态（开局冻结，建池报齐后由 ReportPoolReady 解冻）
+local gFrozen = true             -- 本帧冻结状态（开局冻结，UI 服务表是唯一解冻写者）
 local gTimerMin, gTimerMs = 0, 0 -- 本帧局内计时
 
 -- 上层全局脚本句柄：父容器上挂着 GlobalRoot，父脚本 OnInit 早于子脚本 ⇒ 取一次即可
@@ -939,9 +939,10 @@ local function startNextLayer()
         if c.fit == nil then c.fit = WC.GetScript(c.ctl, 'FrontLayer/TerrainChunk') end
         c.fit:Invoke('OnAllPoolsReady')
     end
-    callGlobal('SetFrozen', false) -- 解冻的真相在 GlobalRoot，本地只同步镜像
-    gFrozen = false
-    print('[FRONT] 渲染顺序表全部建池完成，自动解冻开始滑行')
+    -- 建池完成只通知 UI 根；冻结开关由 UI 服务表统一写，游戏侧不再自己解冻。
+    local ui = WC.GetScript(script.object.parent, 'UIRoot')
+    if ui ~= nil then ui:Invoke('ReportPoolReady', 'world', 0) end
+    print('[FRONT] 渲染顺序表全部建池完成，等待 UI 门闩')
 end
 
 -- 第一帧 OnUpdate 时所有子脚本 OnInit 均已结束：把静态/动态 EntityMgr 汇总进对应层桶
@@ -1327,6 +1328,15 @@ function SetEnvFrozen(flag)
     gFrozen = flag and true or false
 end
 
+function ClearPlayerInput()
+    jumpHold, jumpHoldT = false, 0
+    local input = script.object.parent and script.object.parent:GetChild('InputLayer') or nil
+    if input ~= nil then
+        local handle = WC.GetScript(input, 'FrontLayer/InputDispatcher')
+        if handle ~= nil then handle:Invoke('ClearPlayerInput') end
+    end
+end
+
 function PushTransientEvent(evtType, payload)
     transientEvents[#transientEvents + 1] = { type = evtType, data = payload }
 end
@@ -1373,6 +1383,8 @@ function ResetRunState(params)
     for i = 1, #chunks do
         chunks[i].x0 = scroll + (i - 2) * chunkW
         chunks[i].fitted = false
+        if chunks[i].fit == nil then chunks[i].fit = WC.GetScript(chunks[i].ctl, 'FrontLayer/TerrainChunk') end
+        if chunks[i].fit ~= nil then chunks[i].fit:Invoke('ResetFitProgress') end
     end
     for i = 1, #dynPools do
         local pool = dynPools[i]
@@ -1391,5 +1403,8 @@ function ResetRunState(params)
             slot.visual:SetVisible(false)
         end
     end
+    -- 重开时角色自己的旋转 / 空翻 / 按住输入一起复位；环境侧只负责发起复位。
+    local character = getCharacter()
+    if character ~= nil then character:Invoke('ResetCharacter') end
     ApplyReward('run_start')
 end

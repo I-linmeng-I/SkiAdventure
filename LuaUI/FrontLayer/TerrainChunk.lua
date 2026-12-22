@@ -76,6 +76,8 @@ local ready = false
 local pendingX0 = nil
 local fitStage = nil -- nil | 'cols' | 'ents'
 local fitX0, fitCursor = 0, 0
+local fitGen = 0
+local initialFit = false
 local summary = nil
 -- 待显形清单按「生成批次」各存一份：同一品种只属于一个批次（见各实体配置里的 batch），
 -- 每批各留一个游标 —— 后一批晚一帧才产出，共用游标会把「已经兑现过的那段 x」里新补的项静默丢掉。
@@ -640,6 +642,15 @@ local function finishFit()
     end
   end
   fitStage = nil
+  if initialFit then
+    initialFit = false
+    fitGen = fitGen + 1
+    local ui = script.object.parent and script.object.parent:GetChild('UIRoot') or nil
+    if ui ~= nil then
+      local handle = W.GetScript(ui, 'UIRoot')
+      if handle ~= nil then handle:Invoke('ReportFitDone', fitGen) end
+    end
+  end
   -- 本段没用到的冰层矩形隐藏
   for i = iceUsed + 1, iceCount do
     icePool[i]:SetVisible(false)
@@ -892,6 +903,7 @@ function Fit(x0)
   if ready then
     beginFit(x0)
   else
+    initialFit = true
     pendingX0 = x0
   end
 end
@@ -1031,8 +1043,14 @@ function OnAllPoolsReady()
   if pendingX0 ~= nil then
     local x0 = pendingX0
     pendingX0 = nil
+    initialFit = true
     beginFit(x0)
   end
+end
+
+-- 一局重置：首屏回填要重新上报，旧局未完成的回填不再上报
+function ResetFitProgress()
+  initialFit = true
 end
 
 function OnInit()
@@ -1057,6 +1075,7 @@ function OnInit()
   viewJobs, viewCursor = {}, 0
   buildStage = nil
   ready, pendingX0, fitStage = false, nil, nil
+  fitGen, initialFit = 0, false
   activeEntities, effects = {}, {}
   summary = nil
   pendingByBatch, cursorByBatch, batchDone = newBatchTables(false)
