@@ -215,7 +215,7 @@ local function normalize(e)
         mgrHandle = e.handle,
         cfg = cfg,
         source = cfg.visual, -- 外观来源（两态：pixel = 像素帧，ctl = 控件帧；见 技术文档/动画呈现.md 五）
-        ctlDef = nil,    -- 控件帧：FrontRoot 烘焙好的帧数据（整池共用一份）
+        ctlDef = nil,        -- 控件帧：FrontRoot 烘焙好的帧数据（整池共用一份）
         max = cfg.maxPerChunk,
         w = cfg.width,
         h = cfg.height,
@@ -223,12 +223,12 @@ local function normalize(e)
         duration = cfg.duration,
         hasCollider = cfg.hasCollider,
         oneShot = cfg.oneShot,
-        hitOnce = cfg.hitOnce,     -- 撞一次就失效但留在场上（路牌）
-        upright = cfg.upright,     -- 世界竖直摆放：不贴坡旋转（牌面高度恒定，地面滑行永远从下面过）
-        textPath = cfg.textPath,   -- 模板实体显形时要写一次文字的子控件路径
+        hitOnce = cfg.hitOnce,         -- 撞一次就失效但留在场上（路牌）
+        upright = cfg.upright,         -- 世界竖直摆放：不贴坡旋转（牌面高度恒定，地面滑行永远从下面过）
+        textPath = cfg.textPath,       -- 模板实体显形时要写一次文字的子控件路径
         isRamp = cfg.isRamp,
-        batch = cfg.batch or 1,    -- 生成批次：缺省第一批（房子=1，石头/告示板/树=2，跳台=3，金币=4）
-        frontLayer = cfg.frontLayer, -- 前置静态实体：控件不在块里，由 FrontRoot 的前置静态池持有并每帧摆位
+        batch = cfg.batch or 1,        -- 生成批次：缺省第一批（房子=1，石头/告示板/树=2，跳台=3，金币=4）
+        frontLayer = cfg.frontLayer,   -- 前置静态实体：控件不在块里，由 FrontRoot 的前置静态池持有并每帧摆位
         renderLayer = cfg.renderLayer, -- 全局渲染顺序表层号（由 FrontRoot 逐层放行建池）
         visual = {},
         views = {},
@@ -884,7 +884,7 @@ local function beginFit(x0)
     fitCursor = 0
     lastBatch = 0 -- 新一段回填：档位重新起算（首帧会把档位打出来）
     -- 冰层复位：隐藏上一段的全部冰层槽位，重新切分本段布局
-    bodyNext = 1 -- 雪身列随回填逐列覆盖（池不重建、不隐藏，与雪缘同逻辑）
+    bodyNext = 1  -- 雪身列随回填逐列覆盖（池不重建、不隐藏，与雪缘同逻辑）
     for i = 1, bodyCount + BODY_ARC_MAX_I do
         bodySurfY[i] = HeightAt(x0 + (i - 0.5) * SNOW_COL_W)
     end

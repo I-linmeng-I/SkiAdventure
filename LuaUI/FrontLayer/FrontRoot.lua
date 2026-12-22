@@ -29,7 +29,7 @@ local playerBody = { -- 角色运动体（与动态坐骑共用 stepBody）
   onRamp = false,
   supportNx = 0,
   supportNy = 1,
-  forceDeg = 0,   -- 合力方向（开局与角色 rotDeg=0 同源；stepBody 每帧覆写）
+  forceDeg = 0, -- 合力方向（开局与角色 rotDeg=0 同源；stepBody 每帧覆写）
   ignoreStatic = false,
 }
 local scroll = 0               -- 画布中心世界 x
@@ -303,7 +303,7 @@ local function pushSpeed(body, accel, boost, fallThreshold, dt)
 
   if accel ~= 0 and not (accel > 0 and sp >= fallThreshold) then
     local ns = sp + accel * dt
-    if ns < 0 then ns = 0 end     -- 最低速度 0：不做反向加速
+    if ns < 0 then ns = 0 end -- 最低速度 0：不做反向加速
     body.vx, body.vy = ux * ns, uy * ns
     sp = ns
   end
@@ -315,9 +315,9 @@ local function pushSpeed(body, accel, boost, fallThreshold, dt)
     sp = ns
   end
 
-  if sp > fallThreshold then                              -- 超速（坐骑失效 / 落台 / 落地继承 / 落地奖励）：按回落速率慢慢削回阈值
+  if sp > fallThreshold then                          -- 超速（坐骑失效 / 落台 / 落地继承 / 落地奖励）：按回落速率慢慢削回阈值
     local ns = sp - P.overSpeedFallRate * dt
-    if ns < fallThreshold then ns = fallThreshold end     -- 只收敛到阈值，不做任何截断
+    if ns < fallThreshold then ns = fallThreshold end -- 只收敛到阈值，不做任何截断
     body.vx, body.vy = ux * ns, uy * ns
   end
 end
@@ -373,7 +373,7 @@ local function stepBody(body, dt, motion, contact)
   elseif hitGround and body.vy <= 0 then
     if not prevGrounded then
       landed = true
-      landSpeed = math.sqrt(body.vx * body.vx + body.vy * body.vy)       -- 触地前速度：落地继承用
+      landSpeed = math.sqrt(body.vx * body.vx + body.vy * body.vy) -- 触地前速度：落地继承用
     end
     body.extraY, body.vy = 0, 0
     body.grounded, body.onRamp = true, false
@@ -392,7 +392,7 @@ local function stepBody(body, dt, motion, contact)
     if body.extraY <= 0 and body.vy <= 0 then
       if not prevGrounded then
         landed = true
-        landSpeed = math.sqrt(body.vx * body.vx + body.vy * body.vy)         -- 触地前速度：落地继承用
+        landSpeed = math.sqrt(body.vx * body.vx + body.vy * body.vy) -- 触地前速度：落地继承用
       end
       body.extraY, body.vy = 0, 0
       body.grounded = true
@@ -420,7 +420,7 @@ local function stepPlayerPhysics(dt)
   local rotDeg, mountMask, p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y =
       ch.Invoke(ch, 'QueryCharacterPhysics')
   lastCharPoly = { p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y }
-  charMountMask = mountMask   -- 骑乘对账用：角色此刻骑着哪几种坐骑
+  charMountMask = mountMask -- 骑乘对账用：角色此刻骑着哪几种坐骑
 
   -- ② 活跃块 SAT：着地 / 跳台 / 支撑力方向 / 跳台面抬升
   local c = findChunk(px)
@@ -583,7 +583,7 @@ end
 local function recycleDynSlot(pool, slot, reason)
   slot.active = false
   slot.visual:SetVisible(false)
-  if slot.collider ~= nil then slot.collider:SetVisible(false) end   -- 无碰撞箱的品种没有碰撞槽
+  if slot.collider ~= nil then slot.collider:SetVisible(false) end -- 无碰撞箱的品种没有碰撞槽
   if reason == '被骑乘' then
     -- 被角色骑走：同一份坐骑换了个宿主，仍在场 ⇒ 不还名额，只把这份标记成"骑乘态"
     mountRidden[pool.id] = 1
@@ -626,7 +626,7 @@ local function activateDynSlot(pool, spawnX)
   b.ignoreStatic = true
 
   slot.active = true
-  ClaimEntity(pool.id)   -- 真正刷出 → 占一份名额
+  ClaimEntity(pool.id) -- 真正刷出 → 占一份名额
   local deg = SlopeDegAt(spawnX)
   local localX = spawnX - scroll
   local localY = HeightAt(spawnX) + b.extraY + slot.offsetY - groundY - playerBody.extraY + surfaceOffset
@@ -766,12 +766,12 @@ local function stepDynamicEntities(dt)
           else
             local localX = b.worldX - scroll
             local localY = HeightAt(b.worldX) + b.extraY + s.offsetY + baseY
-            local rotDeg = s.rotDeg             -- 渲染直接用自己朝向，不再另算贴坡角
+            local rotDeg = s.rotDeg -- 渲染直接用自己朝向，不再另算贴坡角
             s.cx, s.cy = localX, localY
             s.visual.anchoredPositionX = localX
             s.visual.anchoredPositionY = localY
             s.visual.localRotationZ = rotDeg
-            s.view:update(dt)             -- 控件帧单帧时第一行就返回（零写入）
+            s.view:update(dt) -- 控件帧单帧时第一行就返回（零写入）
             if s.collider ~= nil then
               s.collider.anchoredPositionX = localX
               s.collider.anchoredPositionY = localY
@@ -863,14 +863,14 @@ function PlaceFrontEntity(owner, id, worldX, offsetY)
         if not slot.active then
           slot.active, slot.owner = true, owner
           slot.worldX, slot.offsetY = worldX, offsetY
-          syncFrontSlot(pool, slot)           -- 当场定位再显形：避免显形后隔一帧才归位
+          syncFrontSlot(pool, slot) -- 当场定位再显形：避免显形后隔一帧才归位
           slot.visual:SetVisible(true)
           print(string.format('[FRONT] 前置实体摆放 %s x=%.0f y=%.0f（块 %s）', id,
             slot.visual.anchoredPositionX, slot.visual.anchoredPositionY, owner))
           return true
         end
       end
-      return false       -- 槽位用完：调用方退还名额（槽位数与全场上限同值，正常不会撞）
+      return false -- 槽位用完：调用方退还名额（槽位数与全场上限同值，正常不会撞）
     end
   end
   return false
@@ -917,7 +917,7 @@ local function startNextLayer()
     local bucket = renderBuckets[curLayer]
     if bucket ~= nil and #bucket > 0 then
       layerRemain = CHUNK_N
-      bakeCtlLayer(curLayer)       -- 控件帧动画在开建这一层之前烘一次（阅后即焚），之后全池共用
+      bakeCtlLayer(curLayer) -- 控件帧动画在开建这一层之前烘一次（阅后即焚），之后全池共用
       print(string.format('[FRONT] 渲染顺序表 → 启动第 %d 层（参与者 %d）', curLayer, #bucket))
       if curLayer == WC.RenderLayers.MOUNT then
         buildingDyn = true
@@ -1061,7 +1061,7 @@ end
 
 function OnUpdate(dt)
   playerBody.worldX = scroll + chunkW * T.playerAnchorX
-  syncGlobal()   -- 冻结与计时取自上层的 GlobalRoot
+  syncGlobal() -- 冻结与计时取自上层的 GlobalRoot
   if not renderStarted then
     finalizeRenderBuckets()
     renderStarted = true
@@ -1073,7 +1073,7 @@ function OnUpdate(dt)
   if buildingFront then
     stepBuildFrontPools()
   end
-  if gFrozen then   -- 冻结期间仍要定位 4 块并触发首次 Fit（建池与首填不能等解冻）
+  if gFrozen then -- 冻结期间仍要定位 4 块并触发首次 Fit（建池与首填不能等解冻）
     groundY = HeightAt(playerBody.worldX)
     slopeDeg = SlopeDegAt(playerBody.worldX)
     placeChunks()
@@ -1301,13 +1301,13 @@ end
 -- 按住：从起跳这一帧起叠一个递减的向上加速度（见 stepPlayerPhysics），松手即停
 function OnPlayerInput(isPressed)
   if not isPressed then
-    jumpHold = false     -- 松手：后面的上升段不再给推力
+    jumpHold = false -- 松手：后面的上升段不再给推力
     return
   end
   if gFrozen or not playerBody.grounded or jumpCd > 0 then return end
   jumpCd = P.jumpCooldown
   ApplyImpulse(0, P.jumpImpulseVy)
-  jumpHold, jumpHoldT = true, 0   -- 只有真正起跳这一下才开；空中松手重按不重开（防连点刷高度）
+  jumpHold, jumpHoldT = true, 0 -- 只有真正起跳这一下才开；空中松手重按不重开（防连点刷高度）
   playerBody.grounded, playerBody.onRamp = false, false
   playerBody.extraY = math.max(playerBody.extraY, P.groundLeaveTol + 2)
   print(string.format('[FRONT] 起跳 vx=%.0f vy+=%.0f（按住上限 +%.0f px/s²，%.2fs 衰竭到 0）', playerBody.vx,
@@ -1383,7 +1383,7 @@ function ResetRunState(params)
   tempAccels = {}
   tempImpulses = {}
   transientEvents = {}
-  entityCount = {}   -- 数量黑板整表清零：重开一局从 0 起算
+  entityCount = {} -- 数量黑板整表清零：重开一局从 0 起算
   mountRidden = {}
   countLogTimer = 0
   groundY = HeightAt(playerBody.worldX)

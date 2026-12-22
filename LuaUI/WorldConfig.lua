@@ -66,23 +66,23 @@ M.Scenes = {
       -- 板永远竖直向下（不旋转）：半透明渐变若沿切线倾斜，凹坑张开漏竖缝、凸坑重叠叠色。
       -- 顶边贴雪缘真实底边，底边按总法向厚度（雪缘 + 下沉 + 雪身）求地表真实等距曲线，
       -- 使平坡、陡坡、凸包与凹弯中垂直于雪面的渐变带厚度处处严格相等。
-      snowColWidth = 8,       -- 雪身列宽（水平步进 px）：与雪缘 colWidth 同值同采样，每块 200 列
+      snowColWidth = 8,        -- 雪身列宽（水平步进 px）：与雪缘 colWidth 同值同采样，每块 200 列
       snowWidthOverlap = 1.31, -- 雪身宽度 = 列宽 + 这个数（px）；贴图左右各 1px 透明，靠越界互相压住
-      snowSink = 0,           -- 雪身渐变起点相对雪缘底边再往下多少 px（竖直）
-      snowDepth = 400,        -- 雪身渐变厚度（px，垂直于雪面的真实法向厚度）
-      snowColor = 'FFFFFFFF', -- 雪身渐变图乘色
-      rimColor = 'FFFFFFFF',  -- 雪板顶色乘色（图本身是中性白，乘该色得到场景主色）
+      snowSink = 0,            -- 雪身渐变起点相对雪缘底边再往下多少 px（竖直）
+      snowDepth = 400,         -- 雪身渐变厚度（px，垂直于雪面的真实法向厚度）
+      snowColor = 'FFFFFFFF',  -- 雪身渐变图乘色
+      rimColor = 'FFFFFFFF',   -- 雪板顶色乘色（图本身是中性白，乘该色得到场景主色）
       -- 地形原型权重与坡度倍率（按场景生成地形；五个原型的键必须齐全，无兜底默认）
       protoWeights = { super_drop = 0.28, cruise = 0.26, crest_drop = 0.20, bowl = 0.14, shelf = 0.12 },
-      slopeScale = 1.0,       -- 生成坡度的整体倍率（1 = 不缩放；>1 更陡，<1 更缓）
-      spawnBatch = 16,        -- 建列池每帧批量（4 块并行）
-      entitySpawnBatch = 8,   -- 建实体池每帧批量
-      viewSpawnBatch = 24,    -- 建实体像素槽位每帧批量（每个实体池位 = 若干矩形子控件）
-      fitColBatch = 16,       -- 默认每帧回填列数兜底（16 列 = 64px 宽；仅主控未就绪时用）
-      fitMinBatch = 10,       -- 最低每帧回填列数（平时就是它，10 列 = 40px 宽，单帧几乎无毛刺）
-      fitMaxBatch = 120,      -- 最高每帧回填列数（余量不足 / 已进屏时的追赶档上限）
-      fitBootBatch = 80,      -- 启动期冻结状态首填批量（冻结期玩家看不到毛刺，尽快就绪）
-      fitLeadRatio = 0.5,     -- 目标提前量：屏幕右缘进入本块前（或本块露出过半前）即已完成大半，留出 0.5 块安全余量
+      slopeScale = 1.0,     -- 生成坡度的整体倍率（1 = 不缩放；>1 更陡，<1 更缓）
+      spawnBatch = 16,      -- 建列池每帧批量（4 块并行）
+      entitySpawnBatch = 8, -- 建实体池每帧批量
+      viewSpawnBatch = 24,  -- 建实体像素槽位每帧批量（每个实体池位 = 若干矩形子控件）
+      fitColBatch = 16,     -- 默认每帧回填列数兜底（16 列 = 64px 宽；仅主控未就绪时用）
+      fitMinBatch = 10,     -- 最低每帧回填列数（平时就是它，10 列 = 40px 宽，单帧几乎无毛刺）
+      fitMaxBatch = 120,    -- 最高每帧回填列数（余量不足 / 已进屏时的追赶档上限）
+      fitBootBatch = 80,    -- 启动期冻结状态首填批量（冻结期玩家看不到毛刺，尽快就绪）
+      fitLeadRatio = 0.5,   -- 目标提前量：屏幕右缘进入本块前（或本块露出过半前）即已完成大半，留出 0.5 块安全余量
       chunks = { 'TerrainChunk1', 'TerrainChunk2', 'TerrainChunk3', 'TerrainChunk4' },
       -- 每块地形一个冰层专用容器（与 chunks 一一对应，不挂脚本，排在 TerrainChunk 之后 = 画在块下面）：
       -- 跨块覆盖顺序由编辑器里容器的固定先后决定；块内层级（雪缘/实体）仍由全局渲染顺序表定建池先后。
@@ -322,34 +322,34 @@ M.Camera = {
 -- 没有最低速度、没有速度阻尼、没有硬直计时、没有二值摔倒判定。
 -- 没有硬性最高速度：*MaxSpeed* 系列都只是「超速回落阈值」，速度可以超过它，之后按回落速率降回。
 M.Physics = {
-  initVx = 360,            -- 开局初速（px/s）：一局开始时角色的水平速度
-  gravity = -1650,         -- 重力加速度（px/s²，向下为负）：只改速度的竖直分量
-  baseAccelX = 110,        -- 固有前进加速度（px/s²）：沿当前速度方向加长
-  baseMaxSpeedX = 620,     -- 超速回落阈值（px/s）：只是「超过它才开始按回落速率下降」的坎，不是硬上限
-  slopeBoost = 420,        -- 陡坡助推（px/s²）：按下坡倾角沿切线折算成额外前进加速度
-  turnDegPerSec = 540,     -- 每秒最大转角（度/秒）：限幅转向步长上限，偏差大就转得久
-  alignTolDeg = 6,         -- 「已对齐」角度门槛（度）：夹角小于它才算转正、才恢复加速
-  overSpeedFallRate = 900, -- 超速回落速率（px/s 每秒）：速度高于阈值时按此速率降回阈值，可以高于阈值
-  landingInheritScale = 1, -- 落地继承补正：把空中速度长度转成坡向速度的倍率
-  penaltyOnLand = 1,       -- 落地惩罚幅度：强度 = (1-对齐度) × 该值；1 = 头着地直接归零
-  penaltyOnRock = 0.55,    -- 撞石头固定惩罚强度：等效对齐度 0.45（姿态惩罚只属于落地）
-  rockTopContactDeg = 45,  -- 踩顶判定角（度）：接触法线与石头顶面法线夹角 ≤ 该值 = 踩在石头上（石头照常炸、不减速）；改小 = 更严格
-  rockBounceVx = 40,       -- 撞石头被坐骑挡伤瞬间的前冲速度（px/s）
-  rockBounceVy = 260,      -- 撞石头被坐骑挡伤瞬间的上弹速度（px/s）
-  wildSpeedRatio = 0.9,    -- 野生坐骑超速回落阈值 = 角色基础阈值 × 该系数
-  jumpImpulseVy = 760,     -- 起跳瞬间的向上速度（px/s）：点按那一跳靠它
-  jumpHoldAccel = 4000,    -- 按住跳跃第一帧额外向上的加速度（px/s²）：越大按得越猛、封顶越高
-  jumpHoldDecay = 9000,    -- 该加速度每秒衰减多少（px/s² 每秒）：4000/9000≈0.44 秒归零 ⇒ 按住最多再高这么多
+  initVx = 360,             -- 开局初速（px/s）：一局开始时角色的水平速度
+  gravity = -1650,          -- 重力加速度（px/s²，向下为负）：只改速度的竖直分量
+  baseAccelX = 110,         -- 固有前进加速度（px/s²）：沿当前速度方向加长
+  baseMaxSpeedX = 620,      -- 超速回落阈值（px/s）：只是「超过它才开始按回落速率下降」的坎，不是硬上限
+  slopeBoost = 420,         -- 陡坡助推（px/s²）：按下坡倾角沿切线折算成额外前进加速度
+  turnDegPerSec = 540,      -- 每秒最大转角（度/秒）：限幅转向步长上限，偏差大就转得久
+  alignTolDeg = 6,          -- 「已对齐」角度门槛（度）：夹角小于它才算转正、才恢复加速
+  overSpeedFallRate = 900,  -- 超速回落速率（px/s 每秒）：速度高于阈值时按此速率降回阈值，可以高于阈值
+  landingInheritScale = 1,  -- 落地继承补正：把空中速度长度转成坡向速度的倍率
+  penaltyOnLand = 1,        -- 落地惩罚幅度：强度 = (1-对齐度) × 该值；1 = 头着地直接归零
+  penaltyOnRock = 0.55,     -- 撞石头固定惩罚强度：等效对齐度 0.45（姿态惩罚只属于落地）
+  rockTopContactDeg = 45,   -- 踩顶判定角（度）：接触法线与石头顶面法线夹角 ≤ 该值 = 踩在石头上（石头照常炸、不减速）；改小 = 更严格
+  rockBounceVx = 40,        -- 撞石头被坐骑挡伤瞬间的前冲速度（px/s）
+  rockBounceVy = 260,       -- 撞石头被坐骑挡伤瞬间的上弹速度（px/s）
+  wildSpeedRatio = 0.9,     -- 野生坐骑超速回落阈值 = 角色基础阈值 × 该系数
+  jumpImpulseVy = 760,      -- 起跳瞬间的向上速度（px/s）：点按那一跳靠它
+  jumpHoldAccel = 4000,     -- 按住跳跃第一帧额外向上的加速度（px/s²）：越大按得越猛、封顶越高
+  jumpHoldDecay = 9000,     -- 该加速度每秒衰减多少（px/s² 每秒）：4000/9000≈0.44 秒归零 ⇒ 按住最多再高这么多
   landingBoostAccel = 1200, -- 落地后短时窗口内额外向前的加速度（px/s²）：与 overSpeedFallRate 同时生效，净变化 = 它 − overSpeedFallRate
-  landingBoostTime = 0.2,  -- 落地奖励窗口时长（秒）：窗口结束后只剩超速回落
-  jumpCooldown = 0.14,     -- 跳跃防连触冷却（秒）
-  flipSpeedDeg = 460,      -- 空中按住时的后空翻角速度（度/秒，逆时针）
-  groundEnterTol = 10,     -- 进入着地的滞回容差（px）
-  groundLeaveTol = 22,     -- 离开着地的滞回容差（px）
-  rampNormalBoost = 520,   -- 跳台板面额外向上推升加速度（px/s²）
-  rampLaunchVx = 110,      -- 滑离跳台末端时附带的小幅前冲速度（px/s）
-  rampLaunchMinVy = 460,   -- 滑离跳台末端时的保底向上起飞速度（px/s）
-  maxDt = 0.05,            -- 单帧最大步长钳制（防止切屏卡顿穿模）
+  landingBoostTime = 0.2,   -- 落地奖励窗口时长（秒）：窗口结束后只剩超速回落
+  jumpCooldown = 0.14,      -- 跳跃防连触冷却（秒）
+  flipSpeedDeg = 460,       -- 空中按住时的后空翻角速度（度/秒，逆时针）
+  groundEnterTol = 10,      -- 进入着地的滞回容差（px）
+  groundLeaveTol = 22,      -- 离开着地的滞回容差（px）
+  rampNormalBoost = 520,    -- 跳台板面额外向上推升加速度（px/s²）
+  rampLaunchVx = 110,       -- 滑离跳台末端时附带的小幅前冲速度（px/s）
+  rampLaunchMinVy = 460,    -- 滑离跳台末端时的保底向上起飞速度（px/s）
+  maxDt = 0.05,             -- 单帧最大步长钳制（防止切屏卡顿穿模）
 }
 
 -- ===== 坐骑层级表（位号从低位到高位排死，环境只取最靠前为 1 的最底层坐骑加成）=====
@@ -482,13 +482,13 @@ M.Entities = {
     minSpacing = 1200, -- 跳台之间的最小中心距（px）：同一段内、以及相邻段块缝两侧都算（见 RampSlots 的三段窗口）
     width = 170,
     height = 34,
-    tiltUpDeg = 24,        -- 相对地表的上扬倾角（度）
-    maxSlopeDeg = 20,      -- 陡坡阈值（度）：板面整块所在坡道下坡角超过它就不生成（24° 上扬 - 20° 坡 = 只剩 4° 世界仰角）
-    rockMinGap = 700,      -- 石头与跳台的最小中心距（px）：石头前、后都要留够，避免石头贴着跳台把金币生成搅乱
-    signMinGap = 700,      -- 路牌与跳台的最小中心距（px）：牌子前、后都要留够，块缝两侧也算（跳台在第三批避让）
-    seed = 11,             -- 坐标哈希盐：改它 = 换一批跳台位置（石头避让会自动跟随，不用同步改）
-    safeX = 300,           -- 出生点前多少 px 内不生成跳台（避免开局撞台）
-    batch = 3,             -- 生成批次：跳台在第三批（能看见房子与石头/告示板的已决定表）
+    tiltUpDeg = 24,   -- 相对地表的上扬倾角（度）
+    maxSlopeDeg = 20, -- 陡坡阈值（度）：板面整块所在坡道下坡角超过它就不生成（24° 上扬 - 20° 坡 = 只剩 4° 世界仰角）
+    rockMinGap = 700, -- 石头与跳台的最小中心距（px）：石头前、后都要留够，避免石头贴着跳台把金币生成搅乱
+    signMinGap = 700, -- 路牌与跳台的最小中心距（px）：牌子前、后都要留够，块缝两侧也算（跳台在第三批避让）
+    seed = 11,        -- 坐标哈希盐：改它 = 换一批跳台位置（石头避让会自动跟随，不用同步改）
+    safeX = 300,      -- 出生点前多少 px 内不生成跳台（避免开局撞台）
+    batch = 3,        -- 生成批次：跳台在第三批（能看见房子与石头/告示板的已决定表）
     -- 外观来源两态之一：控件帧（frames 一帧一个模板；单帧 = 静态模板）。见 技术文档/动画呈现.md 五。
     visual = { kind = 'ctl', frames = { M.Templates.RampArt }, fps = 0, loop = false },
   },
@@ -501,12 +501,12 @@ M.Entities = {
     minSpacing = 410,
     width = 64,
     height = 50,
-    seed = 21,             -- 坐标哈希盐：改它 = 换一批石头位置
-    safeX = 420,           -- 出生点前多少 px 内不生成石头
-    rampNudge = 40,        -- 被跳台挤开后向右顺延的兜底偏移（px）
-    sinkRatio = 0.45,      -- 垂直摆放比例：0.5 = 中心贴地表，越小埋得越深
+    seed = 21,        -- 坐标哈希盐：改它 = 换一批石头位置
+    safeX = 420,      -- 出生点前多少 px 内不生成石头
+    rampNudge = 40,   -- 被跳台挤开后向右顺延的兜底偏移（px）
+    sinkRatio = 0.45, -- 垂直摆放比例：0.5 = 中心贴地表，越小埋得越深
     visual = { kind = 'ctl', frames = { M.Templates.RockArt }, fps = 0, loop = false },
-    fallDeg = -90,         -- 撞石头后角色的惩罚旋转角（度，相对当前朝向；逆时针为正）：负 = 顺时针向前扑倒，正 = 逆时针向后仰倒；转到这个角再自己转回坡向；0 / 不写 = 只减速不摔
+    fallDeg = -90,    -- 撞石头后角色的惩罚旋转角（度，相对当前朝向；逆时针为正）：负 = 顺时针向前扑倒，正 = 逆时针向后仰倒；转到这个角再自己转回坡向；0 / 不写 = 只减速不摔
   },
   -- 树：一个实体管理器注册两个池，每个树种一个池（各 maxPerChunk 个槽位，共 8 个）。
   -- 两个池共用同一套分层抖动生成函数；每个候选点用哈希决定进 A 池还是 B 池（各 50%）。
@@ -516,17 +516,17 @@ M.Entities = {
     idA = 'tree_a',
     idB = 'tree_b',
     renderLayer = M.RenderLayers.TREE,
-    maxPerChunk = 4,   -- 每个池的槽位数：A 池 4 个、B 池 4 个，共 8 个
-    countMin = 1,      -- 每块最少几个候选点
-    countMax = 4,      -- 每块最多几个候选点：不能超过 maxPerChunk，否则某个池装不下
-    maxSlopeDeg = 30,  -- 陡坡阈值（度）：候选点及左右树宽边缘任一点超过它就不种
-    width = 120,       -- 树模板根容器宽（px）：两个树模板都用这个尺寸
-    height = 320,      -- 树模板根容器高（px）：缩放补偿与纵向浮动基准
-    scaleMin = 0.75,   -- 随机缩放下限（视觉大小，不影响碰撞：树无碰撞）
-    scaleMax = 1.15,   -- 随机缩放上限
-    sinkPx = 80,       -- 基准埋深（px）：树根埋进雪里多少；必须大于 floatPx，保证最高的一棵也不露根
-    floatPx = 40,      -- 上下浮动幅度（px）：相邻候选点交替上浮 / 下沉，形成一根高一根低
-    seed = 31,         -- 坐标哈希盐：改它 = 换一批树位置 / 分流 / 大小
+    maxPerChunk = 4,  -- 每个池的槽位数：A 池 4 个、B 池 4 个，共 8 个
+    countMin = 1,     -- 每块最少几个候选点
+    countMax = 4,     -- 每块最多几个候选点：不能超过 maxPerChunk，否则某个池装不下
+    maxSlopeDeg = 30, -- 陡坡阈值（度）：候选点及左右树宽边缘任一点超过它就不种
+    width = 120,      -- 树模板根容器宽（px）：两个树模板都用这个尺寸
+    height = 320,     -- 树模板根容器高（px）：缩放补偿与纵向浮动基准
+    scaleMin = 0.75,  -- 随机缩放下限（视觉大小，不影响碰撞：树无碰撞）
+    scaleMax = 1.15,  -- 随机缩放上限
+    sinkPx = 80,      -- 基准埋深（px）：树根埋进雪里多少；必须大于 floatPx，保证最高的一棵也不露根
+    floatPx = 40,     -- 上下浮动幅度（px）：相邻候选点交替上浮 / 下沉，形成一根高一根低
+    seed = 31,        -- 坐标哈希盐：改它 = 换一批树位置 / 分流 / 大小
     visual = { kind = 'ctl', frames = { M.Templates.TreeArtA }, fps = 0, loop = false },
     visual2 = { kind = 'ctl', frames = { M.Templates.TreeArtB }, fps = 0, loop = false },
   },
@@ -552,8 +552,8 @@ M.Entities = {
     groundRatio = 0.5,     -- 垂直摆放比例：0.5 = 外观底面正好贴地，越大越悬空
     width = 22,
     height = 22,
-    safeX = 260,           -- 出生点前多少 px 内不生成金币
-    batch = 4,             -- 生成批次：金币在第四批（能看见房子 / 石头 / 告示板 / 跳台的已决定表）
+    safeX = 260, -- 出生点前多少 px 内不生成金币
+    batch = 4,   -- 生成批次：金币在第四批（能看见房子 / 石头 / 告示板 / 跳台的已决定表）
     visual = { kind = 'ctl', frames = { M.Templates.CoinArt }, fps = 0, loop = false },
   },
   Penguin = {
@@ -589,9 +589,13 @@ M.Entities = {
     height = 52,
     isEffect = true, -- 块内一次性特效：由 TerrainChunk 的 updateEffects 逐帧推进
     -- 控件帧序列：5 帧模板（一帧一个模板）
-    visual = { kind = 'ctl', frames = {
-      M.Templates.RockFx1, M.Templates.RockFx2, M.Templates.RockFx3, M.Templates.RockFx4, M.Templates.RockFx5 },
-      fps = 15, loop = false },
+    visual = {
+      kind = 'ctl',
+      frames = {
+        M.Templates.RockFx1, M.Templates.RockFx2, M.Templates.RockFx3, M.Templates.RockFx4, M.Templates.RockFx5 },
+      fps = 15,
+      loop = false
+    },
   },
   -- 撞路牌一次性特效：与石头破碎是两套独立特效（独立 id / 管理器 / 模板槽位）。
   -- 当前 SignFx1..5 的模板索引借用石头那 5 个占位，美术交付后只替换场景表 templates 里的 SignFx1..5。
@@ -603,9 +607,13 @@ M.Entities = {
     width = 96,
     height = 52,
     isEffect = true,
-    visual = { kind = 'ctl', frames = {
-      M.Templates.SignFx1, M.Templates.SignFx2, M.Templates.SignFx3, M.Templates.SignFx4, M.Templates.SignFx5 },
-      fps = 15, loop = false },
+    visual = {
+      kind = 'ctl',
+      frames = {
+        M.Templates.SignFx1, M.Templates.SignFx2, M.Templates.SignFx3, M.Templates.SignFx4, M.Templates.SignFx5 },
+      fps = 15,
+      loop = false
+    },
   },
   -- 里程路牌：位置由里程算（不吃概率 / 间距 / 哈希），撞一次只受击一次、牌子常驻
   Sign = {
@@ -626,18 +634,18 @@ M.Entities = {
   House = {
     id = 'house',
     renderLayer = M.RenderLayers.HOUSE,
-    frontLayer = true,  -- 前置静态池：控件直属 FrontRoot，坐骑层之后建池 = 盖在坐骑与角色之上
-    maxActive = 1,      -- 前置池槽位数（同屏最多几栋）
-    maxPerChunk = 1,    -- 单块上限
-    globalMax = 1,      -- 全场上限：同一时刻最多 1 栋
-    spawnChance = 0.06, -- 投放概率：本块 6% 概率尝试出房子（还要过缓坡 + 避开路牌两道关）
-    clearRadius = 500,  -- 清净半径（px）：石头/跳台/金币都要离房子中心 ≥ 这个距离（房子第 1 批先决策，它们负责避让）
-    maxSlopeDeg = 14,   -- 缓坡阈值（度）：房基任一点超过它就不出（与地形块的缓坡段口径一致）
-    width = 420,        -- 模板根容器宽（px），也是房基采样宽度
-    height = 340,       -- 模板根容器高（px）
-    sinkPx = 60,        -- 埋深（px）：房子世界竖直摆放，靠下沉盖住 14° 坡上房基一头翘起的高度差（约 52px）
-    safeX = 500,        -- 出生点前多少 px 内不生成房子
-    seed = 41,          -- 坐标哈希盐：改它 = 换一批房子位置
+    frontLayer = true,                                                                   -- 前置静态池：控件直属 FrontRoot，坐骑层之后建池 = 盖在坐骑与角色之上
+    maxActive = 1,                                                                       -- 前置池槽位数（同屏最多几栋）
+    maxPerChunk = 1,                                                                     -- 单块上限
+    globalMax = 1,                                                                       -- 全场上限：同一时刻最多 1 栋
+    spawnChance = 0.06,                                                                  -- 投放概率：本块 6% 概率尝试出房子（还要过缓坡 + 避开路牌两道关）
+    clearRadius = 500,                                                                   -- 清净半径（px）：石头/跳台/金币都要离房子中心 ≥ 这个距离（房子第 1 批先决策，它们负责避让）
+    maxSlopeDeg = 14,                                                                    -- 缓坡阈值（度）：房基任一点超过它就不出（与地形块的缓坡段口径一致）
+    width = 420,                                                                         -- 模板根容器宽（px），也是房基采样宽度
+    height = 340,                                                                        -- 模板根容器高（px）
+    sinkPx = 60,                                                                         -- 埋深（px）：房子世界竖直摆放，靠下沉盖住 14° 坡上房基一头翘起的高度差（约 52px）
+    safeX = 500,                                                                         -- 出生点前多少 px 内不生成房子
+    seed = 41,                                                                           -- 坐标哈希盐：改它 = 换一批房子位置
     visual = { kind = 'ctl', frames = { M.Templates.HouseArt }, fps = 0, loop = false }, -- 单帧控件模板（美术手动摆放；房子不做像素拟合）
   },
   -- 压力测试实体：同一份脚本可挂 N 个容器（各自容器名 Mgr_Stress1..N），用于测"最多同时承载多少种实体"。

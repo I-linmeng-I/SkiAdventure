@@ -38,7 +38,7 @@ function Produce(x0, x1, summary, quota, placed)
     if quota <= 0 then return {} end
     if W.RunHash(x0, E.seed + 5) > E.spawnChance then return {} end -- 这段地形不出石头
     local count = 1 + math.floor(W.RunHash(x0, E.seed + 6) * E.maxPerChunk)
-    if count > quota then count = quota end                      -- 与剩余名额取小
+    if count > quota then count = quota end                         -- 与剩余名额取小
 
     local out = {}
     local halfW = E.width * 0.5

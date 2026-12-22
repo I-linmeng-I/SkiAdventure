@@ -754,7 +754,11 @@ let uiTplGia = 140
 const nextUiGuid = () => uiTplGuid++
 const nextUiGia = () => uiTplGia++
 
-function uiLabelNode(id, name, { w, h, x = 0, y = 0, text, fontSize = 30, fontColor = 0xffffffff }) {
+function uiLabelNode(
+  id,
+  name,
+  { w, h, x = 0, y = 0, text, fontSize = 30, fontColor = 0xffffffff }
+) {
   return makeNode({
     id,
     kind: 'textbox',
@@ -814,7 +818,13 @@ function uiScreenTemplate(id, name, children) {
 }
 
 const uiHomeTpl = uiScreenTemplate('tpl_ui_home', 'ScreenHomeContainer', [
-  uiLabelNode('tpl_home_title', 'Title', { w: 600, h: 90, y: 180, text: '滑雪大冒险', fontSize: 54 }),
+  uiLabelNode('tpl_home_title', 'Title', {
+    w: 600,
+    h: 90,
+    y: 180,
+    text: '滑雪大冒险',
+    fontSize: 54
+  }),
   uiButtonNode('tpl_home_start', 'StartButton', {
     w: 260,
     h: 76,
@@ -825,7 +835,13 @@ const uiHomeTpl = uiScreenTemplate('tpl_ui_home', 'ScreenHomeContainer', [
 ])
 
 const uiShopTpl = uiScreenTemplate('tpl_ui_shop', 'ScreenShopContainer', [
-  uiLabelNode('tpl_shop_title', 'ShopTitle', { w: 400, h: 70, y: 200, text: '商店（测试占位）', fontSize: 40 }),
+  uiLabelNode('tpl_shop_title', 'ShopTitle', {
+    w: 400,
+    h: 70,
+    y: 200,
+    text: '商店（测试占位）',
+    fontSize: 40
+  }),
   uiButtonNode('tpl_shop_back', 'BackButton', {
     w: 180,
     h: 60,
@@ -848,7 +864,13 @@ const uiHudTpl = uiScreenTemplate('tpl_ui_hud', 'ScreenHUDContainer', [
 ])
 
 const uiPauseTpl = uiScreenTemplate('tpl_ui_pause', 'ScreenPauseContainer', [
-  uiLabelNode('tpl_pause_title', 'PauseTitle', { w: 300, h: 64, y: 130, text: '游戏暂停', fontSize: 42 }),
+  uiLabelNode('tpl_pause_title', 'PauseTitle', {
+    w: 300,
+    h: 64,
+    y: 130,
+    text: '游戏暂停',
+    fontSize: 42
+  }),
   uiButtonNode('tpl_pause_resume', 'ResumeButton', {
     w: 240,
     h: 64,
@@ -878,7 +900,13 @@ const uiPauseTpl = uiScreenTemplate('tpl_ui_pause', 'ScreenPauseContainer', [
 ])
 
 const uiSettingsTpl = uiScreenTemplate('tpl_ui_settings', 'ScreenSettingsContainer', [
-  uiLabelNode('tpl_settings_title', 'SettingsTitle', { w: 320, h: 64, y: 70, text: '设置（测试占位）', fontSize: 36 }),
+  uiLabelNode('tpl_settings_title', 'SettingsTitle', {
+    w: 320,
+    h: 64,
+    y: 70,
+    text: '设置（测试占位）',
+    fontSize: 36
+  }),
   uiButtonNode('tpl_settings_back', 'BackButton', {
     w: 200,
     h: 64,
@@ -1040,7 +1068,10 @@ function patchWorldConfigForDemo(src) {
   //   HOUSE_FORCE=1   再放松缓坡 / 清净半径，保证开局几屏内一定看得到一栋（只用于看画面与层级）
   const houseChance = Number(process.env.HOUSE_CHANCE || NaN)
   if (Number.isFinite(houseChance)) {
-    const next = out.replace(/(House\s*=\s*\{[\s\S]*?)spawnChance\s*=\s*[\d.]+/, `$1spawnChance = ${houseChance}`)
+    const next = out.replace(
+      /(House\s*=\s*\{[\s\S]*?)spawnChance\s*=\s*[\d.]+/,
+      `$1spawnChance = ${houseChance}`
+    )
     if (next === out) throw new Error('模拟器存档：未能调整房子投放概率')
     out = next
   }
