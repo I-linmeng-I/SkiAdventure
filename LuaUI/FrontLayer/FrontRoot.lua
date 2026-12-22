@@ -41,6 +41,15 @@ local rewardScore = 0
 local rewardMultiplier = WC.Reward.initialMultiplier
 local rewardDistanceAccum = 0
 local rewardLastScroll = 0
+local runCoins = 0 -- 本局拾取金币数（由瞬变事件 pick_coin 累加，复位清零）
+
+-- ===== 雪崩（全场 1 份，直挂 FrontRoot 最上层，推进逻辑全在环境主控内）=====
+local avalancheCtl = nil
+local avalancheX = 0
+local avalancheSpeed = WC.Avalanche.speed
+local avalancheCaught = false
+local avalancheWarned = false
+local avalancheWarnTimer = 0
 
 -- 唯一全局奖励函数：所有加分与倍率变更都只走这里；调用方只上报事件事实，不传分数。
 -- 距离由函数自己读世界位置算帧差，不接收距离参数。
@@ -96,9 +105,9 @@ function ApplyReward(eventName, fact1, fact2)
   rewardMultiplier = math.min(R.maxMultiplier, rewardMultiplier + R.multiplierStep)
 end
 
--- 只读查询：总分与当前倍率（供 UI / 验收读取，不能改状态）
+-- 只读查询：总分、当前倍率、本局拾取金币数（供 UI / 验收读取，不能改状态）
 function GetRewardState()
-  return rewardScore, rewardMultiplier
+  return rewardScore, rewardMultiplier, runCoins
 end
 
 -- ===== 本帧临时受力（帧末清空）=====
@@ -951,6 +960,82 @@ local function rebindPoolViews(pools)
   end
 end
 
+-- 把雪崩控件摆到当前前沿世界坐标（贴该处地表高度，自动继承高空镜头缩放与上移）
+local function placeAvalanche()
+  if avalancheCtl == nil or avalancheCtl.alive == false then return end
+  local AV = WC.Avalanche
+  local localX = avalancheX - scroll
+  local localY = HeightAt(avalancheX) + AV.offsetY - groundY - playerBody.extraY + surfaceOffset
+  avalancheCtl.anchoredPositionX = localX
+  avalancheCtl.anchoredPositionY = localY
+end
+
+local function publishAvalancheEvent(event, payload)
+  local board = WC.GetScript(script.object.parent, 'GlobalLayer/GlobalEventBoard')
+  if board ~= nil and board.Invoke ~= nil then
+    board:Invoke('Publish', event, payload)
+  end
+end
+
+local function resetAvalanche()
+  local AV = WC.Avalanche
+  local wasWarned = avalancheWarned
+  avalancheX = playerBody.worldX - AV.startDistanceMeters * WC.Distance.pxPerMeter
+  avalancheSpeed = AV.speed
+  avalancheCaught = false
+  avalancheWarned = false
+  avalancheWarnTimer = 0
+  if avalancheCtl ~= nil and avalancheCtl.alive ~= false then
+    avalancheCtl:SetVisible(true)
+    placeAvalanche()
+  end
+  if wasWarned then
+    publishAvalancheEvent('avalanche_near', { level = 0, distance = AV.startDistanceMeters })
+  end
+end
+
+local function stepAvalanche(dt)
+  local AV = WC.Avalanche
+  avalancheSpeed = avalancheSpeed + AV.accel * dt
+  avalancheX = avalancheX + avalancheSpeed * dt
+  placeAvalanche()
+  if avalancheCaught then return end
+
+  local distPx = playerBody.worldX - (avalancheX + AV.catchOffsetPx)
+  if distPx <= 0 then
+    avalancheCaught = true
+    publishAvalancheEvent('avalanche_caught', { reason = 'avalanche', finalScore = rewardScore })
+    return
+  end
+
+  local distMeters = distPx / WC.Distance.pxPerMeter
+  local near = distMeters <= AV.warnDistanceMeters
+  if near ~= avalancheWarned then
+    avalancheWarned = near
+    avalancheWarnTimer = 0
+    publishAvalancheEvent('avalanche_near', { level = near and 1 or 0, distance = distMeters })
+  elseif near then
+    avalancheWarnTimer = avalancheWarnTimer + dt
+    if avalancheWarnTimer >= AV.pollInterval then
+      avalancheWarnTimer = 0
+      publishAvalancheEvent('avalanche_near', { level = 1, distance = distMeters })
+    end
+  end
+end
+
+-- 消费瞬变事件通道：目前接收拾取金币
+local function drainCoins()
+  if #transientEvents == 0 then return end
+  local events = transientEvents
+  transientEvents = {}
+  for i = 1, #events do
+    local evt = events[i]
+    if evt.type == 'pick_coin' then
+      runCoins = runCoins + (evt.data or 1)
+    end
+  end
+end
+
 -- 启动下一层（跳过空桶）；建池与换场景重载共用同一张 renderBuckets 顺序表
 local function startNextLayer()
   while curLayer < WC.RenderLayerCount do
@@ -967,6 +1052,14 @@ local function startNextLayer()
         elseif frontLayers[curLayer] then
           rebindPoolViews(frontPools)
           for _ = 1, CHUNK_N do NextLayer() end
+        elseif curLayer == WC.RenderLayers.AVALANCHE then
+          if avalancheCtl ~= nil and avalancheCtl.alive ~= false then
+            game.DestroyClientUIControl(avalancheCtl)
+          end
+          avalancheCtl = game.InstantiateClientUIControl(TPL.AvalancheArt, script.object)
+          avalancheCtl:SetActive(true)
+          resetAvalanche()
+          for _ = 1, CHUNK_N do NextLayer() end
         else
           for i = 1, #bucket do
             local entry = bucket[i]
@@ -979,6 +1072,11 @@ local function startNextLayer()
           buildingDyn = true
         elseif frontLayers[curLayer] then
           buildingFront = true
+        elseif curLayer == WC.RenderLayers.AVALANCHE then
+          avalancheCtl = game.InstantiateClientUIControl(TPL.AvalancheArt, script.object)
+          avalancheCtl:SetActive(true)
+          resetAvalanche()
+          for _ = 1, CHUNK_N do NextLayer() end
         else
           for i = 1, #bucket do
             local entry = bucket[i]
@@ -1067,6 +1165,10 @@ local function finalizeRenderBuckets()
       end
     end
   end
+  -- 雪崩层：无需外部 Mgr 容器，直挂 FrontRoot 最上层
+  local avLayer = WC.RenderLayers.AVALANCHE
+  if renderBuckets[avLayer] == nil then renderBuckets[avLayer] = {} end
+  renderBuckets[avLayer][1] = { handle = script, key = 'avalanche' }
 end
 
 -- 动态坐骑层（MOUNT）分帧建池：全部槽位 + 像素槽位建满后连续调 CHUNK_N 次 NextLayer()
@@ -1152,6 +1254,8 @@ function OnInit()
   end
   -- 开局不经过 ResetRunState，这里补一次计分基准初始化（否则距离分不会累计）。
   ApplyReward('run_start')
+  runCoins = 0
+  resetAvalanche()
 end
 
 function OnUpdate(dt)
@@ -1191,6 +1295,8 @@ function OnUpdate(dt)
   stepDynamicEntities(dt)
   stepFrontEntities()
   reconcileMounts()
+  drainCoins()
+  stepAvalanche(dt)
 
   countLogTimer = countLogTimer + dt
   if countLogTimer >= WC.Debug.countLogInterval then
@@ -1479,6 +1585,8 @@ local function resetPlayerRunState(p)
   local character = getCharacter()
   if character ~= nil then character:Invoke('ResetCharacter') end
   ApplyReward('run_start')
+  runCoins = 0
+  resetAvalanche()
 end
 
 -- 切换开始页居中镜头：enabled=true 居中小屋，false 移回滑行位；instant=true 跳过平滑过渡

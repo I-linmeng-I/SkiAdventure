@@ -46,6 +46,8 @@ M.Scenes = {
       SignFx3 = 1073744209,
       SignFx4 = 1073744300,
       SignFx5 = 1073744367,
+      -- 雪崩模板（全场 1 份，直挂 FrontRoot 最上层）
+      AvalancheArt = 1073744816,
     },
     -- 地形几何与分帧回填配置
     terrain = {
@@ -134,6 +136,8 @@ M.Scenes = {
       SignFx3 = 1073744209,
       SignFx4 = 1073744300,
       SignFx5 = 1073744367,
+      -- 雪崩模板（全场 1 份，直挂 FrontRoot 最上层）
+      AvalancheArt = 1073744816,
     },
     terrain = {
       colWidth = 8,
@@ -199,6 +203,8 @@ M.Scenes = {
       SignFx3 = 1073744209,
       SignFx4 = 1073744300,
       SignFx5 = 1073744367,
+      -- 雪崩模板（全场 1 份，直挂 FrontRoot 最上层）
+      AvalancheArt = 1073744816,
     },
     terrain = {
       colWidth = 8,
@@ -264,6 +270,8 @@ M.Scenes = {
       SignFx3 = 1073744209,
       SignFx4 = 1073744300,
       SignFx5 = 1073744367,
+      -- 雪崩模板（全场 1 份，直挂 FrontRoot 最上层）
+      AvalancheArt = 1073744816,
     },
     terrain = {
       colWidth = 8,
@@ -412,6 +420,20 @@ M.Distance = {
   pxPerMeter = 10, -- 1 米 = 多少 px：改它 = 同时改路牌间距与里程速度，路牌池位数按它自动重算
 }
 
+-- ===== 雪崩（全场 1 份，直挂 FrontRoot 最上层，推进逻辑只在环境主控内）=====
+M.Avalanche = {
+  renderLayer = M.RenderLayers.AVALANCHE,
+  speed = 260,              -- 雪崩初始推进速度（px/s）：向右推进的起始速度
+  accel = 12,               -- 雪崩推进加速度（px/s²）：滑行中每秒增加的速度，越大越紧迫
+  startDistanceMeters = 80, -- 开局相对角色起点的初始落后距离（米）
+  warnDistanceMeters = 60,  -- 雪崩警告出现距离（米）：雪崩离角色多少米以内显示警告图标
+  pollInterval = 0.1,       -- 接近警告事件刷新间隔（秒）：避免每帧跨沙箱通知 UI
+  catchOffsetPx = 0,        -- 吞没判定偏移（px）：正值更早判定追上，负值更宽容（对齐画面雪浪前沿用）
+  width = 600,              -- 模板宽（px）
+  height = 900,             -- 模板高（px）
+  offsetY = 0,              -- 垂直偏移（px）：相对雪崩前沿地表高度 h(avalancheX) 的上下微调
+}
+
 -- 路牌里程点：头部固定点 + 尾段等差数列（一直往后每 tailStep 一个）
 M.Miles = {
   head = { 100, 300, 500, 1000, 1500 },
@@ -472,9 +494,10 @@ M.RenderLayers = {
   SIGN_FX = 11, -- 撞路牌特效（独立特效，块内一次性；与碎石共用模板占位但渲染层独立）
   MOUNT = 12,   -- 坐骑（动态实体，穿过石头和跳台）
   STRESS = 13,  -- 压测实体（仅压测存档用，平时无参与者自动跳过）
-  HOUSE = 14,   -- 房子（纯背景，全场最前：坐骑也会穿过它，所以必须画在坐骑之上）
+  HOUSE = 14,     -- 房子（纯背景，全场最前：坐骑也会穿过它，所以必须画在坐骑之上）
+  AVALANCHE = 15, -- 雪崩（全场 1 份，直挂 FrontRoot 最上层，压在房子之上）
 }
-M.RenderLayerCount = 14
+M.RenderLayerCount = 15
 
 M.Entities = {
   Ramp = {
