@@ -94,10 +94,10 @@ M.Scenes = {
     },
     -- 像素序列帧数据模块（逻辑外观名 → 独立 lua 模块名；每个变体一份完整数据）
     pixel = {
-      char = 'CharSnowBaked',
-      rock = 'RockSnowBaked',
-      ramp = 'RampSnowBaked',
-      coin = 'CoinSnowBaked',
+      char = 'Anim/snow/CharBaked',
+      rock = 'Anim/snow/RockBaked',
+      ramp = 'Anim/snow/RampBaked',
+      coin = 'Anim/snow/CoinBaked',
     },
   },
   volcano = {
@@ -154,10 +154,10 @@ M.Scenes = {
       runOriginX = nil,
     },
     pixel = {
-      char = 'CharVolcanoBaked',
-      rock = 'RockVolcanoBaked',
-      ramp = 'RampVolcanoBaked',
-      coin = 'CoinVolcanoBaked',
+      char = 'Anim/volcano/CharBaked',
+      rock = 'Anim/volcano/RockBaked',
+      ramp = 'Anim/volcano/RampBaked',
+      coin = 'Anim/volcano/CoinBaked',
     },
   },
   desert = {
@@ -214,10 +214,10 @@ M.Scenes = {
       runOriginX = nil,
     },
     pixel = {
-      char = 'CharDesertBaked',
-      rock = 'RockDesertBaked',
-      ramp = 'RampDesertBaked',
-      coin = 'CoinDesertBaked',
+      char = 'Anim/desert/CharBaked',
+      rock = 'Anim/desert/RockBaked',
+      ramp = 'Anim/desert/RampBaked',
+      coin = 'Anim/desert/CoinBaked',
     },
   },
   night_forest = {
@@ -274,10 +274,10 @@ M.Scenes = {
       runOriginX = nil,
     },
     pixel = {
-      char = 'CharNightBaked',
-      rock = 'RockNightBaked',
-      ramp = 'RampNightBaked',
-      coin = 'CoinNightBaked',
+      char = 'Anim/night_forest/CharBaked',
+      rock = 'Anim/night_forest/RockBaked',
+      ramp = 'Anim/night_forest/RampBaked',
+      coin = 'Anim/night_forest/CoinBaked',
     },
   },
 }
@@ -340,7 +340,7 @@ M.Mounts = {
     bit = 8, -- 位掩码 1<<3
     level = 4,
     name = '企鹅',
-    action = 'char_penguin', -- 骑乘时播的动作名（对应当前场景角色数据 CharSnowBaked.lua 的 actions 键）
+    action = 'char_penguin', -- 骑乘时播的动作名（对应当前场景角色数据 Anim/snow/CharBaked.lua 的 actions 键）
     rideAccelX = 180,        -- 角色骑乘企鹅时提供的额外固有前进加速度（px/s²）
     rideMaxSpeedX = 780,     -- 角色骑乘企鹅时的超速回落阈值（px/s）：超过它才按回落速率下降，不是硬上限
     accelX = 180,            -- 兼容旧键名（等同 rideAccelX）
@@ -354,7 +354,7 @@ M.Mounts = {
 
 -- 角色基础外观与碰撞箱尺寸
 M.Character = {
-  action = 'char', -- 常态动作名（对应当前场景角色数据 CharSnowBaked.lua 的 actions 键）
+  action = 'char', -- 常态动作名（对应当前场景角色数据 Anim/snow/CharBaked.lua 的 actions 键）
   boxW = 72,
   boxH = 56,
 }

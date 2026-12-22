@@ -5,7 +5,7 @@
 -- 见 技术文档/动画呈现.md 五、六。
 
 local WC = require('WorldConfig')
-local CtlBake = require('CtlBake')
+local CtlBake = require('Anim/CtlBake')
 
 local PX = 0.5      -- 1 像素格 = 0.5 UI 单位
 local RECT = 100001 -- 缺省图元：矩形
