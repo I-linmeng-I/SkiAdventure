@@ -12,6 +12,7 @@ function M.new(def)
         state = def.state or {},
         open = false,
         rootHandle = nil,
+        content = nil,
         listener = nil,
     }
 
@@ -24,6 +25,10 @@ function M.new(def)
     function screen.setRootHandle(handle, id)
         screen.rootHandle = handle
         screen.id = id
+    end
+
+    function screen.setContent(content)
+        screen.content = content
     end
 
     function screen.dispatchClick(index)
@@ -40,20 +45,28 @@ function M.new(def)
         if rootHandle ~= nil then
             screen.rootHandle = rootHandle
         end
+        if params ~= nil and params.content ~= nil then
+            screen.content = params.content
+        end
         screen.open = true
-        Router.apply(screen, script.object, screen.state)
+        local target = screen.content or script.object
+        Router.apply(screen, target, screen.state)
         if screen.onOpen ~= nil then screen.onOpen(params) end
     end
 
     function screen.close()
-        Router.clear(screen, script.object)
+        local target = screen.content or script.object
+        Router.clear(screen, target)
         screen.open = false
+        screen.content = nil
         if screen.onClose ~= nil then screen.onClose() end
     end
 
-    function screen.resume()
+    function screen.resume(content)
+        if content ~= nil then screen.content = content end
         screen.open = true
-        Router.apply(screen, script.object, screen.state)
+        local target = screen.content or script.object
+        Router.apply(screen, target, screen.state)
         if screen.onResume ~= nil then screen.onResume() end
     end
 

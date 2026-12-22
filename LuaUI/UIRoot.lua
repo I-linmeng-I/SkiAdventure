@@ -5,11 +5,11 @@ local Nav = require('UIFramework/UINavigation')
 local Bridge = require('UIFramework/UIGameBridge')
 
 local screenDefs = {
-    ScreenHome = { script = 'UIScreens/ScreenHome', blocksGameInput = true },
-    ScreenShop = { script = 'UIScreens/ScreenShop', blocksGameInput = true },
-    ScreenHUD = { script = 'UIScreens/ScreenHUD', blocksGameInput = false },
-    ScreenPause = { script = 'UIScreens/ScreenPause', blocksGameInput = true },
-    ScreenSettings = { script = 'UIScreens/ScreenSettings', blocksGameInput = true },
+    ScreenHome = { script = 'UIScreens/ScreenHome', contentName = 'ScreenHomeContainer', template = nil, kind = 'primary', blocksGameInput = true },
+    ScreenShop = { script = 'UIScreens/ScreenShop', contentName = 'ScreenShopContainer', template = nil, kind = 'primary', blocksGameInput = true },
+    ScreenHUD = { script = 'UIScreens/ScreenHUD', contentName = 'ScreenHUDContainer', template = nil, kind = 'primary', blocksGameInput = false },
+    ScreenPause = { script = 'UIScreens/ScreenPause', contentName = 'ScreenPauseContainer', template = nil, kind = 'modal', blocksGameInput = true },
+    ScreenSettings = { script = 'UIScreens/ScreenSettings', contentName = 'ScreenSettingsContainer', template = nil, kind = 'modal', blocksGameInput = true },
 }
 
 ---@type UINav
@@ -28,7 +28,7 @@ local function getScreen(id)
     if ctl == nil then error('UI 界面容器缺失: ' .. id) end
     local handle = WC.GetScript(ctl, def.script)
     if handle == nil then error('UI 界面脚本缺失: ' .. def.script) end
-    rt = { id = id, object = ctl, handle = handle, open = false }
+    rt = { id = id, object = ctl, handle = handle, open = false, content = nil }
     screens[id] = rt
     return rt
 end

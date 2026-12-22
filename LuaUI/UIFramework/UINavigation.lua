@@ -4,7 +4,7 @@ local M = {}
 
 ---@class UINav
 ---@field bridge table
----@field getScreen fun(id:string):table
+---@field getScreen fun(id:string):{id:string,object:table,handle:table,open:boolean,content:table|nil}
 ---@field config table
 ---@field stack table[]
 ---@field pending table[]
@@ -71,30 +71,56 @@ function M.new(bridge, getScreen, screenConfig)
         if bridgeFn ~= nil then return bridgeFn(...) end
     end
 
-    local function closeEntry(entry)
+    local function createContent(entry)
+        local rt = nav.getScreen(entry.id)
+        local cfg = nav.config[entry.id]
+        if rt == nil or cfg == nil or rt.object == nil then return end
+        -- 模板根就是界面内容根；运行期只创建 / 销毁这一层，宿主容器常驻。
+        local content = rt.object:GetChild(cfg.contentName or (entry.id .. 'Container'))
+        if content == nil and cfg.template ~= nil then
+            content = game.InstantiateClientUIControl(cfg.template, rt.object)
+        end
+        if content == nil then
+            error('UI 内容容器缺失: ' .. tostring(cfg.contentName or entry.id))
+        end
+        rt.content = content
+        content:SetActive(true)
+    end
+
+    local function destroyContent(entry)
+        local rt = nav.getScreen(entry.id)
+        if rt == nil or rt.content == nil then return end
+        if rt.content.alive == false then
+            rt.content = nil
+            return
+        end
+        game.DestroyClientUIControl(rt.content)
+        rt.content = nil
+    end
+
+    local function closeEntry(entry, keepContent)
         local rt = nav.getScreen(entry.id)
         if rt == nil then return end
         invoke(rt.handle, 'OnClose')
         rt.open = false
-        rt.object:SetActive(false)
+        if not keepContent then destroyContent(entry) end
     end
 
     local function openEntry(entry, params)
         local rt = nav.getScreen(entry.id)
         if rt == nil then return end
-        rt.object:SetActive(true)
-        rt.open = true
+        if rt.content == nil then createContent(entry) end
         local p = params or {}
         p.rootHandle = nav.rootHandle
+        p.content = rt.content
         invoke(rt.handle, 'OnOpen', p)
     end
 
     local function resumeEntry(entry)
         local rt = nav.getScreen(entry.id)
         if rt == nil then return end
-        rt.object:SetActive(true)
-        rt.open = true
-        invoke(rt.handle, 'OnResume')
+        if rt.content == nil then createContent(entry) end
+        invoke(rt.handle, 'OnResume', rt.content)
     end
 
     local function setBlocker(enabled)
@@ -109,10 +135,12 @@ function M.new(bridge, getScreen, screenConfig)
     end
 
     local function activateTop(previous)
-        -- 只激活栈顶；被盖住的界面保持已打开但隐藏。
+        -- 宿主常驻；被盖住的底层内容根只停用，不销毁。
         for i = 1, #nav.stack do
             local rt = nav.getScreen(nav.stack[i].id)
-            if rt ~= nil then rt.object:SetActive(i == #nav.stack) end
+            if rt ~= nil and rt.content ~= nil then
+                rt.content:SetActive(i == #nav.stack)
+            end
         end
         setBlocker(true)
         local top = nav.stack[#nav.stack]
@@ -120,14 +148,13 @@ function M.new(bridge, getScreen, screenConfig)
         if previous == nil or previous.id ~= top.id then
             local rt = nav.getScreen(top.id)
             if rt ~= nil and rt.open then
-                invoke(rt.handle, 'OnResume')
+                invoke(rt.handle, 'OnResume', rt.content)
             end
         end
     end
 
     local function applyOpen(targets, params, mode)
         local old = nav.stack
-        local oldTop = old[#old]
         local newStack = cloneTarget(targets)
 
         if mode == 'push' then
@@ -138,7 +165,8 @@ function M.new(bridge, getScreen, screenConfig)
             if #newStack > 0 then newStack[#newStack] = nil end
         end
 
-        -- 关闭从旧栈移出的界面。替换时即使中间有多个界面，也全部关闭，不调恢复。
+        -- 主界面切换：旧主界面关闭并销毁内容根，新主界面创建内容根。
+        -- 次级菜单 push/pop：只关闭或销毁菜单自己，底层主界面不销毁。
         local keep = {}
         for i = 1, #newStack do keep[newStack[i].id] = true end
         local closed = {}
@@ -146,28 +174,20 @@ function M.new(bridge, getScreen, screenConfig)
             local entry = old[i]
             if not keep[entry.id] and not closed[entry.id] then
                 closed[entry.id] = true
-                closeEntry(entry)
+                local cfg = nav.config[entry.id]
+                local keepContent = cfg ~= nil and cfg.kind == 'primary' and mode ~= 'replace'
+                closeEntry(entry, keepContent)
             end
         end
 
         nav.stack = newStack
 
-        if mode == 'replace' then
-            for i = 1, #newStack do
-                local rt = nav.getScreen(newStack[i].id)
-                if rt ~= nil then
-                    rt.object:SetActive(false)
-                    rt.open = false
-                end
+        -- 只有栈顶内容根处于激活；被盖住的底层内容根保留，只停用。
+        for i = 1, #nav.stack do
+            local rt = nav.getScreen(nav.stack[i].id)
+            if rt ~= nil and rt.content ~= nil then
+                rt.content:SetActive(i == #nav.stack)
             end
-            local top = newStack[#newStack]
-            if top ~= nil then
-                openEntry(top, params)
-                activateTop(oldTop)
-            else
-                setBlocker(false)
-            end
-            return
         end
 
         local top = newStack[#newStack]
@@ -179,7 +199,7 @@ function M.new(bridge, getScreen, screenConfig)
                 resumeEntry(top)
             end
         end
-        activateTop(oldTop)
+        setBlocker(top ~= nil)
     end
 
     local function processNavigation(entry)
@@ -210,6 +230,8 @@ function M.new(bridge, getScreen, screenConfig)
             applyOpen({ 'ScreenHome' }, params, 'replace')
         elseif intent.action == 'catch' then
             nav.runOver = true
+            nav.paused = false
+            callBridge('returnToHome')
             applyOpen({ 'ScreenPause' }, params, 'replace')
         elseif mode == 'push' then
             applyOpen(intent.target or {}, params, 'push')
