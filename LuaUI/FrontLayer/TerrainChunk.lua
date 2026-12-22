@@ -1005,7 +1005,7 @@ function PlayChunkEffect(fxId, localX, localY)
   ctrl:SetVisible(true)
   view:play() -- 回到第 1 帧（全量数据，负责复位上一轮姿态）
 
-  print(string.format('[ROCKFX] 播放碎石特效 %s local=(%.0f,%.0f) dur=%.2fs', tostring(fxId), localX, localY,
+  print(string.format('[FX] 播放一次性特效 %s local=(%.0f,%.0f) dur=%.2fs', tostring(fxId), localX, localY,
     p.duration))
 
   local t = p.duration

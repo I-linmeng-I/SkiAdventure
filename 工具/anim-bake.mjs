@@ -661,6 +661,8 @@ function checkScenes(src, bakedDefs) {
       sum += pw[k]
     }
     if (!(sum > 0)) fail('WorldConfig', `M.Scenes.${sceneName}.terrain.protoWeights 总和必须大于 0`)
+    if (scene.pixel.char === undefined)
+      fail('WorldConfig', `M.Scenes.${sceneName}.pixel.char 缺失：角色必须指定像素帧产物模块`)
     for (const [appearance, moduleName] of Object.entries(scene.pixel)) {
       if (typeof moduleName !== 'string')
         fail('WorldConfig', `M.Scenes.${sceneName}.pixel.${appearance} 必须是产物模块名（字符串）`)
@@ -684,6 +686,7 @@ function checkEntityVisuals(bakedDefs) {
   const toks = tokenize(sliceTable(src, 'M.Entities', 'WorldConfig'), 'WorldConfig')
   const p = { i: 0 }
   const entities = parseValue(toks, p, 'WorldConfig')
+  const referencedTemplates = new Set()
 
   for (const name of Object.keys(entities)) {
     const cfg = entities[name]
@@ -693,8 +696,28 @@ function checkEntityVisuals(bakedDefs) {
     const keys = Object.keys(cfg).filter((k) => k === 'visual' || /^visual\d+$/.test(k))
     if (!keys.includes('visual'))
       fail('WorldConfig', `Entities.${name} 缺少 visual（外观来源：像素帧 / 控件帧）`)
-    for (const key of keys)
-      checkOneVisual(name, key, cfg[key], cfg, bakedDefs, templateNames, scene.pixel)
+    for (const key of keys) {
+      const v = cfg[key]
+      checkOneVisual(name, key, v, cfg, bakedDefs, templateNames, scene.pixel)
+      if (v && v.kind === 'ctl' && Array.isArray(v.frames)) {
+        for (const f of v.frames) {
+          if (typeof f === 'string' && f.startsWith('M.Templates.'))
+            referencedTemplates.add(f.slice('M.Templates.'.length))
+        }
+      }
+    }
+  }
+
+  // 每个地图各自维护 templates（独立占位、后续换模板 ID 不用改代码）：实体引用到的每个模板名都必须存在
+  for (const sceneName of Object.keys(scenes)) {
+    const tpl = scenes[sceneName].templates
+    for (const name of referencedTemplates) {
+      if (typeof tpl[name] !== 'number')
+        fail(
+          'WorldConfig',
+          `M.Scenes.${sceneName}.templates.${name} 缺失或不是模板索引（每个地图各自维护 templates）`
+        )
+    }
   }
 
   const dir = join(LUA_DIR, 'FrontLayer')

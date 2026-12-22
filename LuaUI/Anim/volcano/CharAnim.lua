@@ -7,7 +7,7 @@ return {
     palette = { '00000000', 'ffe0b0ff', 'b32010ff', '5a1a10ff' },
     actions = {
         char = {
-            fps = 8,
+            fps = 15,
             loop = true,
             frames = {
                 { -40, 0, 80, 80, 3, -28, 80, 56, 40, 2 },
@@ -16,7 +16,7 @@ return {
             },
         },
         char_penguin = {
-            fps = 8,
+            fps = 15,
             loop = true,
             frames = {
                 { -60, 0, 120, 48, 4, -40, 48, 80, 64, 3, -28, 112, 56, 40, 2 },

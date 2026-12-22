@@ -50,7 +50,7 @@ end
 -- 撞路牌：牌面位置播一次受击特效 + 通知角色（牌子不隐藏、不还名额，由 hitOnce 关掉它的碰撞）
 function OnCollide(chunkObj, ctrl, collider, data, cx, cy, topCos)
     local chunk = chunkObj:GetScripts()[1]
-    chunk:Invoke('PlayChunkEffect', 'rock_fx', cx, cy)
+    chunk:Invoke('PlayChunkEffect', 'signfx', cx, cy)
     local ch = W.GetScript(chunkObj.parent:GetChild('Character'), 'FrontLayer/Character')
     ch:Invoke('OnEntityInteract', 'hit_sign', data, topCos)
 end

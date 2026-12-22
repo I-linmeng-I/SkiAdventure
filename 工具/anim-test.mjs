@@ -96,7 +96,7 @@ function Color.ToRGBA(c) return c.r, c.g, c.b, c.a end
 Enum = { ImageSource = { StaticReference = 1 } }
 package.loaded['WorldConfig'] = {
   ActiveScene = 'snow',
-  Scenes = { snow = { pixel = { char = 'Anim/snow/CharBaked', rock = 'Anim/snow/MissingBaked' } } },
+  Scenes = { snow = { pixel = { char = 'Anim/snow/CharBaked', missing = 'Anim/snow/MissingBaked' } } },
   Templates = { Rect = 9 },
 }
 package.loaded['Anim/snow/CharBaked'] = { marker = 1 }
@@ -119,9 +119,11 @@ run(
 
 run(
   `
--- 像素帧按场景解析：当前场景 pixel 表指定模块，缺映射 / 缺模块直接报错
+-- 像素帧按场景解析：当前场景 pixel 表指定模块（仅角色），缺映射 / 缺模块直接报错
 assert(PixelDefs.get('char').marker == 1, 'scene pixel map resolves module')
-local okMissing = pcall(function() PixelDefs.get('rock') end)
+local okNoMap = pcall(function() PixelDefs.get('rock') end)
+assert(okNoMap == false, 'unmapped appearance must error')
+local okMissing = pcall(function() PixelDefs.get('missing') end)
 assert(okMissing == false, 'missing pixel module must error')
 local okUnknown = pcall(function() PixelDefs.get('no_such') end)
 assert(okUnknown == false, 'unknown appearance must error')

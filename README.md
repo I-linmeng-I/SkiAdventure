@@ -33,8 +33,8 @@ LuaUI/            客户端 Lua（== 地图的 external_lua_file，junction）
     PixelDefs.lua           像素帧数据入口（按当前场景 pixel 映射加载变体产物）
     CtlBake.lua             控件帧「阅后即焚」烘焙（开局读控件模板）
     <场景>/                 每场景一个文件夹（snow / volcano / desert / night_forest）
-      <外观>Anim.lua        该场景原始拟合数据（美术交付，改完必须重跑 anim:bake）
-      <外观>Baked.lua       对应烘焙产物（**生成文件**，运行时按当前场景表 require）
+      CharAnim.lua          该场景角色原始拟合数据（只有角色走像素帧；改完必须重跑 anim:bake）
+      CharBaked.lua         角色烘焙产物（**生成文件**，运行时按当前场景表 require；其余实体都用控件模板）
   FrontLayer/             表现层：编排 + 各层
   StressTest/             压测基准脚本（回归工具）
   Probe/                  一次性探针（验完可删）
