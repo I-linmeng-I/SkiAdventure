@@ -82,7 +82,12 @@ Color = {}
 function Color.FromRGBA(r, g, b, a) return { r = r, g = g, b = b, a = a or 255 } end
 function Color.ToRGBA(c) return c.r, c.g, c.b, c.a end
 Enum = { ImageSource = { StaticReference = 1 } }
-package.loaded['WorldConfig'] = { Templates = { Rect = 9 } }
+package.loaded['WorldConfig'] = {
+  ActiveScene = 'snow',
+  Scenes = { snow = { pixel = { char = 'StubBaked', rock = 'MissingBaked' } } },
+  Templates = { Rect = 9 },
+}
+package.loaded['StubBaked'] = { marker = 1 }
 `
 
 function run(code, name) {
@@ -96,8 +101,20 @@ function run(code, name) {
 run(stubs, 'stubs')
 run(
   `package.path = ${JSON.stringify(resolve(REPO, 'LuaUI').replaceAll('\\', '/'))} .. '/?.lua;' .. package.path\n` +
-    `_G.Bake = require('CtlBake')\n_G.View = require('PixelView')\n`,
+    `_G.Bake = require('CtlBake')\n_G.View = require('PixelView')\n_G.PixelDefs = require('PixelDefs')\n`,
   'modules'
+)
+
+run(
+  `
+-- 像素帧按场景解析：当前场景 pixel 表指定模块，缺映射 / 缺模块直接报错
+assert(PixelDefs.get('char').marker == 1, 'scene pixel map resolves module')
+local okMissing = pcall(function() PixelDefs.get('rock') end)
+assert(okMissing == false, 'missing pixel module must error')
+local okUnknown = pcall(function() PixelDefs.get('no_such') end)
+assert(okUnknown == false, 'unknown appearance must error')
+`,
+  'scenes'
 )
 
 run(
@@ -153,4 +170,4 @@ assert(b.anchoredPositionX == 20 and b.localRotationZ == 0, 'replay keeps b')
   'ctl'
 )
 
-console.log('anim:test OK —— 烘焙字段 / 哨兵 / 建池零写入 / 最小写入 / 重播复位')
+console.log('anim:test OK —— 烘焙字段 / 哨兵 / 建池零写入 / 最小写入 / 重播复位 / 场景像素映射解析')

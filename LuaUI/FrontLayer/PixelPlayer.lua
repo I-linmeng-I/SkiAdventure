@@ -1,10 +1,11 @@
--- 角色像素动画（与 Character.lua 挂在同一个容器上）：数据来自烘焙产物 AnimBaked.lua 的 char 项。
+-- 角色像素动画（与 Character.lua 挂在同一个容器上）：数据来自当前场景 pixel 表指定的独立产物 lua。
 -- 播放逻辑全在 PixelView 里，与坐骑 / 石头 / 跳台 / 特效共用同一套。
 -- ⚠️ 对外函数必须是裸全局函数 —— Invoke 按函数名查找，写成 local 找不到。
 
 local WC = require('WorldConfig')
 local PixelView = require('PixelView')
-local DEF = require('AnimBaked').char
+local PixelDefs = require('PixelDefs')
+local DEF = PixelDefs.get('char')
 
 local BUILD_BATCH = 32 -- 每帧最多建几个槽位（InstantiateClientUIControl ≈ 92~150µs/个）
 local CHUNK_N = #WC.Terrain.chunks

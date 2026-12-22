@@ -1,4 +1,5 @@
-// 动画烘焙器：读 LuaUI/*Anim.lua 原始拟合数据 → 生成 LuaUI/AnimBaked.lua。
+// 动画烘焙器：读 LuaUI/*Anim.lua 原始拟合数据（一变体一份）→ 各自生成一个 LuaUI/<名>Baked.lua。
+// 例：CharSnowAnim.lua → CharSnowBaked.lua；场景表 pixel 映射指向产物模块名。
 // 做四件事：矩形二维合并、逐帧配槽（不变 → 原地改色 → 平移 → 伸缩 → 残差）、逐帧等价断言、统计打印。
 // 用法：node 工具/anim-bake.mjs
 
@@ -8,7 +9,6 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const LUA_DIR = join(ROOT, 'LuaUI')
-const OUT_FILE = join(LUA_DIR, 'AnimBaked.lua')
 const RECT = 100001 // 图元：矩形。缺省图元就是它
 
 // 运行时哨兵（见 技术文档/动画呈现.md 六）：未变化的字段按这几个数落盘，运行时命中就跳过不写
@@ -477,9 +477,9 @@ function compareGrids(live, target, where) {
   }
 }
 
-// ===== 输出 =====
+// ===== 输出：一个变体一份独立 lua（模块名 = 原始文件名去掉 Anim.lua 再加 Baked） =====
 
-function emit(defs) {
+function emit(def) {
   const lines = []
   lines.push('-- 由 工具/anim-bake.mjs 从 LuaUI/*Anim.lua 生成，不要手改。')
   lines.push(
@@ -488,56 +488,52 @@ function emit(defs) {
   lines.push('-- 每帧每个槽位 8 个字段：槽位, x, y, 宽, 高, 颜色, 旋转, 图片 id。')
   lines.push('-- 未变化用哨兵：x/y=-5000、宽/高=-1、颜色=-1、旋转=361、图片=0；每个动作第 1 帧全量。')
   lines.push('return {')
-  for (const [name, def] of Object.entries(defs)) {
-    lines.push(`    ${name} = {`)
-    const c = def.canvas
-    lines.push(`        canvas = { w = ${c.w}, h = ${c.h}, ox = ${c.ox}, oy = ${c.oy} },`)
-    lines.push(`        default = ${JSON.stringify(def.default)},`)
-    lines.push(`        poolN = ${def.poolN},`)
-    lines.push(`        palette = { ${def.palette.map((s) => `'${s}'`).join(', ')} },`)
-    lines.push(`        slotType = { ${def.slotType.join(', ')} },`)
-    lines.push('        actions = {')
-    for (const [actionName, act] of Object.entries(def.actions)) {
-      lines.push(`            ${actionName} = { fps = ${act.fps}, loop = ${act.loop}, frames = {`)
-      let prev = null
-      for (const frame of act.frames) {
-        const bySlot = new Map()
-        const nums = []
-        for (const r of frame) {
-          const p = prev === null ? null : prev.get(r.slot)
-          const keep = (k) => p !== null && p[k] === r[k]
-          nums.push(
-            r.slot,
-            keep('x') ? X_KEEP : r.x,
-            keep('y') ? X_KEEP : r.y,
-            keep('w') ? SIZE_KEEP : r.w,
-            keep('h') ? SIZE_KEEP : r.h,
-            keep('ci') ? COLOR_KEEP : r.ci,
-            prev === null ? 0 : ROT_KEEP,
-            IMG_KEEP
-          )
-          bySlot.set(r.slot, r)
-        }
-        lines.push(`                { ${nums.join(', ')} },`)
-        prev = bySlot
+  const c = def.canvas
+  lines.push(`    canvas = { w = ${c.w}, h = ${c.h}, ox = ${c.ox}, oy = ${c.oy} },`)
+  lines.push(`    default = ${JSON.stringify(def.default)},`)
+  lines.push(`    poolN = ${def.poolN},`)
+  lines.push(`    palette = { ${def.palette.map((s) => `'${s}'`).join(', ')} },`)
+  lines.push(`    slotType = { ${def.slotType.join(', ')} },`)
+  lines.push('    actions = {')
+  for (const [actionName, act] of Object.entries(def.actions)) {
+    lines.push(`        ${actionName} = { fps = ${act.fps}, loop = ${act.loop}, frames = {`)
+    let prev = null
+    for (const frame of act.frames) {
+      const bySlot = new Map()
+      const nums = []
+      for (const r of frame) {
+        const p = prev === null ? null : prev.get(r.slot)
+        const keep = (k) => p !== null && p[k] === r[k]
+        nums.push(
+          r.slot,
+          keep('x') ? X_KEEP : r.x,
+          keep('y') ? X_KEEP : r.y,
+          keep('w') ? SIZE_KEEP : r.w,
+          keep('h') ? SIZE_KEEP : r.h,
+          keep('ci') ? COLOR_KEEP : r.ci,
+          prev === null ? 0 : ROT_KEEP,
+          IMG_KEEP
+        )
+        bySlot.set(r.slot, r)
       }
-      lines.push('            } },')
+      lines.push(`            { ${nums.join(', ')} },`)
+      prev = bySlot
     }
-    lines.push('        },')
-    lines.push('    },')
+    lines.push('        } },')
   }
+  lines.push('    },')
   lines.push('}')
   return lines.join('\n') + '\n'
 }
 
-// ===== 源码里的表切片：从 `<marker> = {` 开始，按括号配平取整张表（跳过字符串与注释）=====
+// ===== 源码里的表切片：从行首的 `<marker> = {` 开始，按括号配平取整张表（跳过字符串与注释）=====
 
 function sliceTable(src, marker, where) {
-  const at = src.indexOf(marker)
-  if (at < 0) fail(where, `找不到 ${marker}`)
-  let i = src.indexOf('{', at)
+  const m = new RegExp(`^${marker.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*=\\s*\\{`, 'm').exec(src)
+  if (m == null) fail(where, `找不到 ${marker} = {`)
+  const open = src.indexOf('{', m.index)
+  let i = open
   if (i < 0) fail(where, `${marker} 后面没有表`)
-  const open = i
   let depth = 0
   while (i < src.length) {
     const ch = src[i]
@@ -566,16 +562,22 @@ function sliceTable(src, marker, where) {
 }
 
 // 一套外观（visual / visual2 …）：两态之一 + 像素帧的单帧约束
-function checkOneVisual(entityName, key, v, cfg, defs, templateNames) {
+function checkOneVisual(entityName, key, v, cfg, bakedDefs, templateNames, scenePixel) {
   const where = `Entities.${entityName}.${key}`
   if (v === null || typeof v !== 'object')
     fail('WorldConfig', `${where} 必须是表（像素帧 / 控件帧）`)
   if (v.kind === 'pixel') {
     if (typeof v.anim !== 'string')
       fail('WorldConfig', `${where} 是像素帧，必须写 anim = '<外观名>'`)
-    const def = defs[v.anim]
+    const moduleName = scenePixel[v.anim]
+    if (moduleName === undefined)
+      fail('WorldConfig', `${where}.anim = '${v.anim}' 在当前场景的 pixel 表里没有指定数据模块`)
+    const def = bakedDefs[moduleName]
     if (def === undefined)
-      fail('WorldConfig', `${where}.anim = '${v.anim}' 没有对应的 *Anim.lua 原始数据`)
+      fail(
+        'WorldConfig',
+        `场景 pixel.${v.anim} = '${moduleName}' 没有对应的 *Anim.lua 原始数据（产物缺失）`
+      )
     // 块内静态实体只在建池时铺一次像素、没有逐帧推进的地方 ⇒ 像素外观必须是单帧
     if (cfg.isDynamic !== true && cfg.isEffect !== true) {
       for (const actionName of Object.keys(def.actions)) {
@@ -624,12 +626,46 @@ function checkOneVisual(entityName, key, v, cfg, defs, templateNames) {
   }
 }
 
+// ===== 场景表校验：每张场景表都要有 terrain / templates / pixel，pixel 指定的产物必须存在 =====
+
+function checkScenes(src, bakedDefs) {
+  const activeMatch = /^M\.ActiveScene\s*=\s*'([^']+)'/m.exec(src)
+  if (activeMatch == null) fail('WorldConfig', '找不到 M.ActiveScene')
+  const active = activeMatch[1]
+  const scenes = parseValue(
+    tokenize(sliceTable(src, 'M.Scenes', 'WorldConfig'), 'WorldConfig'),
+    { i: 0 },
+    'WorldConfig'
+  )
+  if (scenes === null || typeof scenes !== 'object') fail('WorldConfig', 'M.Scenes 必须是表')
+  if (scenes[active] === undefined)
+    fail('WorldConfig', `M.ActiveScene = '${active}' 在 M.Scenes 里不存在`)
+  for (const sceneName of Object.keys(scenes)) {
+    const scene = scenes[sceneName]
+    for (const part of ['terrain', 'templates', 'pixel']) {
+      if (scene[part] === null || typeof scene[part] !== 'object')
+        fail('WorldConfig', `M.Scenes.${sceneName} 缺少 ${part} 表`)
+    }
+    for (const [appearance, moduleName] of Object.entries(scene.pixel)) {
+      if (typeof moduleName !== 'string')
+        fail('WorldConfig', `M.Scenes.${sceneName}.pixel.${appearance} 必须是产物模块名（字符串）`)
+      if (bakedDefs[moduleName] === undefined)
+        fail(
+          'WorldConfig',
+          `M.Scenes.${sceneName}.pixel.${appearance} = '${moduleName}' 没有对应的 *Anim.lua 原始数据（产物缺失）`
+        )
+    }
+  }
+  return { active, scenes }
+}
+
 // ===== 实体配置校验：外观来源只有两态（pixel / ctl）=====
 
-function checkEntityVisuals(defs) {
+function checkEntityVisuals(bakedDefs) {
   const src = readFileSync(join(LUA_DIR, 'WorldConfig.lua'), 'utf8')
-  const tmplToks = tokenize(sliceTable(src, 'M.Templates', 'WorldConfig'), 'WorldConfig')
-  const templateNames = new Set(Object.keys(parseValue(tmplToks, { i: 0 }, 'WorldConfig')))
+  const { active, scenes } = checkScenes(src, bakedDefs)
+  const scene = scenes[active]
+  const templateNames = new Set(Object.keys(scene.templates))
   const toks = tokenize(sliceTable(src, 'M.Entities', 'WorldConfig'), 'WorldConfig')
   const p = { i: 0 }
   const entities = parseValue(toks, p, 'WorldConfig')
@@ -642,7 +678,8 @@ function checkEntityVisuals(defs) {
     const keys = Object.keys(cfg).filter((k) => k === 'visual' || /^visual\d+$/.test(k))
     if (!keys.includes('visual'))
       fail('WorldConfig', `Entities.${name} 缺少 visual（外观来源：像素帧 / 控件帧）`)
-    for (const key of keys) checkOneVisual(name, key, cfg[key], cfg, defs, templateNames)
+    for (const key of keys)
+      checkOneVisual(name, key, cfg[key], cfg, bakedDefs, templateNames, scene.pixel)
   }
 
   const dir = join(LUA_DIR, 'FrontLayer')
@@ -661,23 +698,29 @@ const files = readdirSync(LUA_DIR)
   .sort()
 if (files.length === 0) fail('扫目录', 'LuaUI 下没有任何 *Anim.lua 原始数据')
 
-const defs = {}
+const bakedDefs = {} // 产物模块名 -> 外观数据
+const defsByBase = {} // 原始文件基名 -> 外观数据（统计用）
+const moduleByBase = {}
 const stats = []
 for (const file of files) {
-  const name = file.replace(/Anim\.lua$/, '').toLowerCase()
-  if (defs[name] !== undefined) fail(file, `外观名 ${name} 重复`)
-  defs[name] = bakeAppearance(name, parseLuaFile(join(LUA_DIR, file), file), stats)
+  const base = file.replace(/Anim\.lua$/, '') // 例：CharSnow
+  const moduleName = base + 'Baked'
+  if (bakedDefs[moduleName] !== undefined) fail(file, `产物名 ${moduleName} 重复`)
+  const def = bakeAppearance(base, parseLuaFile(join(LUA_DIR, file), file), stats)
+  bakedDefs[moduleName] = def
+  defsByBase[base] = def
+  moduleByBase[base] = moduleName
 }
 
 // 先把全部断言跑完，再落盘：断言失败绝不能覆盖上一份能用的产物
 const rowsByName = new Map()
-for (const s of stats) rowsByName.set(s.name, replay(defs[s.name], s.name))
-checkEntityVisuals(defs)
+for (const s of stats) rowsByName.set(s.name, replay(defsByBase[s.name], s.name))
+checkEntityVisuals(bakedDefs)
 
-writeFileSync(OUT_FILE, emit(defs), 'utf8')
+for (const s of stats) writeFileSync(join(LUA_DIR, moduleByBase[s.name] + '.lua'), emit(defsByBase[s.name]), 'utf8')
 
 // 统计：不设门槛，只报数字
-console.log(`\n烘焙完成：${files.length} 个外观 → ${OUT_FILE}\n`)
+console.log(`\n烘焙完成：${files.length} 个变体 → ${LUA_DIR} 下各自独立的 Baked.lua\n`)
 let totalBefore = 0
 let totalAfter = 0
 for (const s of stats) {

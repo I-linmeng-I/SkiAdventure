@@ -120,14 +120,18 @@ function containerNode(
 
 // ===== 脚本清单（guid 号段：节点 1073741900-1918（1917 = Mgr_Coin、1918 = Mgr_Sign），脚本 1073741904-1907 + 1073741920-1933）=====
 const SCRIPTS = [
-  { guid: 1073741920, path: 'WorldConfig.lua', controlId: '' }, // 纯配置模块：不挂控件，只供 require
-  { guid: 1073741928, path: 'CharAnim.lua', controlId: '' }, // 动画数据模块：只供 PixelPlayer require
+  { guid: 1073741920, path: 'WorldConfig.lua', controlId: '' }, // 纯配置模块（场景表 + 地形常量 + 实体表）：只供 require
   { guid: 1073741941, path: 'PixelView.lua', controlId: '' }, // 序列帧播放器模块（像素帧 / 控件帧共用）：角色 / 坐骑 / 实体 / 特效共用
+  { guid: 1073742301, path: 'PixelDefs.lua', controlId: '' }, // 像素帧数据入口：按当前场景 pixel 表加载各变体产物
   { guid: 1073741946, path: 'CtlBake.lua', controlId: '' }, // 控件帧「阅后即焚」烘焙模块：开局读控件模板
-  { guid: 1073741942, path: 'AnimBaked.lua', controlId: '' }, // 烘焙产物（由 anim:bake 生成）：运行时只读它
-  { guid: 1073741943, path: 'RockAnim.lua', controlId: '' }, // 石头外观原始数据（烘焙输入）
-  { guid: 1073741944, path: 'RampAnim.lua', controlId: '' }, // 跳台外观原始数据（烘焙输入）
-  { guid: 1073741932, path: 'CoinAnim.lua', controlId: '' }, // 金币外观原始数据（烘焙输入）
+  { guid: 1073742302, path: 'CharSnowAnim.lua', controlId: '' }, // 雪地角色原始拟合数据（烘焙输入）
+  { guid: 1073742303, path: 'RockSnowAnim.lua', controlId: '' }, // 雪地石头原始拟合数据（烘焙输入）
+  { guid: 1073742304, path: 'RampSnowAnim.lua', controlId: '' }, // 雪地跳台原始拟合数据（烘焙输入）
+  { guid: 1073742305, path: 'CoinSnowAnim.lua', controlId: '' }, // 雪地金币原始拟合数据（烘焙输入）
+  { guid: 1073742306, path: 'CharSnowBaked.lua', controlId: '' }, // 雪地角色烘焙产物（由 anim:bake 生成）
+  { guid: 1073742307, path: 'RockSnowBaked.lua', controlId: '' }, // 雪地石头烘焙产物
+  { guid: 1073742308, path: 'RampSnowBaked.lua', controlId: '' }, // 雪地跳台烘焙产物
+  { guid: 1073742309, path: 'CoinSnowBaked.lua', controlId: '' }, // 雪地金币烘焙产物
   { guid: 1073741929, path: 'FrontLayer/PixelPlayer.lua', controlId: 'n20' },
   { guid: 1073741904, path: 'FrontLayer/FrontRoot.lua', controlId: 'n12' },
   { guid: 1073741905, path: 'FrontLayer/TerrainChunk.lua', controlId: 'n13' },

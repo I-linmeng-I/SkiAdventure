@@ -8,7 +8,7 @@
 
 local W = require('WorldConfig')
 local PixelView = require('PixelView')
-local APPB = require('AnimBaked')
+local PixelDefs = require('PixelDefs')
 
 local T = W.Terrain
 local P = W.Physics
@@ -349,7 +349,7 @@ local function spawnEntities()
       if j.kind == 'v' then
         -- 视觉 = 透明容器 + 该外观的像素槽位（与角色容器同构）
         pool.visual[j.slot] = c
-        local view = PixelView.new(c, APPB[src.anim], 0, -pool.h * 0.5)
+        local view = PixelView.new(c, PixelDefs.get(src.anim), 0, -pool.h * 0.5)
         pool.views[j.slot] = view
         viewJobs[#viewJobs + 1] = view
       else
