@@ -57,6 +57,15 @@ end
 local function produceFor(x0, x1, quota, isA)
     if quota <= 0 then return {} end
 
+    -- 开局固定布局：首屏树来自公共配置里的显式摆放，保证开始界面一定看得到树
+    if W.IsOpeningLayout() then
+        local out = W.OpeningTreeSlots(x0, x1, isA)
+        while #out > quota do
+            out[#out] = nil
+        end
+        return out
+    end
+
     local count = E.countMin + math.floor(W.RunHash(x0, E.seed) * (E.countMax - E.countMin + 1))
     if count > quota then count = quota end
 

@@ -249,10 +249,20 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
         local params = entry.params
         local mode = intent.mode or 'replace'
 
+        -- 加载层未收起（初始加载 / 死亡重载）期间，点击开始按钮或地图都不能开局。
+        if (intent.action == 'start' or intent.action == 'restart') and nav.loaderActive then
+            return
+        end
+        -- 已在 HUD 时重复的开始意图（例如按钮与全屏遮罩同帧各命中一次）直接丢弃。
+        if intent.action == 'start' then
+            local top = nav.stack[#nav.stack]
+            if top ~= nil and top.id == 'ScreenHUD' then return end
+        end
+
         if intent.action == 'start' or intent.action == 'restart' then
             nav.runOver = false
             nav.paused = false
-            showLoader(params)
+            -- 点开始 / 点地图：直接解冻当前固定场景，不弹加载层、不重载地形。
             local runGen = callBridge(intent.action == 'restart' and 'restartRun' or 'startRun')
             nav.runGen = runGen or nav.runGen
             nav.runStarted = true
@@ -278,24 +288,19 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
             nav.runOver = false
             nav.runStarted = false
             nav.paused = false
-            showLoader(params)
+            -- 返回主页只冻结并在同一地形上复位本局，不重载地形。
             callBridge('returnToHome')
             applyOpen({ 'ScreenHome' }, params, 'replace')
-            if nav.bridge ~= nil and nav.bridge.worldReady then
-                invoke(nav.rootHandle, 'LoaderReady')
-            end
         elseif intent.action == 'catch' then
+            -- 死亡：弹加载层并重新加载地形（只换种子留在当前场景），加载完回开始页等玩家再点。
             nav.runOver = true
             nav.paused = false
+            nav.near = nil
             showLoader(params)
-            callBridge('returnToHome')
-            -- 结算界面尚未实现，局终暂时复用 Pause 占位页。
-            local catchParams = params or {}
-            catchParams.isGameOver = true
-            applyOpen({ 'ScreenPause' }, catchParams, 'replace')
-            if nav.bridge ~= nil and nav.bridge.worldReady then
-                invoke(nav.rootHandle, 'LoaderReady')
-            end
+            local runGen = callBridge('reloadWorld')
+            nav.runGen = runGen or nav.runGen
+            nav.runStarted = false
+            applyOpen({ 'ScreenHome' }, params, 'replace')
         elseif mode == 'push' then
             applyOpen(intent.target or {}, params, 'push')
         elseif mode == 'pop' then
@@ -370,8 +375,8 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
 
     local function maybeFinishLoader()
         if not nav.loaderActive or nav.bridge == nil then return end
-        local ready = nav.runStarted and (nav.bridge.worldReady and nav.bridge.fitDone)
-            or (not nav.runStarted and nav.bridge.worldReady)
+        -- 初始加载与死亡重载都必须等世界建池完成 + 首屏地形/实体回填完成，避免露出半成品场景。
+        local ready = nav.bridge.worldReady and nav.bridge.fitDone
         if ready then
             invoke(nav.rootHandle, 'LoaderReady')
         end

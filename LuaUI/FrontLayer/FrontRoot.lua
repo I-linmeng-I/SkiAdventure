@@ -1056,8 +1056,8 @@ end
 
 function OnInit()
   script:EnableUpdate(true)
-  -- 开局就换一次局种子：开局这一局的实体摆放也要随机（不换就是固定的 RunSeed=0）。
-  WC.NextRunSeed()
+  -- 开局固定布局：用固定种子 + 首屏显式摆放（小屋 / 树），加载完就不再变化，点开始不重载。
+  WC.UseOpeningSeed()
   chunkW = game.GetUICanvasSize()
   -- 里程缓坡窗口以跑图起点为原点，必须和路牌用同一个值（本脚本是独立沙箱，各设各的）
   WC.SetRunOrigin(chunkW * T.playerAnchorX)
@@ -1075,6 +1075,8 @@ function OnInit()
       fitted = false,
     }
   end
+  -- 开局不经过 ResetRunState，这里补一次计分基准初始化（否则距离分不会累计）。
+  ApplyReward('run_start')
 end
 
 function OnUpdate(dt)
@@ -1372,13 +1374,8 @@ function DrainTransientEvents()
   return out
 end
 
--- 统一可传参初始化 / 重置一局状态（后续供全局游戏初始化与重开流程直接调用）
-function ResetRunState(params)
-  -- 换局种子并广播到全部地形块与实体管理器（各自是独立沙箱，必须保持同一条地形曲线）。
-  local seed = WC.NextRunSeed()
-  broadcastRunSeed(seed)
-  local p = params or {}
-  scroll = p.startScroll or 0
+-- 玩家 / 计分 / 计时的通用复位（地形与实体另行处理）
+local function resetPlayerRunState(p)
   playerBody.worldX = scroll + chunkW * T.playerAnchorX
   playerBody.vx = p.initVx or P.initVx
   playerBody.vy = 0
@@ -1401,16 +1398,30 @@ function ResetRunState(params)
   tempAccels = {}
   tempImpulses = {}
   transientEvents = {}
-  entityCount = {} -- 数量黑板整表清零：重开一局从 0 起算
-  mountRidden = {}
-  countLogTimer = 0
   groundY = HeightAt(playerBody.worldX)
   slopeDeg = SlopeDegAt(playerBody.worldX)
+  -- 角色自己的旋转 / 空翻 / 按住输入一起复位；环境侧只负责发起复位。
+  local character = getCharacter()
+  if character ~= nil then character:Invoke('ResetCharacter') end
+  ApplyReward('run_start')
+end
+
+-- 死亡后重载地形：换随机种子（不换场景）+ 清场 + 四块重新回填
+function ResetRunState(params)
+  -- 换局种子并广播到全部地形块与实体管理器（各自是独立沙箱，必须保持同一条地形曲线）。
+  local seed = WC.NextRunSeed()
+  broadcastRunSeed(seed)
+  local p = params or {}
+  scroll = p.startScroll or 0
+  entityCount = {} -- 数量黑板整表清零：新一局从 0 起算
+  mountRidden = {}
+  countLogTimer = 0
+  resetPlayerRunState(p)
   for i = 1, #chunks do
     chunks[i].x0 = scroll + (i - 2) * chunkW
     chunks[i].fitted = false
     if chunks[i].fit == nil then chunks[i].fit = WC.GetScript(chunks[i].ctl, 'FrontLayer/TerrainChunk') end
-    if chunks[i].fit ~= nil then chunks[i].fit:Invoke('ResetFitProgress', p.runGen) end
+    if p.runGen ~= nil and chunks[i].fit ~= nil then chunks[i].fit:Invoke('ResetFitProgress', p.runGen) end
   end
   for i = 1, #dynPools do
     local pool = dynPools[i]
@@ -1429,8 +1440,20 @@ function ResetRunState(params)
       slot.visual:SetVisible(false)
     end
   end
-  -- 重开时角色自己的旋转 / 空翻 / 按住输入一起复位；环境侧只负责发起复位。
-  local character = getCharacter()
-  if character ~= nil then character:Invoke('ResetCharacter') end
-  ApplyReward('run_start')
+end
+
+-- 暂停页「重新开始」：只复位角色 / 计分 / 计时，不换种子、不重载地形
+function RestartRunSameLayout()
+  resetPlayerRunState({})
+end
+
+-- 临时死亡测试入口（模拟器验收用）：运行中按 X 触发一次 avalanche_caught。
+function DebugTriggerDeath()
+  if gFrozen then
+    print('[DEBUG] 当前处于冻结/开始界面，忽略死亡测试')
+    return
+  end
+  local board = WC.GetScript(script.object.parent, 'GlobalLayer/GlobalEventBoard')
+  print('[DEBUG] 触发死亡测试 → avalanche_caught')
+  board:Invoke('Publish', 'avalanche_caught', { reason = 'debug', finalScore = rewardScore })
 end

@@ -763,8 +763,53 @@ end
 -- ===== 每局变化的实体摆放 =====
 -- 地形高度必须每局一致（物理与碰撞都依赖它），所以 M.Hash 保持纯函数、不带随机性。
 -- 实体摆放（树 / 石头 / 房子 / 跳台 / 金币…）要每局不同 ⇒ 用「局种子」混进 salt 里。
--- 局种子由环境容器在 ResetRunState 时换一次，开局第一次也先换一次。
+-- 局种子由环境容器在开局固定一次、死亡重载时换一次。
 M.RunSeed = 0
+
+-- ===== 开局固定布局（开始界面背后的首屏场景）=====
+-- 开局使用固定种子，并显式指定首屏必须出现的小屋和树，保证开始界面加载完就固定看到这些布局；
+-- 死亡重载时改用 NextRunSeed 随机种子，不再套用下面的显式摆放（只换种子，始终留在当前场景）。
+M.Opening = {
+  seed = 20261222,
+  houseX = 300, -- 小屋中心世界 x（画布 1600 宽、起点 scroll=0 时视野是 [-800, 800]）
+  trees = {
+    { x = -680, kind = 'A', scale = 0.95, float = 18 },
+    { x = -140, kind = 'B', scale = 1.05, float = -22 },
+    { x = 60,   kind = 'A', scale = 0.88, float = 20 },
+    { x = 220,  kind = 'B', scale = 1.02, float = -18 },
+    { x = 560,  kind = 'A', scale = 0.92, float = 16 },
+    { x = 740,  kind = 'B', scale = 1.08, float = -20 },
+  },
+}
+
+-- 开局固定种子（只设置种子，不切换 ActiveScene）
+function M.UseOpeningSeed()
+  M.RunSeed = M.Opening.seed
+  resetTerrainCache()
+  return M.RunSeed
+end
+
+-- 当前是否处于开局固定布局（各脚本沙箱都通过广播收到同一个 RunSeed）
+function M.IsOpeningLayout()
+  return M.RunSeed == M.Opening.seed
+end
+
+-- 开局固定树的摆放清单（纯函数；按块区间与 A/B 池过滤，位置与缩放来自 M.Opening.trees）
+function M.OpeningTreeSlots(x0, x1, isA)
+  local E = M.Entities.Tree
+  local out = {}
+  for i = 1, #M.Opening.trees do
+    local t = M.Opening.trees[i]
+    if t.x >= x0 and t.x < x1 and ((t.kind == 'A') == (isA == true)) then
+      out[#out + 1] = {
+        worldX = t.x,
+        offsetY = E.height * t.scale * 0.5 - E.sinkPx + t.float,
+        scale = t.scale,
+      }
+    end
+  end
+  return out
+end
 
 -- 换一个局种子：每开一局调一次。只用时间不够（同一时刻重开会一样），
 -- 所以叠加一个自增计数，保证每次都不同。
@@ -917,6 +962,10 @@ end
 
 -- 某段地形上房子的 X 坐标清单（0 或 1 个；全场上限由环境黑板管，这里只回答"本段地形允许在哪"）
 function M.HouseSlots(x0, x1, originX)
+  if M.IsOpeningLayout() then
+    local hx = M.Opening.houseX
+    return (hx >= x0 and hx < x1) and { hx } or {}
+  end
   local x = houseSlotRaw(x0, x1, originX or M.Terrain.runOriginX)
   return x ~= nil and { x } or {}
 end
