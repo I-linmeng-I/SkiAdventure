@@ -33,6 +33,7 @@ M.Scenes = {
       TreeArtB = 1073742007,
       -- 木屋模板（基线新增）：美术建好「木屋」客户端控件模板后填索引
       HouseArt = 1073742514,
+      CloudArt = 1073744819, -- 云模板控件 ID（碰撞箱基准宽高运行时直接读模板根控件）
       -- 雪橇车占位模板（通用占位，四张地图先填同一个 ID）：美术交付后按地图替换各自 ID
       SledArt = 1073742066,
       -- 石头破碎特效 rock_fx：5 帧控件模板（一帧一个模板，按美术交付的真实索引填写）。
@@ -128,6 +129,7 @@ M.Scenes = {
       TreeArtB = 1073742007,
       -- 木屋模板（基线新增）：美术建好「木屋」客户端控件模板后填索引
       HouseArt = 1073742514,
+      CloudArt = 1073744819, -- 云模板控件 ID（碰撞箱基准宽高运行时直接读模板根控件）
       -- 雪橇车占位模板（通用占位，四张地图先填同一个 ID）：美术交付后按地图替换各自 ID
       SledArt = 1073742066,
       RockFx1 = 1073744027,
@@ -197,6 +199,7 @@ M.Scenes = {
       TreeArtB = 1073742007,
       -- 木屋模板（基线新增）：美术建好「木屋」客户端控件模板后填索引
       HouseArt = 1073742514,
+      CloudArt = 1073744819, -- 云模板控件 ID（碰撞箱基准宽高运行时直接读模板根控件）
       -- 雪橇车占位模板（通用占位，四张地图先填同一个 ID）：美术交付后按地图替换各自 ID
       SledArt = 1073742066,
       RockFx1 = 1073744027,
@@ -266,6 +269,7 @@ M.Scenes = {
       TreeArtB = 1073742007,
       -- 木屋模板（基线新增）：美术建好「木屋」客户端控件模板后填索引
       HouseArt = 1073742514,
+      CloudArt = 1073744819, -- 云模板控件 ID（碰撞箱基准宽高运行时直接读模板根控件）
       -- 雪橇车占位模板（通用占位，四张地图先填同一个 ID）：美术交付后按地图替换各自 ID
       SledArt = 1073742066,
       RockFx1 = 1073744027,
@@ -498,17 +502,18 @@ M.RenderLayers = {
   ICE = 4,        -- 冰层
   RIM = 5,        -- 雪缘
   BODY = 6,       -- 雪身（未做，占位）
-  COIN = 7,       -- 金币
-  CHAR = 8,       -- 角色
-  ROCK = 9,       -- 石头
-  ROCK_FX = 10,   -- 碎石特效（块内一次性特效）
-  SIGN_FX = 11,   -- 撞路牌特效（独立特效，块内一次性；与碎石共用模板占位但渲染层独立）
-  MOUNT = 12,     -- 坐骑（动态实体，穿过石头和跳台）
-  STRESS = 13,    -- 压测实体（仅压测存档用，平时无参与者自动跳过）
-  HOUSE = 14,     -- 房子（纯背景，全场最前：坐骑也会穿过它，所以必须画在坐骑之上）
-  AVALANCHE = 15, -- 雪崩（全场 1 份，直挂 FrontRoot 最上层，压在房子之上）
+  CLOUD = 7,      -- 云（天空平台：画在地形之上、金币和角色之下）
+  COIN = 8,       -- 金币
+  CHAR = 9,       -- 角色
+  ROCK = 10,      -- 石头
+  ROCK_FX = 11,   -- 碎石特效（块内一次性特效）
+  SIGN_FX = 12,   -- 撞路牌特效（独立特效，块内一次性；与碎石共用模板占位但渲染层独立）
+  MOUNT = 13,     -- 坐骑（动态实体，穿过石头和跳台）
+  STRESS = 14,    -- 压测实体（仅压测存档用，平时无参与者自动跳过）
+  HOUSE = 15,     -- 房子（纯背景，全场最前：坐骑也会穿过它，所以必须画在坐骑之上）
+  AVALANCHE = 16, -- 雪崩（全场 1 份，直挂 FrontRoot 最上层，压在房子之上）
 }
-M.RenderLayerCount = 15
+M.RenderLayerCount = 16
 
 -- ===== 雪崩（全场 1 份，直挂 FrontRoot 最上层，推进逻辑只在环境主控内）=====
 M.Avalanche = {
@@ -582,6 +587,30 @@ M.Entities = {
     visual = { kind = 'ctl', frames = { M.Templates.TreeArtA }, fps = 0, loop = false },
     visual2 = { kind = 'ctl', frames = { M.Templates.TreeArtB }, fps = 0, loop = false },
   },
+  -- 云：只挡顶面的一次性支撑平台（不消耗、不隐藏）；外观模板根控件实际宽高即基准碰撞箱宽高（运行时从模板根读）。
+  -- 整朵云落在同一块地形内、水平不旋转；长短靠横向拉伸；云底离覆盖范围内最高地面留 clearanceMin~Max 净空。
+  Cloud = {
+    id = 'cloud',
+    renderLayer = M.RenderLayers.CLOUD,
+    maxPerChunk = 2,         -- 单块最多 2 朵
+    globalMax = 8,           -- = maxPerChunk × 4：4 块同时在场不互相抢名额
+    spawnChance = 0.65,      -- 本块出云概率；出了再随机 1~2 朵
+    countMin = 1,
+    countMax = 2,
+    stretchMin = 0.6,        -- 横向最短拉伸倍数（1 = 模板根控件原宽）
+    stretchMax = 1.6,        -- 横向最长拉伸倍数
+    clearanceMin = 140,      -- 云底面离其覆盖范围内最高地面的最小净空（px）
+    clearanceMax = 300,      -- 最大净空（px）
+    edgeMargin = 20,         -- 整朵云离本块左右边界的余量（px）：不跨块缝
+    minGap = 60,             -- 同块云与云之间的最小水平间隔（px）
+    safeX = 400,             -- 出生点前多少 px 内不生成云
+    landMaxVy = 900,         -- 踩云最大下落竖直速度（px/s）：超过就穿过云
+    landMaxTiltDeg = 30,     -- 踩云最大倾角（度）：角色朝向与云顶水平面夹角超过就穿过（头朝下必穿）
+    upright = true,          -- 世界竖直摆放（云是水平平台，不贴坡旋转）
+    sizeFromTemplate = true, -- 基准宽高直接读模板根控件实际宽高，不在配置里手填
+    batch = 2,               -- 生成批次：第 2 批（云上金币在第 4 批读取云的已决定表）
+    visual = { kind = 'ctl', frames = { M.Templates.CloudArt }, fps = 0, loop = false },
+  },
   -- 金币：密度由 spawnChance / 每块组数 / 每组颗数 / 段间 60 米共同决定；
   -- 池位（maxPerChunk / globalMax）只是上限，不追求填满，也不参与密度计算。
   Coin = {
@@ -602,10 +631,11 @@ M.Entities = {
     approachMin = 1,       -- 跳台轨迹在台子前随机铺几颗（贴着雪面）：1–2 颗
     approachMax = 2,
     groundRatio = 0.5,     -- 垂直摆放比例：0.5 = 外观底面正好贴地，越大越悬空
+    cloudChance = 0.5,     -- 每朵云出金币的概率：不中 = 整朵无金币；中了 = 按 gap 沿云顶整排铺满
     width = 22,
     height = 22,
     safeX = 260, -- 出生点前多少 px 内不生成金币
-    batch = 4,   -- 生成批次：金币在第四批（能看见房子 / 石头 / 告示板 / 跳台的已决定表）
+    batch = 4,   -- 生成批次：金币在第四批（能看见房子 / 石头 / 告示板 / 跳台 / 云的已决定表）
     visual = { kind = 'ctl', frames = { M.Templates.CoinArt }, fps = 0, loop = false },
   },
   Penguin = {
@@ -863,6 +893,7 @@ function M.SetScene(sceneName)
   M.Entities.Penguin.visual.frames[1] = tpl.PenguinArt
   M.Entities.Sign.visual.frames[1] = tpl.SignArt
   M.Entities.House.visual.frames[1] = tpl.HouseArt
+  M.Entities.Cloud.visual.frames[1] = tpl.CloudArt
   M.Mounts.Sled.visual.frames[1] = tpl.SledArt
   M.Entities.RockFx.visual.frames = { tpl.RockFx1, tpl.RockFx2, tpl.RockFx3, tpl.RockFx4, tpl.RockFx5 }
   M.Entities.SignFx.visual.frames = { tpl.SignFx1, tpl.SignFx2, tpl.SignFx3, tpl.SignFx4, tpl.SignFx5 }

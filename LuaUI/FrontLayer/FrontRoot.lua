@@ -9,6 +9,7 @@ local PixelView = require('Anim/PixelView')
 local PixelDefs = require('Anim/PixelDefs')
 local CtlBake = require('Anim/CtlBake')
 local P = WC.Physics
+local CLOUD = WC.Entities.Cloud
 local T = WC.Terrain
 local CAM = WC.Camera
 local TPL = WC.Templates
@@ -27,6 +28,8 @@ local playerBody = { -- 角色运动体（与动态坐骑共用 stepBody）
   vy = 0,
   grounded = true,
   onRamp = false,
+  onCloud = false,
+  onCloudId = nil,
   supportNx = 0,
   supportNy = 1,
   forceDeg = 0, -- 合力方向（开局与角色 rotDeg=0 同源；stepBody 每帧覆写）
@@ -299,8 +302,9 @@ local function alignOf(curDeg, forceDeg)
   return math.cos(math.rad(normDeg(curDeg - forceDeg))) * 0.5 + 0.5
 end
 
--- 合力方向（只有环境主控能算）：跳台取板面切线 / 贴地取坡向 / 空中取当前运动方向
-local function forceDegOf(body, hitGround, hitRamp, satNx, satNy, px)
+-- 合力方向（只有环境主控能算）：云顶取水平方向 / 跳台取板面切线 / 贴地取坡向 / 空中取当前运动方向
+local function forceDegOf(body, hitGround, hitRamp, satNx, satNy, px, hitCloud)
+  if hitCloud then return 0 end
   if hitRamp then
     local tx, ty = satNy, -satNx
     if tx < 0.05 then tx, ty = 1, 0 end
@@ -354,30 +358,37 @@ local function pushSpeed(body, accel, boost, fallThreshold, dt)
 end
 
 -- ===== 统一物理步进函数（角色与所有动态野生坐骑共用）=====
--- body: { worldX, extraY, vx, vy, grounded, onRamp, supportNx, supportNy, forceDeg, ignoreStatic }
+-- body: { worldX, extraY, vx, vy, grounded, onRamp, onCloud, onCloudId, supportNx, supportNy, forceDeg, ignoreStatic }
 -- motion: { accelX, boostAccel, fallThreshold, slopeBoost, gravity, sumAx, sumAy, dvx, dvy }
 --   调用方负责「是否已对齐」的门控：未转正就把 accelX / slopeBoost 传 0
--- contact: { hitGround, hitRamp, satNx, satNy, rampTopOffsetY }（动态坐骑 ignoreStatic=true 时传 nil）
--- 返回 landed（本帧是否刚刚落地）, dx（本帧水平位移）, landSpeed（触地瞬间的速度长度）
+-- contact: { hitGround, hitRamp, satNx, satNy, rampTopOffsetY, cloudTopY, cloudId, rotDeg }（动态坐骑 ignoreStatic=true 时传 nil）
+-- 返回 landed（本帧是否刚刚落地）, dx（本帧水平位移）, landSpeed（触地瞬间的速度长度）, landedOnCloud（是否落在云顶）
 local function stepBody(body, dt, motion, contact)
   local landSpeed = 0
-  local prevGrounded, prevOnRamp = body.grounded, body.onRamp
+  local landedOnCloud = false
+  local prevGrounded, prevOnRamp, prevOnCloud = body.grounded, body.onRamp, body.onCloud
+  local prevOnCloudId = body.onCloudId
   local px = body.worldX
+  local prevWorldY = HeightAt(px) + body.extraY
   local localSlopeDeg = SlopeDegAt(px)
 
-  local hitGround, hitRamp, satNx, satNy, rampTopOffsetY
+  local hitGround, hitRamp, satNx, satNy, rampTopOffsetY, cloudTopY, cloudId
   if body.ignoreStatic then
     -- 动态坐骑：直接穿过所有固定实体，仅受地形重力与地表支撑力
     hitGround = body.extraY <= 0 and body.vy <= 0
     hitRamp = false
     satNx, satNy = SurfaceNormalAt(px)
     rampTopOffsetY = 0
+    cloudTopY = nil
+    cloudId = nil
   else
     hitGround = contact.hitGround
     hitRamp = contact.hitRamp
     satNx = contact.satNx
     satNy = contact.satNy
     rampTopOffsetY = contact.rampTopOffsetY
+    cloudTopY = contact.cloudTopY
+    cloudId = contact.cloudId
   end
 
   local accelX = motion.accelX
@@ -389,6 +400,8 @@ local function stepBody(body, dt, motion, contact)
   body.vy = body.vy + motion.dvy
 
   local landed = false
+  local inAirBranch = false
+  local vyAfterGravity = 0
   if hitRamp and body.vy <= P.jumpImpulseVy * 0.5 then
     local tx, ty = satNy, -satNx
     if tx < 0.05 then tx, ty = 1, 0 end
@@ -396,7 +409,8 @@ local function stepBody(body, dt, motion, contact)
     if tangentVy > body.vy then body.vy = tangentVy end
     body.vy = body.vy + P.rampNormalBoost * dt
     body.extraY = math.max(body.extraY, rampTopOffsetY)
-    body.grounded, body.onRamp = true, true
+    body.grounded, body.onRamp, body.onCloud = true, true, false
+    body.onCloudId = nil
     body.supportNx, body.supportNy = satNx, satNy
     if not prevOnRamp then
       print(string.format('[FRONT] 上跳台 x=%.0f vx=%.0f vy=%.0f', px, body.vx, body.vy))
@@ -407,7 +421,8 @@ local function stepBody(body, dt, motion, contact)
       landSpeed = math.sqrt(body.vx * body.vx + body.vy * body.vy) -- 触地前速度：落地继承用
     end
     body.extraY, body.vy = 0, 0
-    body.grounded, body.onRamp = true, false
+    body.grounded, body.onRamp, body.onCloud = true, false, false
+    body.onCloudId = nil
     body.supportNx, body.supportNy = SurfaceNormalAt(px)
   else
     if prevOnRamp then
@@ -418,7 +433,11 @@ local function stepBody(body, dt, motion, contact)
     local grav = motion.gravity
     body.vy = body.vy + (grav + motion.sumAy) * dt
     body.extraY = body.extraY + body.vy * dt
+    vyAfterGravity = body.vy
+    inAirBranch = true
     body.onRamp = false
+    body.onCloud = false
+    body.onCloudId = nil
     body.supportNx, body.supportNy = 0, 0
     if body.extraY <= 0 and body.vy <= 0 then
       if not prevGrounded then
@@ -438,8 +457,36 @@ local function stepBody(body, dt, motion, contact)
 
   local dx = body.vx * dt
   body.worldX = body.worldX + dx
-  body.forceDeg = forceDegOf(body, hitGround, hitRamp, satNx, satNy, px)
-  return landed, dx, landSpeed
+
+  -- 云顶：单向平台。左右/下方不碰撞；只在「从上方越过云顶」且同时满足
+  -- ① 下落竖直速度 ≤ 阈值 ② 角色朝向与云面夹角 ≤ 阈值 时踩住；否则直接穿过（零惩罚）。
+  -- 已在云上则必须仍是同一朵云（cloudId == onCloudId）才贴回云顶；不因旁云云顶不同而吸附。
+  if inAirBranch and cloudTopY ~= nil and cloudId ~= nil then
+    local curWorldY = HeightAt(body.worldX) + body.extraY
+    local tiltOk = math.abs(normDeg(contact.rotDeg)) <= CLOUD.landMaxTiltDeg
+    local canStand = false
+    if prevOnCloud and cloudId == prevOnCloudId and vyAfterGravity <= 0 then
+      canStand = true
+    elseif vyAfterGravity <= 0 and -vyAfterGravity <= CLOUD.landMaxVy and tiltOk
+        and prevWorldY >= cloudTopY - 0.5 and curWorldY <= cloudTopY + 0.5 then
+      canStand = true
+    end
+    if canStand then
+      body.extraY = cloudTopY - HeightAt(body.worldX)
+      body.vy = 0
+      body.grounded, body.onRamp, body.onCloud = true, false, true
+      body.onCloudId = cloudId
+      body.supportNx, body.supportNy = 0, 1
+      if not prevGrounded and not prevOnCloud then
+        landed = true
+        landedOnCloud = true
+        landSpeed = math.sqrt(body.vx * body.vx + vyAfterGravity * vyAfterGravity)
+      end
+    end
+  end
+
+  body.forceDeg = forceDegOf(body, hitGround, hitRamp, satNx, satNy, px, body.onCloud)
+  return landed, dx, landSpeed, landedOnCloud
 end
 
 -- 角色一帧物理步进（产出本帧世界基准 scroll / groundY / extraY 与角色 OBB）
@@ -453,17 +500,18 @@ local function stepPlayerPhysics(dt)
   lastCharPoly = { p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y }
   charMountMask = mountMask -- 骑乘对账用：角色此刻骑着哪几种坐骑
 
-  -- ② 活跃块 SAT：着地 / 跳台 / 支撑力方向 / 跳台面抬升
+  -- ② 活跃块 SAT：着地 / 跳台 / 支撑力方向 / 跳台面抬升 / 云顶世界高度与云标识
   local c = findChunk(px)
-  local hitGround, hitRamp, satNx, satNy, rampTopOffsetY = c.fit:Invoke('CheckSAT',
-    p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y, px, playerBody.extraY, playerBody.grounded)
+  local hitGround, hitRamp, satNx, satNy, rampTopOffsetY, cloudTopY, cloudId = c.fit:Invoke('CheckSAT',
+    p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y, px, playerBody.extraY, playerBody.grounded, playerBody.onCloudId)
 
   -- ③ 汇总角色运动参数（使用骑乘加速度 rideAccelX，与野生巡航加速度分离）
   --    「未对齐合力方向前不加速」：判定只有这一处（比角色朝向与合力方向），角色自己只做限幅转向
   local mount = WC.GetBottomMount(mountMask)
   local accelX = 0
   local fallThreshold = mount and (mount.rideMaxSpeedX or mount.maxSpeedX) or P.baseMaxSpeedX
-  local forceDeg = forceDegOf(playerBody, hitGround, hitRamp, satNx, satNy, px)
+  local onCloudSupport = playerBody.onCloud and playerBody.onCloudId ~= nil and cloudId == playerBody.onCloudId
+  local forceDeg = forceDegOf(playerBody, hitGround, hitRamp, satNx, satNy, px, onCloudSupport)
   local aligned = math.abs(normDeg(rotDeg - forceDeg)) <= P.alignTolDeg
   if aligned then
     accelX = P.baseAccelX + (mount and (mount.rideAccelX or mount.accelX) or 0)
@@ -491,7 +539,7 @@ local function stepPlayerPhysics(dt)
     end
   end
 
-  local landed, dx, landSpeed = stepBody(playerBody, dt, {
+  local landed, dx, landSpeed, landedOnCloud = stepBody(playerBody, dt, {
     accelX = accelX,
     boostAccel = boostAccel,
     fallThreshold = fallThreshold,
@@ -507,6 +555,9 @@ local function stepPlayerPhysics(dt)
     satNx = satNx,
     satNy = satNy,
     rampTopOffsetY = rampTopOffsetY,
+    cloudTopY = cloudTopY,
+    cloudId = cloudId,
+    rotDeg = rotDeg,
   })
   scroll = scroll + dx
   if playerBody.extraY > peakAltY then peakAltY = playerBody.extraY end
@@ -520,7 +571,8 @@ local function stepPlayerPhysics(dt)
     local sp = landSpeed * P.landingInheritScale
     playerBody.vx = sp
     playerBody.vy = 0
-    local align = alignOf(rotDeg, forceDeg)
+    local landForceDeg = landedOnCloud and 0 or forceDeg
+    local align = alignOf(rotDeg, landForceDeg)
     local strength = (1 - align) * P.penaltyOnLand
     applyPenalty(playerBody, strength)
     -- ⑤ 落地加速度奖励：在继承速度之上再给一段短时加速度，与超速回落同时生效
@@ -530,7 +582,7 @@ local function stepPlayerPhysics(dt)
     jumpHold = false
     print(string.format(
       '[FRONT] 落地 rot=%.0f force=%.0f 对齐度=%.2f 惩罚=%.2f vx=%.0f 继承=%.0f 最高=%.0f 奖励=%.0f 窗口=%.2fs',
-      normDeg(rotDeg), forceDeg, align, strength, playerBody.vx, sp, peakAltY, boostAccel, boostT))
+      normDeg(rotDeg), landForceDeg, align, strength, playerBody.vx, sp, peakAltY, boostAccel, boostT))
     peakAltY = 0
     local flips = ch:Invoke('OnLandingResult', 'land')
     ApplyReward('landing', flips)
@@ -1548,7 +1600,8 @@ function OnPlayerInput(isPressed)
   jumpCd = P.jumpCooldown
   ApplyImpulse(0, P.jumpImpulseVy)
   jumpHold, jumpHoldT = true, 0 -- 只有真正起跳这一下才开；空中松手重按不重开（防连点刷高度）
-  playerBody.grounded, playerBody.onRamp = false, false
+  playerBody.grounded, playerBody.onRamp, playerBody.onCloud = false, false, false
+  playerBody.onCloudId = nil
   playerBody.extraY = math.max(playerBody.extraY, P.groundLeaveTol + 2)
   print(string.format('[FRONT] 起跳 vx=%.0f vy+=%.0f（按住上限 +%.0f px/s²，%.2fs 衰竭到 0）', playerBody.vx,
     P.jumpImpulseVy, P.jumpHoldAccel, JUMP_HOLD_WINDOW))
@@ -1600,7 +1653,8 @@ local function resetPlayerRunState(p)
   playerBody.vx = p.initVx or P.initVx
   playerBody.vy = 0
   playerBody.extraY = 0
-  playerBody.grounded, playerBody.onRamp = true, false
+  playerBody.grounded, playerBody.onRamp, playerBody.onCloud = true, false, false
+  playerBody.onCloudId = nil
   playerBody.supportNx, playerBody.supportNy = 0, 1
   playerBody.forceDeg = 0
   altitude = 0
