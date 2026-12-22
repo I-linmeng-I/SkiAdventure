@@ -680,6 +680,40 @@ const houseArtTemplate = makeNode({
     showCursor: false
   }
 })
+// 雪橇车占位模板：根容器 124×64（= WorldConfig.Mounts.Sled.boxW/boxH），pivot 居中；底边贴角色脚底。
+// 只写进模拟器存档：真机模板由美术在编辑器里建好后填四张场景表的 SledArt。
+const SLED_ART_TEMPLATE = 1073742040
+const sledArtTemplate = makeNode({
+  id: 'n75',
+  kind: 'container',
+  name: '雪橇车模板',
+  guid: SLED_ART_TEMPLATE,
+  giaInfoIndex: 130,
+  layout: center(124, 64),
+  children: [
+    imageRectNode('n76', '雪橇车身', 1073742041, 131, {
+      w: 100,
+      h: 20,
+      x: 0,
+      y: -16,
+      color: 0xffb06a3a
+    }),
+    imageRectNode('n77', '雪橇滑板', 1073742042, 132, {
+      w: 124,
+      h: 8,
+      x: 0,
+      y: -28,
+      color: 0xff4a4a55
+    })
+  ],
+  fields: {
+    isolateNavigation: false,
+    disableKeyEventPassthrough: false,
+    disableCursorEventPassthrough: false,
+    showCursor: false
+  }
+})
+
 // ===== 石头破碎 / 撞路牌：控件帧序列的测试模板（5 帧，每帧同一组同名图片控件）=====
 // 真机模板索引已按石头破碎交付的 5 个真实模板填写；signfx 当前共用这 5 个模板占位（独立配置槽位）。
 // 真实美术按帧在编辑器里摆；这里给模拟器一组占位，用来验证「开局读控件 → 换帧只改变换」。
@@ -1084,6 +1118,7 @@ const clientTemplates = [
   treeArtTemplateB,
   penguinArtTemplate,
   houseArtTemplate,
+  sledArtTemplate,
   avalancheArtTemplate,
   ...rockFxTemplates,
   uiHomeTpl.node,
@@ -1150,6 +1185,7 @@ function patchWorldConfigForDemo(src) {
     )
   }
   out = swap(out, 'M.Templates.HouseArt', String(HOUSE_ART_TEMPLATE), '把木屋模板切换到占位木屋')
+  out = swap(out, 'M.Templates.SledArt', String(SLED_ART_TEMPLATE), '把雪橇车模板切换到占位雪橇车')
   // 验房子画面用：
   //   HOUSE_CHANCE=1  只在存档快照里把投放概率拉满（仓库配置不动），跑完重新生成即可恢复
   //   HOUSE_FORCE=1   再放松缓坡 / 清净半径，保证开局几屏内一定看得到一栋（只用于看画面与层级）
@@ -1160,6 +1196,16 @@ function patchWorldConfigForDemo(src) {
       `$1spawnChance = ${houseChance}`
     )
     if (next === out) throw new Error('模拟器存档：未能调整房子投放概率')
+    out = next
+  }
+  // 验撞木屋掉落雪橇车用：SLED_CHANCE=1 只在存档快照里把掉落概率拉满（仓库配置不动）
+  const sledChance = Number(process.env.SLED_CHANCE || NaN)
+  if (Number.isFinite(sledChance)) {
+    const next = out.replace(
+      /(House\s*=\s*\{[\s\S]*?)sledChance\s*=\s*[\d.]+/,
+      `$1sledChance = ${sledChance}`
+    )
+    if (next === out) throw new Error('模拟器存档：未能调整木屋雪橇车掉落概率')
     out = next
   }
   if (process.env.HOUSE_FORCE === '1') {
@@ -1253,7 +1299,7 @@ if (STRESS_N > 0)
 console.log(
   `  手动摆放模板：石头 → ${ROCK_ART_TEMPLATE}，跳台 → ${RAMP_ART_TEMPLATE}，金币 → ${COIN_ART_TEMPLATE}，` +
     `里程路牌 → ${SIGN_ART_TEMPLATE}，占位树A/B → ${TREE_A_TEMPLATE}/${TREE_B_TEMPLATE}，` +
-    `企鹅 → ${PENGUIN_ART_TEMPLATE}，占位木屋 → ${HOUSE_ART_TEMPLATE}，` +
+    `企鹅 → ${PENGUIN_ART_TEMPLATE}，占位木屋 → ${HOUSE_ART_TEMPLATE}，占位雪橇车 → ${SLED_ART_TEMPLATE}，` +
     `5 帧碎石/撞路牌占位模板 → ${ROCKFX_TEMPLATES.join('/')}`
 )
 console.log(
