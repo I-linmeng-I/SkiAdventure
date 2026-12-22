@@ -44,7 +44,8 @@ function M.new(deps)
         bridge.readyCount = 0
         bridge.fitGeneration = bridge.runGen
         gameCall('SetEnvFrozen', true)
-        gameCall('ResetRunState', nil)
+        -- 局次必须传给游戏侧：地形块回填完成后用它上报，UI 才认得出是不是当前局。
+        gameCall('ResetRunState', { runGen = bridge.runGen })
         applyFreeze()
         return bridge.runGen
     end
