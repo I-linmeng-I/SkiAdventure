@@ -140,19 +140,19 @@ local frontPools = {}
 
 -- ===== 4 块调度与镜头状态 =====
 local chunkW = 1600
-local chunks = {}    -- { { ctl, fit, x0, fitted }, ... }
+local chunks = {}                                          -- { { ctl, fit, x0, fitted }, ... }
 local surfaceOffset = T.surfaceOffset
-local camScale = 1   -- FrontRoot 当前缩放（1 → CAM.minScale）
-local camOffsetY = 0 -- FrontRoot 当前上移（0 → CAM.maxOffsetY）
+local camScale = 1                                         -- FrontRoot 当前缩放（1 → CAM.minScale）
+local camOffsetY = 0                                       -- FrontRoot 当前上移（0 → CAM.maxOffsetY）
 local jumpCd = 0
-local jumpHold = false                      -- 本次跳跃是否还按着（松手 / 落地 / 重开清掉）
-local jumpHoldT = 0                         -- 按住已持续时长（秒）
+local jumpHold = false                                     -- 本次跳跃是否还按着（松手 / 落地 / 重开清掉）
+local jumpHoldT = 0                                        -- 按住已持续时长（秒）
 local JUMP_HOLD_WINDOW = P.jumpHoldAccel / P.jumpHoldDecay -- 按住推力持续多久（秒）：加速度衰竭到 0 的时刻
-local boostAccel = 0                        -- 本帧落地奖励加速度（px/s²）
-local boostT = 0                            -- 落地奖励窗口剩余时长（秒）
-local peakAltY = 0                          -- 上次落地以来达到的最高离地高度（px，验收 / 调参用）
+local boostAccel = 0                                       -- 本帧落地奖励加速度（px/s²）
+local boostT = 0                                           -- 落地奖励窗口剩余时长（秒）
+local peakAltY = 0                                         -- 上次落地以来达到的最高离地高度（px，验收 / 调参用）
 local charHandle = nil
-local lastCharPoly = nil -- 角色本帧 4 顶点 OBB（供动态坐骑 SAT 复用）
+local lastCharPoly = nil                                   -- 角色本帧 4 顶点 OBB（供动态坐骑 SAT 复用）
 
 -- ===== 全局状态镜像（冻结 / 局内计时）=====
 -- 所有权在上一层容器 WorldRoot 的 GlobalRoot.lua：暂停与时间会被无数系统依赖或修改，不能关在环境容器里。
@@ -315,7 +315,7 @@ local function pushSpeed(body, accel, boost, fallThreshold, dt)
         sp = ns
     end
 
-    if sp > fallThreshold then -- 超速（坐骑失效 / 落台 / 落地继承 / 落地奖励）：按回落速率慢慢削回阈值
+    if sp > fallThreshold then                            -- 超速（坐骑失效 / 落台 / 落地继承 / 落地奖励）：按回落速率慢慢削回阈值
         local ns = sp - P.overSpeedFallRate * dt
         if ns < fallThreshold then ns = fallThreshold end -- 只收敛到阈值，不做任何截断
         body.vx, body.vy = ux * ns, uy * ns
@@ -1058,7 +1058,7 @@ end
 
 function OnUpdate(dt)
     playerBody.worldX = scroll + chunkW * T.playerAnchorX
-    syncGlobal()    -- 冻结与计时取自上层的 GlobalRoot
+    syncGlobal() -- 冻结与计时取自上层的 GlobalRoot
     if not renderStarted then
         finalizeRenderBuckets()
         renderStarted = true

@@ -45,7 +45,6 @@ function M.new(def)
         if screen.onOpen ~= nil then screen.onOpen(params) end
     end
 
-
     function screen.close()
         Router.clear(screen, script.object)
         screen.open = false

@@ -244,8 +244,11 @@ function M.new(bridge, getScreen, screenConfig)
             return
         end
         if event == 'avalanche_near' then
-            nav.near = { level = payload and payload.level or 0, distance = payload and payload.distance or 0,
-                runGen = nav.runGen }
+            nav.near = {
+                level = payload and payload.level or 0,
+                distance = payload and payload.distance or 0,
+                runGen = nav.runGen
+            }
             local top = nav.stack[#nav.stack]
             if top ~= nil then
                 local rt = nav.getScreen(top.id)
@@ -275,6 +278,7 @@ function M.new(bridge, getScreen, screenConfig)
         nav.readyNames = {}
         nav.readyCount = 0
     end
+
     return nav
 end
 

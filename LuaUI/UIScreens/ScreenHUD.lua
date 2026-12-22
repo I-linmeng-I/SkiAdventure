@@ -11,8 +11,13 @@ local screen = Screen.new({
 screen.state[1].handler = function() screen.submit(1) end
 
 function OnInit() end
+
 function OnOpen(params) screen.openWith(params, params and params.rootHandle) end
+
 function OnClose() screen.close() end
+
 function OnResume() screen.resume() end
+
 function OnUpdate(dt) end
+
 function OnButton(index) screen.dispatchClick(index) end
