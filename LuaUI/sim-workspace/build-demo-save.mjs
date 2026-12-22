@@ -318,41 +318,58 @@ const signArtTemplate = makeNode({
   giaInfoIndex: 13,
   layout: center(150, 64),
   children: [
-    // 同级列表里先出现的画在上面 ⇒ 文字控件必须排在牌面之前，否则被牌面盖住
+    // 美术实际结构是根 → 容器 → 图片/文字；这里也套一层容器，验证递归收集与文本递归查找
     makeNode({
-      id: 'n37',
-      kind: 'textbox',
-      name: 'Mileage',
-      guid: 1073741873,
-      giaInfoIndex: 17,
-      layout: center(144, 56),
+      id: 'signInner',
+      kind: 'container',
+      name: '路牌内容',
+      guid: 1073742014,
+      giaInfoIndex: 65,
+      layout: center(150, 64),
+      children: [
+        // 同级列表里先出现的画在上面 ⇒ 文字控件必须排在牌面之前，否则被牌面盖住
+        makeNode({
+          id: 'n37',
+          kind: 'textbox',
+          name: 'Mileage',
+          guid: 1073741873,
+          giaInfoIndex: 17,
+          layout: center(144, 56),
+          fields: {
+            fontSize: 34,
+            adaptiveFontSize: true,
+            minimumFontSize: 12,
+            fontColor: 0xfff2e6d8,
+            bgColor: 0x00000000,
+            enableOutline: true,
+            outlineColor: 0xff000000,
+            horizontalAlignment: 'Middle',
+            verticalAlignment: 'Middle',
+            text: '100m'
+          }
+        }),
+        imageRectNode('n34', '牌面', 1073741870, 14, { w: 150, h: 64, color: 0xff3a2519 }),
+        imageRectNode('n35', '立柱左', 1073741871, 15, {
+          w: 10,
+          h: 248,
+          x: -60,
+          y: -156,
+          color: 0xff5a3d24
+        }),
+        imageRectNode('n36', '立柱右', 1073741872, 16, {
+          w: 10,
+          h: 248,
+          x: 60,
+          y: -156,
+          color: 0xff5a3d24
+        })
+      ],
       fields: {
-        fontSize: 34,
-        adaptiveFontSize: true, // 里程位数会一路涨（19000m…），宽度不够时自动缩小字号，保证数字始终画得出来
-        minimumFontSize: 12,
-        fontColor: 0xfff2e6d8,
-        bgColor: 0x00000000,
-        enableOutline: true,
-        outlineColor: 0xff000000,
-        horizontalAlignment: 'Middle',
-        verticalAlignment: 'Middle',
-        text: '100m'
+        isolateNavigation: false,
+        disableKeyEventPassthrough: false,
+        disableCursorEventPassthrough: false,
+        showCursor: false
       }
-    }),
-    imageRectNode('n34', '牌面', 1073741870, 14, { w: 150, h: 64, color: 0xff3a2519 }),
-    imageRectNode('n35', '立柱左', 1073741871, 15, {
-      w: 10,
-      h: 248,
-      x: -60,
-      y: -156,
-      color: 0xff5a3d24
-    }),
-    imageRectNode('n36', '立柱右', 1073741872, 16, {
-      w: 10,
-      h: 248,
-      x: 60,
-      y: -156,
-      color: 0xff5a3d24
     })
   ],
   fields: {
@@ -515,44 +532,61 @@ const rockFxTemplates = ROCKFX_TEMPLATES.map((guid, fi) =>
     guid,
     giaInfoIndex: 31 + fi,
     layout: center(96, 52),
-    children: ROCKFX_FRAMES[fi].map((part, pi) =>
+    children: [
+      // 模拟美术结构：根 → 容器 → 图片；图片故意全部同名（按读取顺序当槽位，不靠名字对齐）
       makeNode({
-        id: 'rfx' + (fi + 1) + '_' + (pi + 1),
-        kind: 'image',
-        name: part.name,
-        guid: 1073742100 + fi * 10 + pi,
-        giaInfoIndex: 34 + fi * 10 + pi,
-        layout: {
-          anchorMin: [0.5, 0.5],
-          anchorMax: [0.5, 0.5],
-          size: [part.w, part.h],
-          offset: [part.x, part.y],
-          pivot: [0.5, 0.5],
-          rotationZ: part.r
-        },
+        id: 'rfx' + (fi + 1) + '_c',
+        kind: 'container',
+        name: '碎块容器',
+        guid: 1073742220 + fi,
+        giaInfoIndex: 66 + fi,
+        layout: center(96, 52),
+        children: ROCKFX_FRAMES[fi].map((part, pi) =>
+          makeNode({
+            id: 'rfx' + (fi + 1) + '_' + (pi + 1),
+            kind: 'image',
+            name: '图片',
+            guid: 1073742100 + fi * 10 + pi,
+            giaInfoIndex: 34 + fi * 10 + pi,
+            layout: {
+              anchorMin: [0.5, 0.5],
+              anchorMax: [0.5, 0.5],
+              size: [part.w, part.h],
+              offset: [part.x, part.y],
+              pivot: [0.5, 0.5],
+              rotationZ: part.r
+            },
+            fields: {
+              imageSource: 'StaticReference',
+              imageType: null,
+              imageId: 100001,
+              imageColor: 0xff78808a,
+              enableMask: false,
+              enableSoftEdge: false,
+              softEdgeMode: 'Percentage',
+              softEdgeWidthX: 8,
+              softEdgeWidthY: 8,
+              horizontalSoftRange: 85,
+              verticalSoftRange: 85,
+              enableFill: false,
+              fillType: 'Horizontal',
+              fillHorizontalType: 'Left',
+              fillVerticalType: 'Bottom',
+              fillRadial90Type: 'BottomLeft',
+              fillRadialType: 'Bottom',
+              fillAmount: 1,
+              reverseMaskArea: false
+            }
+          })
+        ),
         fields: {
-          imageSource: 'StaticReference',
-          imageType: null,
-          imageId: 100001,
-          imageColor: 0xff78808a,
-          enableMask: false,
-          enableSoftEdge: false,
-          softEdgeMode: 'Percentage',
-          softEdgeWidthX: 8,
-          softEdgeWidthY: 8,
-          horizontalSoftRange: 85,
-          verticalSoftRange: 85,
-          enableFill: false,
-          fillType: 'Horizontal',
-          fillHorizontalType: 'Left',
-          fillVerticalType: 'Bottom',
-          fillRadial90Type: 'BottomLeft',
-          fillRadialType: 'Bottom',
-          fillAmount: 1,
-          reverseMaskArea: false
+          isolateNavigation: false,
+          disableKeyEventPassthrough: false,
+          disableCursorEventPassthrough: false,
+          showCursor: false
         }
       })
-    ),
+    ],
     fields: {
       isolateNavigation: false,
       disableKeyEventPassthrough: false,

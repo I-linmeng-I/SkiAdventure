@@ -57,19 +57,31 @@ local function mkControl(name, imgId, x, y, w, h, rot, color)
   })
 end
 
--- 两帧模板：a 在第 2 帧移动 / 放大 / 转 45° / 换色，b 两帧完全不动
+-- 两帧模板：根 → 容器 → 图片（嵌套结构）；两张图片故意重名（按读取顺序当槽位，不靠名字）
+-- a 在第 2 帧移动 / 放大 / 转 45° / 换色，b 两帧完全不动；非图片控件跳过
+local function nestedFrame(first)
+  local root = mkControl('frame', nil)
+  local box = mkControl('外层容器', nil)
+  if first then
+    table.insert(box.children, mkControl('图片', 100001, 0, 0, 10, 10, 0, C1))
+    table.insert(box.children, mkControl('图片', 100001, 20, 0, 10, 10, 0, C1))
+    table.insert(box.children, mkControl('文字', nil, 0, 0, 4, 4, 0, C1)) -- 非图片控件：不参与槽位
+  else
+    table.insert(box.children, mkControl('图片', 100001, 5, 4, 12, 12, 45, C2))
+    table.insert(box.children, mkControl('图片', 100001, 20, 0, 10, 10, 0, C1))
+  end
+  table.insert(root.children, box)
+  table.insert(root.children, mkControl('外层文字', nil)) -- 非图片控件：跳过
+  return root
+end
 local TEMPLATES = {
-  [1] = function()
-    local root = mkControl('frame1', nil)
-    table.insert(root.children, mkControl('a', 100001, 0, 0, 10, 10, 0, C1))
-    table.insert(root.children, mkControl('b', 100001, 20, 0, 10, 10, 0, C1))
-    table.insert(root.children, mkControl('label', nil)) -- 非图片控件：不参与槽位
-    return root
-  end,
-  [2] = function()
-    local root = mkControl('frame2', nil)
-    table.insert(root.children, mkControl('a', 100001, 5, 4, 12, 12, 45, C2))
-    table.insert(root.children, mkControl('b', 100001, 20, 0, 10, 10, 0, C1))
+  [1] = function() return nestedFrame(true) end,
+  [2] = function() return nestedFrame(false) end,
+  [3] = function() -- 少一个图片控件：跨帧数量不一致必须报错
+    local root = mkControl('frame3', nil)
+    local box = mkControl('外层容器', nil)
+    table.insert(box.children, mkControl('图片', 100001, 0, 0, 10, 10, 0, C1))
+    table.insert(root.children, box)
     return root
   end,
 }
@@ -119,7 +131,7 @@ assert(okUnknown == false, 'unknown appearance must error')
 
 run(
   `
--- ① 烘焙：字段与哨兵
+-- ① 烘焙：嵌套容器 + 同名图片按顺序对齐 + 字段与哨兵
 local def = Bake.bake({}, { frames = { 1, 2 }, fps = 10, loop = false })
 assert(def.slots == 2, 'slots '..tostring(def.slots))
 local f1, f2 = def.actions.anim.frames[1], def.actions.anim.frames[2]
@@ -132,6 +144,12 @@ assert(f2[10] == -5000 and f2[11] == -5000 and f2[12] == -1 and f2[13] == -1, 'f
 assert(f2[15] == 361, 'frame2 slot b rotation kept')
 assert(#def.palette == 2, 'palette dedup '..#def.palette)
 assert(ALIVE == 0, 'temp controls destroyed: '..tostring(ALIVE))
+
+-- 跨帧图片数量不一致必须报错
+local okCount = pcall(function()
+  Bake.bake({}, { frames = { 1, 3 }, fps = 10, loop = false })
+end)
+assert(okCount == false, 'frame image count mismatch must error')
 
 -- 时长契约：特效 duration 小于 (帧数-1)/fps ⇒ 必须报错（末帧会被截断）
 local okShort = pcall(function()
@@ -151,9 +169,11 @@ assert(v.n == 2, 'ctl slots '..tostring(v.n))
 assert(WRITES.pos + WRITES.size + WRITES.color + WRITES.rot == 0,
   'build wrote fields: '..WRITES.pos..'/'..WRITES.size..'/'..WRITES.color..'/'..WRITES.rot)
 
--- ③ 换帧：只写变化字段
+-- ③ 换帧：只写变化字段（图片嵌套在容器里且全部同名，按读取顺序对应）
 v:update(0.1) -- 10fps ⇒ 第 2 帧
-local a, b = pool:GetChild('a'), pool:GetChild('b')
+local slots = Bake.collectImages(pool)
+assert(#slots == 2 and slots[1].name == '图片' and slots[2].name == '图片', 'nested same-name collection')
+local a, b = slots[1], slots[2]
 assert(a.anchoredPositionX == 5 and a.anchoredPositionY == 4, 'a moved')
 assert(a.sizeDeltaX == 12 and a.sizeDeltaY == 12, 'a resized')
 assert(a.localRotationZ == 45, 'a rotated '..tostring(a.localRotationZ))
@@ -170,4 +190,4 @@ assert(b.anchoredPositionX == 20 and b.localRotationZ == 0, 'replay keeps b')
   'ctl'
 )
 
-console.log('anim:test OK —— 烘焙字段 / 哨兵 / 建池零写入 / 最小写入 / 重播复位 / 场景像素映射解析')
+console.log('anim:test OK —— 烘焙字段 / 哨兵 / 嵌套容器按序对齐 / 建池零写入 / 最小写入 / 重播复位 / 场景像素映射解析')

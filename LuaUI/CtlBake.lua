@@ -1,5 +1,6 @@
 -- 开局「阅后即焚」烘焙：把控件帧模板读成与像素序列帧同构的数据。
 -- 每帧每个槽位 8 个字段：槽位、x、y、宽、高、颜色、旋转、图片 id；
+-- 槽位号 = 按先序遍历递归收集模板子树图片控件的第几个（无需控件名）；跨帧按序号对应。
 -- 未变化用哨兵占位（x/y -5000、宽高 -1、颜色 -1、旋转 361、图片 0）。
 -- 由 FrontRoot 在渲染表轮到该外观那一层时调一次，结果缓存后所有池位共用。见 技术文档/动画呈现.md 五。
 
@@ -24,14 +25,21 @@ local function readSlot(c)
         c.localRotationZ, c.imageId
 end
 
--- 只有图片控件进槽位；文本等装饰控件原样留在模板里（如路牌里程数字），不参与帧数据
-local function imageChildren(root)
-    local out = {}
-    local all = root:GetChildren()
-    for i = 1, #all do
-        if all[i].imageId ~= nil then out[#out + 1] = all[i] end
+-- 只有图片控件进槽位；文本等装饰控件原样留在模板里（如路牌里程数字），不参与帧数据。
+-- 槽位号 = 按先序遍历（文档/层级顺序）收集到的第几个图片控件；支持根下直接挂图片，也支持根→容器→图片。
+-- 跨帧按同一序号对应：不再使用控件名，图片无需改名。
+local function collectInto(ctrl, out)
+    local kids = ctrl:GetChildren()
+    for i = 1, #kids do
+        local c = kids[i]
+        if c.imageId ~= nil then out[#out + 1] = c end
+        collectInto(c, out)
     end
     return out
+end
+
+function Bake.collectImages(root)
+    return collectInto(root, {})
 end
 
 -- parent：临时实例化挂靠的容器（FrontRoot 自己）；
@@ -59,41 +67,31 @@ function Bake.bake(parent, source, duration)
     }
     local paletteIndex = {}
     local rows = out.actions.anim.frames
-    local slotName = {} -- 槽位 → 控件名（第 1 帧定死，之后各帧按名字对齐）
-    local nameSlot = {} -- 控件名 → 槽位（只用来查重）
     local prev = {}
 
     for fi = 1, #source.frames do
         local root = game.InstantiateClientUIControl(source.frames[fi], parent)
         root:SetActive(true)
         root:SetVisible(false)
-        local children = imageChildren(root)
+        local children = Bake.collectImages(root)
 
         if fi == 1 then
             out.slots = #children
-            for s = 1, #children do
-                local nm = children[s].name
-                if nameSlot[nm] ~= nil then
-                    game.DestroyClientUIControl(root)
-                    error(string.format('[CTLBAKE] 第 1 帧控件名重复：%s', tostring(nm)))
-                end
-                slotName[s] = nm
-                nameSlot[nm] = s
-            end
         elseif #children ~= out.slots then
             local n = #children
             game.DestroyClientUIControl(root)
-            error(string.format('[CTLBAKE] 第 %d 帧控件数 %d ≠ 第 1 帧 %d', fi, n, out.slots))
+            error(string.format(
+                '[CTLBAKE] 第 %d 帧图片控件数 %d ≠ 第 1 帧 %d（各帧图片数量与读取顺序必须一致）',
+                fi, n, out.slots))
         end
 
         local row = {}
         local cur = {}
         for s = 1, out.slots do
             local c = children[s]
-            if fi > 1 then c = root:GetChild(slotName[s]) end
             if c == nil or c.imageId == nil then
                 game.DestroyClientUIControl(root)
-                error(string.format('[CTLBAKE] 第 %d 帧缺少图片控件 %s', fi, tostring(slotName[s])))
+                error(string.format('[CTLBAKE] 第 %d 帧缺少第 %d 个图片控件', fi, s))
             end
 
             local x, y, w, h, rot, img = readSlot(c)

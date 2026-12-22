@@ -5,6 +5,7 @@
 -- 见 技术文档/动画呈现.md 五、六。
 
 local WC = require('WorldConfig')
+local CtlBake = require('CtlBake')
 
 local PX = 0.5      -- 1 像素格 = 0.5 UI 单位
 local RECT = 100001 -- 缺省图元：矩形
@@ -62,14 +63,11 @@ function View.new(host, def, ax, ay)
     return v
 end
 
--- 控件帧：host 是池位（= 第 1 帧模板实例），槽位就是它根下的图片控件（文本等装饰控件不参与）。
+-- 控件帧：host 是池位（= 第 1 帧模板实例），槽位 = 用 CtlBake.collectImages 递归收集的图片控件
+-- （与烘焙同一顺序；支持根下套容器；文本等非图片控件不参与）。
 -- 美术摆的缩放在这里折算进尺寸、控件自身缩放归 1，之后帧数据里的宽高就是最终尺寸。
 function View.newCtl(host, def)
-    local slots = {}
-    local all = host:GetChildren()
-    for i = 1, #all do
-        if all[i].imageId ~= nil then slots[#slots + 1] = all[i] end
-    end
+    local slots = CtlBake.collectImages(host)
     local v = setmetatable({
         host = host,
         def = def,
