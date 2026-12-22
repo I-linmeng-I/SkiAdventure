@@ -250,7 +250,7 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
         local mode = intent.mode or 'replace'
 
         -- 加载层未收起（初始加载 / 死亡重载）期间，点击开始按钮或地图都不能开局。
-        if (intent.action == 'start' or intent.action == 'restart') and nav.loaderActive then
+        if (intent.action == 'start' or intent.action == 'restart' or intent.action == 'switch_scene') and nav.loaderActive then
             return
         end
         -- 已在 HUD 时重复的开始意图（例如按钮与全屏遮罩同帧各命中一次）直接丢弃。
@@ -259,11 +259,20 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
             if top ~= nil and top.id == 'ScreenHUD' then return end
         end
 
-        if intent.action == 'start' or intent.action == 'restart' then
+        if intent.action == 'start' then
             nav.runOver = false
             nav.paused = false
             -- 点开始 / 点地图：直接解冻当前固定场景，不弹加载层、不重载地形。
-            local runGen = callBridge(intent.action == 'restart' and 'restartRun' or 'startRun')
+            local runGen = callBridge('startRun')
+            nav.runGen = runGen or nav.runGen
+            nav.runStarted = true
+            applyOpen({ 'ScreenHUD' }, params, 'replace')
+        elseif intent.action == 'restart' then
+            nav.runOver = false
+            nav.paused = false
+            -- 重开：弹加载层盖住回填，回到开局场景（滚动归零 + 开局种子），回填完成后自动开滑。
+            showLoader(params)
+            local runGen = callBridge('restartRun')
             nav.runGen = runGen or nav.runGen
             nav.runStarted = true
             applyOpen({ 'ScreenHUD' }, params, 'replace')
@@ -285,19 +294,33 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
             callBridge('resume')
             applyOpen({}, params, 'pop')
         elseif intent.action == 'home' then
+            -- 本局滑过（开过局）才需要回到开局场景；商店 / 设置从开始页返回时世界没动过，只切界面。
+            if nav.runStarted then
+                showLoader(params)
+                local runGen = callBridge('returnToHome')
+                nav.runGen = runGen or nav.runGen
+            end
             nav.runOver = false
             nav.runStarted = false
             nav.paused = false
-            -- 返回主页只冻结并在同一地形上复位本局，不重载地形。
-            callBridge('returnToHome')
             applyOpen({ 'ScreenHome' }, params, 'replace')
         elseif intent.action == 'catch' then
-            -- 死亡：弹加载层并重新加载地形（只换种子留在当前场景），加载完回开始页等玩家再点。
+            -- 死亡：弹加载层并回到开局小屋（换随机种子生成小屋之后的地形），加载完回开始页等玩家再点。
             nav.runOver = true
             nav.paused = false
             nav.near = nil
             showLoader(params)
             local runGen = callBridge('reloadWorld')
+            nav.runGen = runGen or nav.runGen
+            nav.runStarted = false
+            applyOpen({ 'ScreenHome' }, params, 'replace')
+        elseif intent.action == 'switch_scene' then
+            -- 换地图：走同一条重载流程（沿用渲染顺序表重载新场景模板，不重建池），回到新场景开始页。
+            nav.runOver = false
+            nav.paused = false
+            nav.near = nil
+            showLoader(params)
+            local runGen = callBridge('switchScene', intent.scene)
             nav.runGen = runGen or nav.runGen
             nav.runStarted = false
             applyOpen({ 'ScreenHome' }, params, 'replace')

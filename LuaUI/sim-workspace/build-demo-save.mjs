@@ -831,6 +831,14 @@ const uiHomeTpl = uiScreenTemplate('tpl_ui_home', 'ScreenHomeContainer', [
     y: -40,
     label: '开始游戏',
     bgColor: 0xff2ecc71
+  }),
+  uiButtonNode('tpl_home_switch_map', 'SwitchMapButton', {
+    w: 220,
+    h: 64,
+    x: -360,
+    y: -120,
+    label: '切换地图',
+    bgColor: 0xff27ae60
   })
 ])
 

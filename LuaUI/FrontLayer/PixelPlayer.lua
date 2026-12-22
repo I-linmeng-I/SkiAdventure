@@ -24,7 +24,8 @@ end
 
 function OnInit()
     -- 角色容器的中心就是画布原点（脚底中心），所以不额外偏移；OnInit 只注册、不建池
-    view = PixelView.new(script.object, DEF, 0, 0)
+    -- 按所有场景最大像素槽位数分配池容量，换场景时直接复用池位不重建
+    view = PixelView.new(script.object, DEF, 0, 0, PixelDefs.maxPoolN('char'))
     view:setAction(WC.Character.action)
     building = false
     ready = false
@@ -36,6 +37,14 @@ end
 function BuildRenderPool(layer, key)
     building = true
     script:EnableUpdate(true)
+end
+
+-- 换场景重载时调用：不重建槽位，直接切新场景像素帧数据并报 NextLayer
+function ReloadRenderPool(layer, key)
+    DEF = PixelDefs.get('char')
+    view:rebindPixel(DEF)
+    if ready and not view:static() then script:EnableUpdate(true) end
+    finishBuild()
 end
 
 function OnUpdate(dt)

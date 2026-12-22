@@ -36,7 +36,7 @@ function OnInit()
     front:Invoke('RegisterEntityManager', script, CONFIG)
 end
 
-function SetRunSeed(seed) W.SetRunSeed(seed) end
+function SetRunSeed(seed, sceneName) W.SetRunSeed(seed, sceneName) end
 
 -- 产出：本块区间覆盖了哪几个里程点就产哪几个（位置/夹紧规则见 WorldConfig.SignSlots）
 function Produce(x0, x1, summary, quota)

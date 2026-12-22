@@ -1070,10 +1070,78 @@ function OnAllPoolsReady()
     end
 end
 
--- 同步本局随机种子并清地形缓存（与 FrontRoot 保持同一条地形高度曲线）
-function SetRunSeed(seed)
+-- 同步本局随机种子与可选场景切换（与 FrontRoot 保持同一条地形高度曲线与材质参数）
+function SetRunSeed(seed, sceneName)
+    if sceneName ~= nil and sceneName ~= W.ActiveScene then
+        W.SetScene(sceneName)
+        T = W.Terrain
+        TPL = W.Templates
+        BOARD_W = T.boardWidth
+        RIM_THICKNESS = T.rimThickness
+        ICE_DEPTH = T.iceDepth
+        ICE_MAX_DIST = T.iceMaxDist
+        ICE_MAX_GAP = T.iceMaxGap
+        RIM_COLOR = parseColor(T.rimColor)
+        ICE_COLOR = parseColor(T.iceColor)
+        SNOW_COL_W = T.snowColWidth
+        SNOW_WIDTH_OVERLAP = T.snowWidthOverlap
+        SNOW_SINK = T.snowSink
+        SNOW_DEPTH = T.snowDepth
+        SNOW_COLOR = parseColor(T.snowColor)
+        BODY_R = RIM_THICKNESS + SNOW_SINK + SNOW_DEPTH
+        BODY_ARC_MAX_I = math.floor(BODY_R / SNOW_COL_W)
+        BODY_ARC_DY = {}
+        for di = 0, BODY_ARC_MAX_I, BODY_ARC_STEP do
+            local d = di * SNOW_COL_W
+            BODY_ARC_DY[di] = math.sqrt(BODY_R * BODY_R - d * d)
+        end
+    end
     W.SetRunSeed(seed)
     nextSummary, prepStage = nil, nil
+end
+
+-- 换场景重载时调用（沿用同一张渲染顺序表）：不重建池控件，只重套当前场景的贴图/颜色/帧数据
+function ReloadRenderPool(layer, key)
+    if key == 'ice' then
+        for i = 1, #icePool do
+            icePool[i].imageColor = ICE_COLOR
+        end
+    elseif key == 'rim' then
+        for i = 1, #colPool do
+            local c = colPool[i]
+            c.sizeDeltaX = BOARD_W
+            c.sizeDeltaY = RIM_THICKNESS
+            c:SetImage(Enum.ImageSource.StaticReference, TPL.SnowColumn)
+            c.imageColor = RIM_COLOR
+        end
+    elseif key == 'body' then
+        for i = 1, #bodyPool do
+            local c = bodyPool[i]
+            c.sizeDeltaX = SNOW_COL_W + SNOW_WIDTH_OVERLAP
+            c:SetImage(Enum.ImageSource.StaticReference, TPL.SnowGradient)
+            c.imageColor = SNOW_COLOR
+        end
+    elseif key == 'entity' then
+        local front = getParent()
+        for k = 1, #entityPoolList do
+            local p = entityPoolList[k]
+            if p.renderLayer == layer and not p.frontLayer then
+                if p.source.kind == 'ctl' then
+                    local def = callScript(front, 'GetCtlAnim', p.mgrId)
+                    p.ctlDef = def
+                    for s = 1, #p.views do
+                        p.views[s]:rebindCtl(def)
+                    end
+                else
+                    local def = PixelDefs.get(p.source.anim)
+                    for s = 1, #p.views do
+                        p.views[s]:rebindPixel(def)
+                    end
+                end
+            end
+        end
+    end
+    callScript(getParent(), 'NextLayer')
 end
 
 -- 一局重置：首屏回填要重新上报，旧局未完成的回填不再上报

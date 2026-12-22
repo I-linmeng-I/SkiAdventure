@@ -35,42 +35,52 @@ function M.new(deps)
         applyFreeze()
     end
 
-    -- 点击开始：直接解冻当前固定场景，不换种子、不清场、不重载地形
+    -- 点击开始：直接解冻当前固定场景，不换种子、不清场、不重载地形；镜头平滑移回滑行位
     function bridge.startRun()
         bridge.runStarted = true
         bridge.paused = false
+        gameCall('SetHomeCamera', false, false)
         applyFreeze()
         return bridge.runGen
     end
 
-    -- 暂停页「重新开始」：只复位角色 / 计分 / 计时，不重载地形
-    function bridge.restartRun()
-        bridge.runStarted = true
-        bridge.paused = false
-        gameCall('RestartRunSameLayout')
-        applyFreeze()
-        return bridge.runGen
-    end
-
-    -- 返回主页：在同一固定地形上复位角色 / 计分 / 计时并冻结，不重载地形
-    function bridge.returnToHome()
-        bridge.runStarted = false
-        bridge.paused = false
-        gameCall('RestartRunSameLayout')
-        applyFreeze()
-    end
-
-    -- 死亡后重载地形：换一个随机种子（仍在当前场景），等新首屏回填完成再回开始页
-    function bridge.reloadWorld()
+    -- 统一重载入口（重开 / 回主页 / 死亡 / 换地图共用）：
+    -- 分配新局次，滚动归零，回填完成后才可能解冻（解冻条件里有 fitDone）。
+    local function reloadScene(opts)
         bridge.runGen = bridge.runGen + 1
-        bridge.runStarted = false
+        bridge.runStarted = opts.startRun == true
         bridge.paused = false
         bridge.fitDone = false
         bridge.fitGeneration = bridge.runGen
         gameCall('ClearPlayerInput')
         applyFreeze()
-        gameCall('ResetRunState', { runGen = bridge.runGen })
+        gameCall('ReloadScene', {
+            scene = opts.scene,
+            seedMode = opts.seedMode,
+            runGen = bridge.runGen,
+            homeCam = opts.homeCam == true,
+        })
         return bridge.runGen
+    end
+
+    -- 暂停页「重新开始」：回到开局场景（镜头直接到滑行位），首屏回填完成后直接开滑
+    function bridge.restartRun()
+        return reloadScene({ startRun = true, seedMode = 'opening', homeCam = false })
+    end
+
+    -- 返回主页：回到开局场景并保持冻结（小屋居中），等玩家再点开始
+    function bridge.returnToHome()
+        return reloadScene({ startRun = false, seedMode = 'opening', homeCam = true })
+    end
+
+    -- 死亡后重载：回到开局小屋居中画面，换随机种子生成小屋之后的地形
+    function bridge.reloadWorld()
+        return reloadScene({ startRun = false, seedMode = 'random', homeCam = true })
+    end
+
+    -- 切换地图场景：按渲染顺序表原地重载新场景模板与贴图，不重建池，回到新场景开局小屋
+    function bridge.switchScene(sceneName)
+        return reloadScene({ scene = sceneName, startRun = false, seedMode = 'opening', homeCam = true })
     end
 
     function bridge.pause()
