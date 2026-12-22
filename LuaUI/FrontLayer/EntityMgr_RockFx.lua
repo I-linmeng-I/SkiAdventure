@@ -1,5 +1,6 @@
 -- 碎石一次性特效管理器（挂在 FrontRoot/Mgr_RockFx 空容器上）
 -- 契约见 TerrainChunk.lua：Produce 必须是裸全局函数。
+-- 与撞路牌特效 signfx 是两套独立特效（独立配置 / 独立管理器 / 独立模板槽位）。
 -- 外观不在这里画：由 WorldConfig.Entities.RockFx.visual 的控件帧序列驱动（一帧一个模板，开局烘焙一次）。
 -- 无碰撞箱，只由石头 OnCollide 调 TerrainChunk.PlayChunkEffect 复用池内第 1 个控件播放。
 

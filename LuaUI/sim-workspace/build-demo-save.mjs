@@ -125,37 +125,13 @@ const SCRIPTS = [
   { guid: 1073742301, path: 'Anim/PixelDefs.lua', controlId: '' }, // 像素帧数据入口：按当前场景 pixel 表加载各变体产物
   { guid: 1073741946, path: 'Anim/CtlBake.lua', controlId: '' }, // 控件帧「阅后即焚」烘焙模块：开局读控件模板
   { guid: 1073742302, path: 'Anim/snow/CharAnim.lua', controlId: '' }, // 雪地角色原始拟合数据（烘焙输入）
-  { guid: 1073742303, path: 'Anim/snow/RockAnim.lua', controlId: '' }, // 雪地石头原始拟合数据（烘焙输入）
-  { guid: 1073742304, path: 'Anim/snow/RampAnim.lua', controlId: '' }, // 雪地跳台原始拟合数据（烘焙输入）
-  { guid: 1073742305, path: 'Anim/snow/CoinAnim.lua', controlId: '' }, // 雪地金币原始拟合数据（烘焙输入）
   { guid: 1073742306, path: 'Anim/snow/CharBaked.lua', controlId: '' }, // 雪地角色烘焙产物（由 anim:bake 生成）
-  { guid: 1073742307, path: 'Anim/snow/RockBaked.lua', controlId: '' }, // 雪地石头烘焙产物
-  { guid: 1073742308, path: 'Anim/snow/RampBaked.lua', controlId: '' }, // 雪地跳台烘焙产物
-  { guid: 1073742309, path: 'Anim/snow/CoinBaked.lua', controlId: '' }, // 雪地金币烘焙产物
   { guid: 1073742310, path: 'Anim/volcano/CharAnim.lua', controlId: '' }, // 火山熔岩角色原始拟合数据（烘焙输入）
-  { guid: 1073742311, path: 'Anim/volcano/RockAnim.lua', controlId: '' }, // 火山熔岩石头原始拟合数据（烘焙输入）
-  { guid: 1073742312, path: 'Anim/volcano/RampAnim.lua', controlId: '' }, // 火山熔岩跳台原始拟合数据（烘焙输入）
-  { guid: 1073742313, path: 'Anim/volcano/CoinAnim.lua', controlId: '' }, // 火山熔岩金币原始拟合数据（烘焙输入）
   { guid: 1073742314, path: 'Anim/volcano/CharBaked.lua', controlId: '' }, // 火山熔岩角色烘焙产物
-  { guid: 1073742315, path: 'Anim/volcano/RockBaked.lua', controlId: '' }, // 火山熔岩石头烘焙产物
-  { guid: 1073742316, path: 'Anim/volcano/RampBaked.lua', controlId: '' }, // 火山熔岩跳台烘焙产物
-  { guid: 1073742317, path: 'Anim/volcano/CoinBaked.lua', controlId: '' }, // 火山熔岩金币烘焙产物
   { guid: 1073742318, path: 'Anim/desert/CharAnim.lua', controlId: '' }, // 沙漠遗迹角色原始拟合数据（烘焙输入）
-  { guid: 1073742319, path: 'Anim/desert/RockAnim.lua', controlId: '' }, // 沙漠遗迹石头原始拟合数据（烘焙输入）
-  { guid: 1073742320, path: 'Anim/desert/RampAnim.lua', controlId: '' }, // 沙漠遗迹跳台原始拟合数据（烘焙输入）
-  { guid: 1073742321, path: 'Anim/desert/CoinAnim.lua', controlId: '' }, // 沙漠遗迹金币原始拟合数据（烘焙输入）
   { guid: 1073742322, path: 'Anim/desert/CharBaked.lua', controlId: '' }, // 沙漠遗迹角色烘焙产物
-  { guid: 1073742323, path: 'Anim/desert/RockBaked.lua', controlId: '' }, // 沙漠遗迹石头烘焙产物
-  { guid: 1073742324, path: 'Anim/desert/RampBaked.lua', controlId: '' }, // 沙漠遗迹跳台烘焙产物
-  { guid: 1073742325, path: 'Anim/desert/CoinBaked.lua', controlId: '' }, // 沙漠遗迹金币烘焙产物
   { guid: 1073742326, path: 'Anim/night_forest/CharAnim.lua', controlId: '' }, // 幽夜森林角色原始拟合数据（烘焙输入）
-  { guid: 1073742327, path: 'Anim/night_forest/RockAnim.lua', controlId: '' }, // 幽夜森林石头原始拟合数据（烘焙输入）
-  { guid: 1073742328, path: 'Anim/night_forest/RampAnim.lua', controlId: '' }, // 幽夜森林跳台原始拟合数据（烘焙输入）
-  { guid: 1073742329, path: 'Anim/night_forest/CoinAnim.lua', controlId: '' }, // 幽夜森林金币原始拟合数据（烘焙输入）
   { guid: 1073742330, path: 'Anim/night_forest/CharBaked.lua', controlId: '' }, // 幽夜森林角色烘焙产物
-  { guid: 1073742331, path: 'Anim/night_forest/RockBaked.lua', controlId: '' }, // 幽夜森林石头烘焙产物
-  { guid: 1073742332, path: 'Anim/night_forest/RampBaked.lua', controlId: '' }, // 幽夜森林跳台烘焙产物
-  { guid: 1073742333, path: 'Anim/night_forest/CoinBaked.lua', controlId: '' }, // 幽夜森林金币烘焙产物
   { guid: 1073741929, path: 'FrontLayer/PixelPlayer.lua', controlId: 'n20' },
   { guid: 1073741904, path: 'FrontLayer/FrontRoot.lua', controlId: 'n12' },
   { guid: 1073741905, path: 'FrontLayer/TerrainChunk.lua', controlId: 'n13' },
@@ -167,6 +143,7 @@ const SCRIPTS = [
   { guid: 1073741923, path: 'FrontLayer/EntityMgr_Rock.lua', controlId: 'n22' },
   { guid: 1073741924, path: 'FrontLayer/EntityMgr_Penguin.lua', controlId: 'n23' },
   { guid: 1073741925, path: 'FrontLayer/EntityMgr_RockFx.lua', controlId: 'n24' },
+  { guid: 1073741936, path: 'FrontLayer/EntityMgr_SignFx.lua', controlId: 'n63' },
   { guid: 1073741931, path: 'FrontLayer/EntityMgr_Coin.lua', controlId: 'n27' },
   { guid: 1073741926, path: 'FrontLayer/InputDispatcher.lua', controlId: 'n25' },
   { guid: 1073741933, path: 'FrontLayer/EntityMgr_Sign.lua', controlId: 'n38' },
@@ -216,6 +193,7 @@ const FRONT_CHILDREN = [
   containerNode('n22', 'Mgr_Rock', 1073741912, { scriptMappingIds: mountOf('n22') }),
   containerNode('n23', 'Mgr_Penguin', 1073741913, { scriptMappingIds: mountOf('n23') }),
   containerNode('n24', 'Mgr_RockFx', 1073741914, { scriptMappingIds: mountOf('n24') }),
+  containerNode('n63', 'Mgr_SignFx', 1073742031, { scriptMappingIds: mountOf('n63') }),
   containerNode('n38', 'Mgr_Sign', 1073741918, { scriptMappingIds: mountOf('n38') }),
   containerNode('n27', 'Mgr_Coin', 1073741917, { scriptMappingIds: mountOf('n27') }),
   containerNode('n44', 'Mgr_Tree', 1073741959, { scriptMappingIds: mountOf('n44') }),
@@ -275,7 +253,7 @@ function imageRectNode(id, name, guid, giaInfoIndex, { w, h, x = 0, y = 0, color
 
 // 美术手动摆放的石头测试模板：根是容器（64×50 = 石头碰撞宽高，pivot 居中），
 // 容器下直接挂控件（扁平，不再套根控件）；脚底对齐中心下方 25。
-// 只写进模拟器存档：真机没有这个测试模板，仓库配置仍走 anim，不能提前切。
+// 只写进模拟器存档：仓库配置里该模板索引先填占位，生成存档时换成这个测试模板。
 const ROCK_ART_TEMPLATE = 1073741866
 const rockArtTemplate = makeNode({
   id: 'n30',
@@ -298,6 +276,58 @@ const rockArtTemplate = makeNode({
       x: 10,
       y: 5,
       color: 0xff5a626b
+    })
+  ],
+  fields: {
+    isolateNavigation: false,
+    disableKeyEventPassthrough: false,
+    disableCursorEventPassthrough: false,
+    showCursor: false
+  }
+})
+
+// 跳台占位模板：根容器 170×34（= Ramp 碰撞宽高），只写进模拟器存档；真机模板由美术在编辑器建好后填模板 ID。
+const RAMP_ART_TEMPLATE = 1073742026
+const rampArtTemplate = makeNode({
+  id: 'n70',
+  kind: 'container',
+  name: '占位跳台',
+  guid: RAMP_ART_TEMPLATE,
+  giaInfoIndex: 30,
+  layout: center(170, 34),
+  children: [
+    imageRectNode('n71', '跳台板', 1073742027, 38, {
+      w: 170,
+      h: 34,
+      x: 0,
+      y: 0,
+      color: 0xff7a5a3a
+    })
+  ],
+  fields: {
+    isolateNavigation: false,
+    disableKeyEventPassthrough: false,
+    disableCursorEventPassthrough: false,
+    showCursor: false
+  }
+})
+
+// 金币占位模板：根容器 22×22（= Coin 碰撞宽高），只写进模拟器存档；真机模板由美术在编辑器建好后填模板 ID。
+const COIN_ART_TEMPLATE = 1073742028
+const coinArtTemplate = makeNode({
+  id: 'n72',
+  kind: 'container',
+  name: '占位金币',
+  guid: COIN_ART_TEMPLATE,
+  giaInfoIndex: 39,
+  layout: center(22, 22),
+  children: [
+    imageRectNode('n73', '金币面', 1073742029, 40, {
+      w: 22,
+      h: 22,
+      x: 0,
+      y: 0,
+      color: 0xffffd24a
     })
   ],
   fields: {
@@ -551,10 +581,11 @@ const houseArtTemplate = makeNode({
     showCursor: false
   }
 })
-// ===== 石头破碎：控件帧序列的测试模板（3 帧，每帧同一组同名图片控件）=====
+// ===== 石头破碎 / 撞路牌：控件帧序列的测试模板（5 帧，每帧同一组同名图片控件）=====
+// 真机模板索引已按石头破碎交付的 5 个真实模板填写；signfx 当前共用这 5 个模板占位（独立配置槽位）。
 // 真实美术按帧在编辑器里摆；这里给模拟器一组占位，用来验证「开局读控件 → 换帧只改变换」。
 // 模拟美术结构：根 → 容器 → 图片；图片全部同名，按读取顺序对齐（不再依赖控件名）。
-const ROCKFX_TEMPLATES = [1073742011, 1073742012, 1073742013]
+const ROCKFX_TEMPLATES = [1073744027, 1073744118, 1073744209, 1073744300, 1073744367]
 const ROCKFX_FRAMES = [
   [
     { name: '碎1', x: -26, y: 6, w: 18, h: 18, r: 0 },
@@ -573,6 +604,18 @@ const ROCKFX_FRAMES = [
     { name: '碎2', x: -20, y: 12, w: 6, h: 6, r: -60 },
     { name: '碎3', x: 26, y: 8, w: 8, h: 8, r: 120 },
     { name: '碎4', x: 58, y: 4, w: 6, h: 6, r: 30 }
+  ],
+  [
+    { name: '碎1', x: -66, y: 2, w: 6, h: 6, r: 120 },
+    { name: '碎2', x: -24, y: 8, w: 5, h: 5, r: -90 },
+    { name: '碎3', x: 31, y: 5, w: 6, h: 6, r: 150 },
+    { name: '碎4', x: 64, y: 3, w: 4, h: 4, r: 60 }
+  ],
+  [
+    { name: '碎1', x: -74, y: 0, w: 4, h: 4, r: 150 },
+    { name: '碎2', x: -28, y: 5, w: 4, h: 4, r: -120 },
+    { name: '碎3', x: 35, y: 3, w: 4, h: 4, r: 180 },
+    { name: '碎4', x: 68, y: 2, w: 3, h: 3, r: 90 }
   ]
 ]
 const rockFxTemplates = ROCKFX_TEMPLATES.map((guid, fi) =>
@@ -581,7 +624,7 @@ const rockFxTemplates = ROCKFX_TEMPLATES.map((guid, fi) =>
     kind: 'container',
     name: '碎石模板' + (fi + 1),
     guid,
-    giaInfoIndex: 31 + fi,
+    giaInfoIndex: 70 + fi,
     layout: center(96, 52),
     children: [
       // 模拟美术结构：根 → 容器 → 图片；图片故意全部同名（按读取顺序当槽位，不靠名字对齐）
@@ -590,7 +633,7 @@ const rockFxTemplates = ROCKFX_TEMPLATES.map((guid, fi) =>
         kind: 'container',
         name: '碎块容器',
         guid: 1073742220 + fi,
-        giaInfoIndex: 61 + fi,
+        giaInfoIndex: 75 + fi,
         layout: center(96, 52),
         children: ROCKFX_FRAMES[fi].map((part, pi) =>
           makeNode({
@@ -598,7 +641,7 @@ const rockFxTemplates = ROCKFX_TEMPLATES.map((guid, fi) =>
             kind: 'image',
             name: '图片',
             guid: 1073742100 + fi * 10 + pi,
-            giaInfoIndex: 34 + fi * 10 + pi,
+            giaInfoIndex: 80 + fi * 10 + pi,
             layout: {
               anchorMin: [0.5, 0.5],
               anchorMax: [0.5, 0.5],
@@ -699,6 +742,8 @@ const clientTemplates = [
     }
   }),
   rockArtTemplate,
+  rampArtTemplate,
+  coinArtTemplate,
   signArtTemplate,
   treeArtTemplateA,
   treeArtTemplateB,
@@ -723,12 +768,11 @@ const clientRoot = save.assets.client.root
 const columnRect = clientRoot.children.find((node) => node.id === 'n16')
 if (!columnRect) throw new Error('基底存档缺少 client 列矩形模板 n16')
 clientRoot.children = [columnRect, ...clientTemplates]
-save.assets.client.meta.giaNextAssetIndex = 70
+save.assets.client.meta.giaNextAssetIndex = 130
 
 // 模拟器专用：把仓库里的真机模板索引换成测试台自带的模板，验证控件帧建池 + 开局烘焙。
-// 基线把石头 / 跳台 / 金币都切成了控件帧，而模拟器只有石头 / 路牌 / 树 / 企鹅 / 碎石 的测试模板，
-// 所以在存档快照里：跳台 / 金币退回像素帧（SIM_FALLBACK 标记），其余模板索引替换成测试台 guid。
-// 只改内嵌快照，仓库里的 WorldConfig.lua 不动。
+// 所有实体现在都走控件模板（只有角色走像素帧），模拟器为石头 / 跳台 / 金币 / 路牌 / 树 / 企鹅 / 碎石 / 木屋
+// 都准备了占位模板；这里只把内嵌快照里的 M.Templates.* 引用替换成测试台 guid，仓库里的 WorldConfig.lua 不动。
 function patchWorldConfigForDemo(src) {
   let out = src
   const must = (before, after, what) => {
@@ -742,29 +786,26 @@ function patchWorldConfigForDemo(src) {
     return must(text, next, what)
   }
 
-  out = must(
-    out,
-    out.replace(
-      "visual = { kind = 'ctl', frames = { M.Templates.RampArt }, fps = 0, loop = false }, -- SIM_FALLBACK:Ramp",
-      "visual = { kind = 'pixel', anim = 'ramp' }, -- 模拟器专用：测试台没有跳台模板，退回像素帧"
-    ),
-    '把 Entities.Ramp 退回像素帧'
-  )
-  out = must(
-    out,
-    out.replace(
-      "visual = { kind = 'ctl', frames = { M.Templates.CoinArt }, fps = 0, loop = false }, -- SIM_FALLBACK:Coin",
-      "visual = { kind = 'pixel', anim = 'coin' }, -- 模拟器专用：测试台没有金币模板，退回像素帧"
-    ),
-    '把 Entities.Coin 退回像素帧'
-  )
   out = swap(out, 'M.Templates.RockArt', String(ROCK_ART_TEMPLATE), '把石头模板切换到测试模板')
+  out = swap(out, 'M.Templates.RampArt', String(RAMP_ART_TEMPLATE), '把跳台模板切换到占位跳台')
+  out = swap(out, 'M.Templates.CoinArt', String(COIN_ART_TEMPLATE), '把金币模板切换到占位金币')
   out = swap(out, 'M.Templates.SignArt', String(SIGN_ART_TEMPLATE), '把路牌模板切换到测试模板')
   out = swap(out, 'M.Templates.TreeArtA', String(TREE_A_TEMPLATE), '把树模板 A 切换到占位树')
   out = swap(out, 'M.Templates.TreeArtB', String(TREE_B_TEMPLATE), '把树模板 B 切换到占位树')
-  out = swap(out, 'M.Templates.RockFx1', String(ROCKFX_TEMPLATES[0]), '把碎石第 1 帧切换到测试模板')
-  out = swap(out, 'M.Templates.RockFx2', String(ROCKFX_TEMPLATES[1]), '把碎石第 2 帧切换到测试模板')
-  out = swap(out, 'M.Templates.RockFx3', String(ROCKFX_TEMPLATES[2]), '把碎石第 3 帧切换到测试模板')
+  for (let i = 0; i < ROCKFX_TEMPLATES.length; i++) {
+    out = swap(
+      out,
+      `M.Templates.RockFx${i + 1}`,
+      String(ROCKFX_TEMPLATES[i]),
+      `把碎石第 ${i + 1} 帧切换到测试模板`
+    )
+    out = swap(
+      out,
+      `M.Templates.SignFx${i + 1}`,
+      String(ROCKFX_TEMPLATES[i]),
+      `把撞路牌第 ${i + 1} 帧切换到占位模板`
+    )
+  }
   out = swap(out, 'M.Templates.HouseArt', String(HOUSE_ART_TEMPLATE), '把木屋模板切换到占位木屋')
   // 验房子画面用：
   //   HOUSE_CHANCE=1  只在存档快照里把投放概率拉满（仓库配置不动），跑完重新生成即可恢复
@@ -849,10 +890,10 @@ console.log(
 if (STRESS_N > 0)
   console.log(`  压力测试实体 ${STRESS_N} 个（Mgr_Stress1..${STRESS_N} → 各自独立种类标识）`)
 console.log(
-  `  手动摆放模板：石头 → ${ROCK_ART_TEMPLATE}，里程路牌 → ${SIGN_ART_TEMPLATE}，` +
-    `占位树A/B → ${TREE_A_TEMPLATE}/${TREE_B_TEMPLATE}，企鹅 → ${PENGUIN_ART_TEMPLATE}，` +
-    `占位木屋 → ${HOUSE_ART_TEMPLATE}；` +
-    `跳台退回拟合外观（测试台无跳台模板）`
+  `  手动摆放模板：石头 → ${ROCK_ART_TEMPLATE}，跳台 → ${RAMP_ART_TEMPLATE}，金币 → ${COIN_ART_TEMPLATE}，` +
+    `里程路牌 → ${SIGN_ART_TEMPLATE}，占位树A/B → ${TREE_A_TEMPLATE}/${TREE_B_TEMPLATE}，` +
+    `企鹅 → ${PENGUIN_ART_TEMPLATE}，占位木屋 → ${HOUSE_ART_TEMPLATE}，` +
+    `5 帧碎石/撞路牌占位模板 → ${ROCKFX_TEMPLATES.join('/')}`
 )
 console.log(
   `  挂载：${save.assets.scripts

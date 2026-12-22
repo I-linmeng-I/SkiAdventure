@@ -4,11 +4,12 @@
 local M = {}
 
 -- ===== 控件模板索引（与模拟器存档 & 真机编辑器模板保持一致）=====
--- 每个地形的美术模板都进该场景的 templates 表（见下方 M.Scenes）；这里先定义当前场景用的那张。
+-- 每个地图的 templates 表独立维护：每个实体各有自己的模板 ID 槽位；当前美术模板未齐，先填默认地图
+-- snow 的模板 ID 当占位，后续美术就绪只需替换对应地图、对应实体的模板 ID，不改代码和结构。
 M.ActiveScene = 'snow'
 M.Scenes = {
   snow = {
-    -- 美术模板索引（与模拟器存档 & 真机编辑器模板保持一致）
+    -- 美术模板索引（本表只归 snow；每个实体独立模板槽位，当前作为其它地图的占位默认值）
     templates = {
       Rect = 1073741852,     -- 矩形（纯色 Image）：像素池的一个格子，也是地形列
       Collider = 1073741865, -- 不可见碰撞箱占位（Image，透明不可见），同时用作实体视觉的透明容器
@@ -30,12 +31,19 @@ M.Scenes = {
       TreeArtB = 1073742007,
       -- 木屋模板（基线新增）：美术建好「木屋」客户端控件模板后填索引
       HouseArt = 1073742010,
-      -- 石头破碎的控件帧（一帧一个模板）。
-      -- ⚠️ 这三个数是占位：美术按帧建好模板后，把真机编辑器里的模板索引填进来。
-      -- 未交付前真机开局会在 CtlBake 实例化时报错（模拟器能跑，是因为存档生成器注入了同索引的占位模板）。
-      RockFx1 = 1073742011,
-      RockFx2 = 1073742012,
-      RockFx3 = 1073742013,
+      -- 石头破碎特效 rock_fx：5 帧控件模板（一帧一个模板，按美术交付的真实索引填写）。
+      RockFx1 = 1073744027,
+      RockFx2 = 1073744118,
+      RockFx3 = 1073744209,
+      RockFx4 = 1073744300,
+      RockFx5 = 1073744367,
+      -- 撞路牌特效 signfx：独立特效、独立模板槽位；当前美术模板未齐，暂用石头模板 ID 占位。
+      -- 后续美术交付后只替换这五个 ID，不改代码。
+      SignFx1 = 1073744027,
+      SignFx2 = 1073744118,
+      SignFx3 = 1073744209,
+      SignFx4 = 1073744300,
+      SignFx5 = 1073744367,
     },
     -- 地形几何与分帧回填配置
     terrain = {
@@ -92,16 +100,14 @@ M.Scenes = {
       -- 没设就查地形 = 当场 nil 错，不静默兜底。
       runOriginX = nil,
     },
-    -- 像素序列帧数据模块（逻辑外观名 → 独立 lua 模块名；每个变体一份完整数据）
+    -- 像素序列帧数据模块（逻辑外观名 → 独立 lua 模块名；只有角色走像素帧，其余实体都用控件模板）
     pixel = {
       char = 'Anim/snow/CharBaked',
-      rock = 'Anim/snow/RockBaked',
-      ramp = 'Anim/snow/RampBaked',
-      coin = 'Anim/snow/CoinBaked',
     },
   },
   volcano = {
-    -- 美术模板索引：美术交付本场景模板后把索引换成该场景自己的（当前先复用现有模板；Rect / Collider 共用）
+    -- 美术模板索引（本表只归 volcano；每个实体独立模板槽位）：当前填默认地图 snow 的占位 ID，
+    -- 美术交付本场景模板后逐个替换对应实体 ID 即可，不改代码
     templates = {
       Rect = 1073741852,
       Collider = 1073741865,
@@ -116,9 +122,16 @@ M.Scenes = {
       TreeArtB = 1073742007,
       -- 木屋模板（基线新增）：美术建好「木屋」客户端控件模板后填索引
       HouseArt = 1073742010,
-      RockFx1 = 1073742011,
-      RockFx2 = 1073742012,
-      RockFx3 = 1073742013,
+      RockFx1 = 1073744027,
+      RockFx2 = 1073744118,
+      RockFx3 = 1073744209,
+      RockFx4 = 1073744300,
+      RockFx5 = 1073744367,
+      SignFx1 = 1073744027,
+      SignFx2 = 1073744118,
+      SignFx3 = 1073744209,
+      SignFx4 = 1073744300,
+      SignFx5 = 1073744367,
     },
     terrain = {
       colWidth = 8,
@@ -155,13 +168,11 @@ M.Scenes = {
     },
     pixel = {
       char = 'Anim/volcano/CharBaked',
-      rock = 'Anim/volcano/RockBaked',
-      ramp = 'Anim/volcano/RampBaked',
-      coin = 'Anim/volcano/CoinBaked',
     },
   },
   desert = {
-    -- 美术模板索引：美术交付本场景模板后把索引换成该场景自己的（当前先复用现有模板；Rect / Collider 共用）
+    -- 美术模板索引（本表只归 desert；每个实体独立模板槽位）：当前填默认地图 snow 的占位 ID，
+    -- 美术交付本场景模板后逐个替换对应实体 ID 即可，不改代码
     templates = {
       Rect = 1073741852,
       Collider = 1073741865,
@@ -176,9 +187,16 @@ M.Scenes = {
       TreeArtB = 1073742007,
       -- 木屋模板（基线新增）：美术建好「木屋」客户端控件模板后填索引
       HouseArt = 1073742010,
-      RockFx1 = 1073742011,
-      RockFx2 = 1073742012,
-      RockFx3 = 1073742013,
+      RockFx1 = 1073744027,
+      RockFx2 = 1073744118,
+      RockFx3 = 1073744209,
+      RockFx4 = 1073744300,
+      RockFx5 = 1073744367,
+      SignFx1 = 1073744027,
+      SignFx2 = 1073744118,
+      SignFx3 = 1073744209,
+      SignFx4 = 1073744300,
+      SignFx5 = 1073744367,
     },
     terrain = {
       colWidth = 8,
@@ -215,13 +233,11 @@ M.Scenes = {
     },
     pixel = {
       char = 'Anim/desert/CharBaked',
-      rock = 'Anim/desert/RockBaked',
-      ramp = 'Anim/desert/RampBaked',
-      coin = 'Anim/desert/CoinBaked',
     },
   },
   night_forest = {
-    -- 美术模板索引：美术交付本场景模板后把索引换成该场景自己的（当前先复用现有模板；Rect / Collider 共用）
+    -- 美术模板索引（本表只归 night_forest；每个实体独立模板槽位）：当前填默认地图 snow 的占位 ID，
+    -- 美术交付本场景模板后逐个替换对应实体 ID 即可，不改代码
     templates = {
       Rect = 1073741852,
       Collider = 1073741865,
@@ -236,9 +252,16 @@ M.Scenes = {
       TreeArtB = 1073742007,
       -- 木屋模板（基线新增）：美术建好「木屋」客户端控件模板后填索引
       HouseArt = 1073742010,
-      RockFx1 = 1073742011,
-      RockFx2 = 1073742012,
-      RockFx3 = 1073742013,
+      RockFx1 = 1073744027,
+      RockFx2 = 1073744118,
+      RockFx3 = 1073744209,
+      RockFx4 = 1073744300,
+      RockFx5 = 1073744367,
+      SignFx1 = 1073744027,
+      SignFx2 = 1073744118,
+      SignFx3 = 1073744209,
+      SignFx4 = 1073744300,
+      SignFx5 = 1073744367,
     },
     terrain = {
       colWidth = 8,
@@ -275,9 +298,6 @@ M.Scenes = {
     },
     pixel = {
       char = 'Anim/night_forest/CharBaked',
-      rock = 'Anim/night_forest/RockBaked',
-      ramp = 'Anim/night_forest/RampBaked',
-      coin = 'Anim/night_forest/CoinBaked',
     },
   },
 }
@@ -445,11 +465,12 @@ M.RenderLayers = {
   CHAR = 8,     -- 角色
   ROCK = 9,     -- 石头
   ROCK_FX = 10, -- 碎石特效（块内一次性特效）
-  MOUNT = 11,   -- 坐骑（动态实体，穿过石头和跳台）
-  STRESS = 12,  -- 压测实体（仅压测存档用，平时无参与者自动跳过）
-  HOUSE = 13,   -- 房子（纯背景，全场最前：坐骑也会穿过它，所以必须画在坐骑之上）
+  SIGN_FX = 11, -- 撞路牌特效（独立特效，块内一次性；与碎石共用模板占位但渲染层独立）
+  MOUNT = 12,   -- 坐骑（动态实体，穿过石头和跳台）
+  STRESS = 13,  -- 压测实体（仅压测存档用，平时无参与者自动跳过）
+  HOUSE = 14,   -- 房子（纯背景，全场最前：坐骑也会穿过它，所以必须画在坐骑之上）
 }
-M.RenderLayerCount = 13
+M.RenderLayerCount = 14
 
 M.Entities = {
   Ramp = {
@@ -469,8 +490,7 @@ M.Entities = {
     safeX = 300,           -- 出生点前多少 px 内不生成跳台（避免开局撞台）
     batch = 3,             -- 生成批次：跳台在第三批（能看见房子与石头/告示板的已决定表）
     -- 外观来源两态之一：控件帧（frames 一帧一个模板；单帧 = 静态模板）。见 技术文档/动画呈现.md 五。
-    -- SIM_FALLBACK 只是存档生成器（build-demo-save.mjs）定位这一行用的注释标记，运行时无意义。
-    visual = { kind = 'ctl', frames = { M.Templates.RampArt }, fps = 0, loop = false }, -- SIM_FALLBACK:Ramp
+    visual = { kind = 'ctl', frames = { M.Templates.RampArt }, fps = 0, loop = false },
   },
   Rock = {
     id = 'rock',
@@ -531,7 +551,7 @@ M.Entities = {
     height = 22,
     safeX = 260,           -- 出生点前多少 px 内不生成金币
     batch = 4,             -- 生成批次：金币在第四批（能看见房子 / 石头 / 告示板 / 跳台的已决定表）
-    visual = { kind = 'ctl', frames = { M.Templates.CoinArt }, fps = 0, loop = false }, -- SIM_FALLBACK:Coin
+    visual = { kind = 'ctl', frames = { M.Templates.CoinArt }, fps = 0, loop = false },
   },
   Penguin = {
     id = 'penguin',
@@ -560,14 +580,29 @@ M.Entities = {
     renderLayer = M.RenderLayers.ROCK_FX,
     maxPerChunk = 1, -- 一次性特效单块容量 = 1
     -- 总存活时长（秒）。契约：必须 ≥ (帧数−1) ÷ fps，否则末帧会被截断；
-    -- 等于 帧数 ÷ fps 时刚好播完，大一点就是末帧静止保持。当前 3 帧 ÷ 9fps ≈ 0.333s，取 0.34。
+    -- 等于 帧数 ÷ fps 时刚好播完，大一点就是末帧静止保持。当前 5 帧 ÷ 15fps ≈ 0.333s，取 0.34。
     duration = 0.34,
     width = 96,
     height = 52,
     isEffect = true, -- 块内一次性特效：由 TerrainChunk 的 updateEffects 逐帧推进
-    -- 控件帧序列：3 帧模板（美术按帧建好后把索引填进 M.Templates.RockFx1..3）
-    visual = { kind = 'ctl', frames = { M.Templates.RockFx1, M.Templates.RockFx2, M.Templates.RockFx3 },
-      fps = 9, loop = false },
+    -- 控件帧序列：5 帧模板（一帧一个模板）
+    visual = { kind = 'ctl', frames = {
+      M.Templates.RockFx1, M.Templates.RockFx2, M.Templates.RockFx3, M.Templates.RockFx4, M.Templates.RockFx5 },
+      fps = 15, loop = false },
+  },
+  -- 撞路牌一次性特效：与石头破碎是两套独立特效（独立 id / 管理器 / 模板槽位）。
+  -- 当前 SignFx1..5 的模板索引借用石头那 5 个占位，美术交付后只替换场景表 templates 里的 SignFx1..5。
+  SignFx = {
+    id = 'signfx',
+    renderLayer = M.RenderLayers.SIGN_FX,
+    maxPerChunk = 1,
+    duration = 0.34,
+    width = 96,
+    height = 52,
+    isEffect = true,
+    visual = { kind = 'ctl', frames = {
+      M.Templates.SignFx1, M.Templates.SignFx2, M.Templates.SignFx3, M.Templates.SignFx4, M.Templates.SignFx5 },
+      fps = 15, loop = false },
   },
   -- 里程路牌：位置由里程算（不吃概率 / 间距 / 哈希），撞一次只受击一次、牌子常驻
   Sign = {
@@ -613,7 +648,7 @@ M.Entities = {
     minSpacing = 400,
     width = 56,
     height = 46,
-    visual = { kind = 'pixel', anim = 'rock' }, -- 压测实体借用石头外观
+    visual = { kind = 'ctl', frames = { M.Templates.RockArt }, fps = 0, loop = false }, -- 压测实体用石头控件模板
   },
 }
 
