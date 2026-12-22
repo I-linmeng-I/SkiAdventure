@@ -7,7 +7,7 @@ const config: GstsConfig = {
   inject: {
     gameRegion: 'China',
     playerId: 100646006,
-    mapId: 1073741868
+    mapId: 1073741874
   }
 }
 

@@ -116,7 +116,9 @@ local renderStarted = false
 local renderDone = false
 local curLayer = 0
 local layerRemain = 0
-local buildingDyn = false -- 当前是否轮到 FrontRoot 自己建动态坐骑层（MOUNT）
+local buildingDyn = false   -- 当前是否轮到 FrontRoot 自己建动态坐骑层（MOUNT）
+local buildingFront = false -- 当前是否轮到 FrontRoot 自己建前置静态层（HOUSE 等 frontLayer 实体）
+local frontLayers = {}      -- layer -> true：该层的池由 FrontRoot 自己建（控件直属 FrontRoot，压在坐骑之上）
 
 -- ===== 环境黑板②：场上实体激活数量 + 每种实体的跨块全局上限 =====
 -- 口径 = 此刻真正在场且已激活的份数（含角色骑着的坐骑），不是对象池里建了几个控件。
@@ -130,27 +132,33 @@ local countLogTimer = 0 -- 计数快照日志计时（每 2 秒打一行，便�
 -- dynPools[i] = { id, handle, cfg, slots = { { visual, collider, active, body, halfW, halfH, offsetY, rotDeg, cx, cy } }, nextSpawnX, spawnIndex }
 local dynPools = {}
 
+-- ===== 前置静态池（房子等「画在最前」的固定实体：控件直属 FrontRoot，建在坐骑层之后）=====
+-- frontPools[i] = { id, handle, cfg, slots = { { visual, view, active, owner, worldX, offsetY } }, built }
+-- 为什么不在块里：块容器在编辑器里排在角色/坐骑之下，跨容器层级运行时改不了 ⇒ 只有直属 FrontRoot、
+-- 且比坐骑池晚创建的控件才盖得住坐骑。owner = 申请它的块名（回绕时按块名清，池是多块共用的）。
+local frontPools = {}
+
 -- ===== 4 块调度与镜头状态 =====
 local chunkW = 1600
-local chunks = {}    -- { { ctl, fit, x0, fitted }, ... }
+local chunks = {}                                          -- { { ctl, fit, x0, fitted }, ... }
 local surfaceOffset = T.surfaceOffset
-local camScale = 1   -- FrontRoot 当前缩放（1 → CAM.minScale）
-local camOffsetY = 0 -- FrontRoot 当前上移（0 → CAM.maxOffsetY）
+local camScale = 1                                         -- FrontRoot 当前缩放（1 → CAM.minScale）
+local camOffsetY = 0                                       -- FrontRoot 当前上移（0 → CAM.maxOffsetY）
 local jumpCd = 0
-local jumpHold = false                      -- 本次跳跃是否还按着（松手 / 落地 / 重开清掉）
-local jumpHoldT = 0                         -- 按住已持续时长（秒）
+local jumpHold = false                                     -- 本次跳跃是否还按着（松手 / 落地 / 重开清掉）
+local jumpHoldT = 0                                        -- 按住已持续时长（秒）
 local JUMP_HOLD_WINDOW = P.jumpHoldAccel / P.jumpHoldDecay -- 按住推力持续多久（秒）：加速度衰竭到 0 的时刻
-local boostAccel = 0                        -- 本帧落地奖励加速度（px/s²）
-local boostT = 0                            -- 落地奖励窗口剩余时长（秒）
-local peakAltY = 0                          -- 上次落地以来达到的最高离地高度（px，验收 / 调参用）
+local boostAccel = 0                                       -- 本帧落地奖励加速度（px/s²）
+local boostT = 0                                           -- 落地奖励窗口剩余时长（秒）
+local peakAltY = 0                                         -- 上次落地以来达到的最高离地高度（px，验收 / 调参用）
 local charHandle = nil
-local lastCharPoly = nil -- 角色本帧 4 顶点 OBB（供动态坐骑 SAT 复用）
+local lastCharPoly = nil                                   -- 角色本帧 4 顶点 OBB（供动态坐骑 SAT 复用）
 
 -- ===== 全局状态镜像（冻结 / 局内计时）=====
 -- 所有权在上一层容器 WorldRoot 的 GlobalRoot.lua：暂停与时间会被无数系统依赖或修改，不能关在环境容器里。
 -- 这里只做"每帧同步一次 + 对外转发"，冻结与计时的真相不在本脚本。
 local globalHandle = nil
-local gFrozen = true             -- 本帧冻结状态（开局冻结，建池报齐后由 ReportPoolReady 解冻）
+local gFrozen = true             -- 本帧冻结状态（开局冻结，UI 服务表是唯一解冻写者）
 local gTimerMin, gTimerMs = 0, 0 -- 本帧局内计时
 
 -- 上层全局脚本句柄：父容器上挂着 GlobalRoot，父脚本 OnInit 早于子脚本 ⇒ 取一次即可
@@ -307,7 +315,7 @@ local function pushSpeed(body, accel, boost, fallThreshold, dt)
         sp = ns
     end
 
-    if sp > fallThreshold then -- 超速（坐骑失效 / 落台 / 落地继承 / 落地奖励）：按回落速率慢慢削回阈值
+    if sp > fallThreshold then                            -- 超速（坐骑失效 / 落台 / 落地继承 / 落地奖励）：按回落速率慢慢削回阈值
         local ns = sp - P.overSpeedFallRate * dt
         if ns < fallThreshold then ns = fallThreshold end -- 只收敛到阈值，不做任何截断
         body.vx, body.vy = ux * ns, uy * ns
@@ -788,6 +796,103 @@ local function stepDynamicEntities(dt)
     end
 end
 
+-- ===== 前置静态池（房子等画在最前的固定实体）：建槽 / 摆位 / 每帧同步 =====
+
+-- 前置池槽位：第 1 帧模板的根直接当视觉池位（控件帧，同动态坐骑池）；像素帧路径保留兼容。
+-- 帧数据由本层开工时（bakeCtlLayer）烘好缓存在 ctlCache，这里按外观 id 取用。
+local function ensureFrontPoolSlot(pool)
+    if pool.built then return end
+    local cfg = pool.cfg
+    local i = #pool.slots + 1
+    if i > cfg.maxActive then
+        pool.built = true
+        return
+    end
+    local vis, view
+    local src = cfg.visual
+    if src.kind == 'ctl' then
+        vis = game.InstantiateClientUIControl(src.frames[1], script.object)
+        vis:SetActive(true)
+        vis:SetVisible(false)
+        view = PixelView.newCtl(vis, ctlCache[cfg.id])
+    else
+        vis = game.InstantiateClientUIControl(TPL.Collider, script.object)
+        vis:SetActive(true)
+        vis.sizeDeltaX = cfg.width
+        vis.sizeDeltaY = cfg.height
+        vis:SetVisible(false)
+        view = PixelView.new(vis, APPB[src.anim], 0, -cfg.height * 0.5)
+    end
+    pool.slots[i] = {
+        visual = vis,
+        view = view,
+        active = false,
+        owner = nil,
+        worldX = 0,
+        offsetY = cfg.height * 0.5,
+    }
+end
+
+-- 把槽位贴到当前滚动/镜头：与地形块同一帧写（世界 x 减 scroll；y 用同一份 baseY），高速滚动也不落后一帧
+local function syncFrontSlot(pool, slot)
+    slot.visual.anchoredPositionX = slot.worldX - scroll
+    slot.visual.anchoredPositionY = HeightAt(slot.worldX) - groundY - playerBody.extraY + surfaceOffset +
+        slot.offsetY
+    slot.visual.localRotationZ = pool.cfg.upright == true and 0 or -SlopeDegAt(slot.worldX)
+end
+
+-- 每帧同步全部在场的前置静态实体（数量很小：默认同屏最多 1 栋）
+local function stepFrontEntities()
+    for pIdx = 1, #frontPools do
+        local pool = frontPools[pIdx]
+        local slots = pool.slots
+        for sIdx = 1, #slots do
+            local slot = slots[sIdx]
+            if slot.active then syncFrontSlot(pool, slot) end
+        end
+    end
+end
+
+-- 前置静态实体：块决策时把世界 x 报过来（控件由本池持有，块内不建控件）；owner = 块名，回绕时按块名清
+function PlaceFrontEntity(owner, id, worldX, offsetY)
+    for i = 1, #frontPools do
+        local pool = frontPools[i]
+        if pool.id == id then
+            for s = 1, #pool.slots do
+                local slot = pool.slots[s]
+                if not slot.active then
+                    slot.active, slot.owner = true, owner
+                    slot.worldX, slot.offsetY = worldX, offsetY
+                    syncFrontSlot(pool, slot) -- 当场定位再显形：避免显形后隔一帧才归位
+                    slot.visual:SetVisible(true)
+                    print(string.format('[FRONT] 前置实体摆放 %s x=%.0f y=%.0f（块 %s）', id,
+                        slot.visual.anchoredPositionX, slot.visual.anchoredPositionY, owner))
+                    return true
+                end
+            end
+            return false -- 槽位用完：调用方退还名额（槽位数与全场上限同值，正常不会撞）
+        end
+    end
+    return false
+end
+
+-- 回绕清场：只清本块自己摆的那几份（池是多块共用的）
+function ClearFrontEntity(owner, id)
+    for i = 1, #frontPools do
+        local pool = frontPools[i]
+        if pool.id == id then
+            for s = 1, #pool.slots do
+                local slot = pool.slots[s]
+                if slot.active and slot.owner == owner then
+                    slot.active, slot.owner = false, nil
+                    slot.visual:SetVisible(false)
+                    print(string.format('[FRONT] 前置实体回收 %s（块 %s）', id, owner))
+                end
+            end
+        end
+    end
+end
+
 -- ===== 全局渲染顺序表推进（只在开局跑一次）=====
 
 -- 控件帧：渲染表轮到某层时，把该层要用的控件帧动画各烘一次。
@@ -816,6 +921,8 @@ local function startNextLayer()
             print(string.format('[FRONT] 渲染顺序表 → 启动第 %d 层（参与者 %d）', curLayer, #bucket))
             if curLayer == WC.RenderLayers.MOUNT then
                 buildingDyn = true
+            elseif frontLayers[curLayer] then
+                buildingFront = true
             else
                 for i = 1, #bucket do
                     local entry = bucket[i]
@@ -832,9 +939,10 @@ local function startNextLayer()
         if c.fit == nil then c.fit = WC.GetScript(c.ctl, 'FrontLayer/TerrainChunk') end
         c.fit:Invoke('OnAllPoolsReady')
     end
-    callGlobal('SetFrozen', false) -- 解冻的真相在 GlobalRoot，本地只同步镜像
-    gFrozen = false
-    print('[FRONT] 渲染顺序表全部建池完成，自动解冻开始滑行')
+    -- 建池完成只通知 UI 根；冻结开关由 UI 服务表统一写，游戏侧不再自己解冻。
+    local ui = WC.GetScript(script.object.parent, 'UIRoot')
+    if ui ~= nil then ui:Invoke('ReportPoolReady', 'world', 0) end
+    print('[FRONT] 渲染顺序表全部建池完成，等待 UI 门闩')
 end
 
 -- 第一帧 OnUpdate 时所有子脚本 OnInit 均已结束：把静态/动态 EntityMgr 汇总进对应层桶
@@ -852,6 +960,13 @@ local function finalizeRenderBuckets()
                 if renderBuckets[layer] == nil then renderBuckets[layer] = {} end
                 if #renderBuckets[layer] == 0 then
                     renderBuckets[layer][1] = { handle = script, key = 'mount' }
+                end
+            elseif cfg.frontLayer == true then
+                -- 前置静态层：池由 FrontRoot 自己建（控件直属 FrontRoot），块不参与
+                if not frontLayers[layer] then
+                    frontLayers[layer] = true
+                    if renderBuckets[layer] == nil then renderBuckets[layer] = {} end
+                    renderBuckets[layer][1] = { handle = script, key = 'front' }
                 end
             elseif not seenStaticLayer[layer] then
                 seenStaticLayer[layer] = true
@@ -894,6 +1009,32 @@ local function stepBuildDynPools()
     end
 end
 
+-- 前置静态层分帧建池：槽位（+ anim 路径的像素槽位）建满后连续调 CHUNK_N 次 NextLayer()
+local function stepBuildFrontPools()
+    local allDone = true
+    local budget = T.viewSpawnBatch
+    for pIdx = 1, #frontPools do
+        local pool = frontPools[pIdx]
+        ensureFrontPoolSlot(pool)
+        if not pool.built then allDone = false end
+        for sIdx = 1, #pool.slots do
+            local v = pool.slots[sIdx].view
+            if v ~= nil and not v:builtAll() then
+                local before = v.built
+                v:step(budget)
+                budget = budget - (v.built - before)
+                if v:builtAll() then v:apply() else allDone = false end
+            end
+        end
+    end
+    if budget <= 0 then return end
+    if not allDone then return end
+    buildingFront = false
+    for _ = 1, CHUNK_N do
+        NextLayer()
+    end
+end
+
 function OnInit()
     script:EnableUpdate(true)
     chunkW = game.GetUICanvasSize()
@@ -917,7 +1058,7 @@ end
 
 function OnUpdate(dt)
     playerBody.worldX = scroll + chunkW * T.playerAnchorX
-    syncGlobal()    -- 冻结与计时取自上层的 GlobalRoot
+    syncGlobal() -- 冻结与计时取自上层的 GlobalRoot
     if not renderStarted then
         finalizeRenderBuckets()
         renderStarted = true
@@ -925,6 +1066,9 @@ function OnUpdate(dt)
     end
     if buildingDyn then
         stepBuildDynPools()
+    end
+    if buildingFront then
+        stepBuildFrontPools()
     end
     if gFrozen then -- 冻结期间仍要定位 4 块并触发首次 Fit（建池与首填不能等解冻）
         groundY = HeightAt(playerBody.worldX)
@@ -947,6 +1091,7 @@ function OnUpdate(dt)
     updateCamera(dt)
     placeChunks()
     stepDynamicEntities(dt)
+    stepFrontEntities()
     reconcileMounts()
 
     countLogTimer = countLogTimer + dt
@@ -997,6 +1142,15 @@ function RegisterEntityManager(mgrHandle, config)
             spawnIndex = 0,
         }
         print(string.format('[FRONT] 登记动态实体池：%s (cap=%d)', tostring(id), config.maxActive))
+    elseif config.frontLayer == true then
+        frontPools[#frontPools + 1] = {
+            id = id,
+            handle = mgrHandle,
+            cfg = config,
+            slots = {},
+            built = false,
+        }
+        print(string.format('[FRONT] 登记前置静态池：%s (槽位=%d)', tostring(id), config.maxActive))
     end
 end
 
@@ -1174,6 +1328,15 @@ function SetEnvFrozen(flag)
     gFrozen = flag and true or false
 end
 
+function ClearPlayerInput()
+    jumpHold, jumpHoldT = false, 0
+    local input = script.object.parent and script.object.parent:GetChild('InputLayer') or nil
+    if input ~= nil then
+        local handle = WC.GetScript(input, 'FrontLayer/InputDispatcher')
+        if handle ~= nil then handle:Invoke('ClearPlayerInput') end
+    end
+end
+
 function PushTransientEvent(evtType, payload)
     transientEvents[#transientEvents + 1] = { type = evtType, data = payload }
 end
@@ -1220,6 +1383,8 @@ function ResetRunState(params)
     for i = 1, #chunks do
         chunks[i].x0 = scroll + (i - 2) * chunkW
         chunks[i].fitted = false
+        if chunks[i].fit == nil then chunks[i].fit = WC.GetScript(chunks[i].ctl, 'FrontLayer/TerrainChunk') end
+        if chunks[i].fit ~= nil then chunks[i].fit:Invoke('ResetFitProgress') end
     end
     for i = 1, #dynPools do
         local pool = dynPools[i]
@@ -1229,5 +1394,17 @@ function ResetRunState(params)
         pool.nextSpawnX = scroll + pool.cfg.firstSpawnX
         pool.spawnIndex = 0
     end
+    -- 前置静态实体（房子）也清场：新一局的块会重新决策
+    for i = 1, #frontPools do
+        local pool = frontPools[i]
+        for s = 1, #pool.slots do
+            local slot = pool.slots[s]
+            slot.active, slot.owner = false, nil
+            slot.visual:SetVisible(false)
+        end
+    end
+    -- 重开时角色自己的旋转 / 空翻 / 按住输入一起复位；环境侧只负责发起复位。
+    local character = getCharacter()
+    if character ~= nil then character:Invoke('ResetCharacter') end
     ApplyReward('run_start')
 end

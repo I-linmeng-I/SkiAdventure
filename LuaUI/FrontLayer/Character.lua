@@ -13,7 +13,7 @@ local VISUAL_PATH = 'FrontLayer/PixelPlayer' -- 同容器上的动画脚本（�
 -- ===== 私有状态（不暴露写接口）=====
 local pressed = false
 local rotDeg = 0     -- 当前旋转角（逆时针为正，度）
-local fallDeg = nil  -- 撞到实体后要倒到的角度（度）；nil = 正常朝合力方向转
+local fallDeg = nil  -- 撞到实体后要倒到的角度（度，逆时针为正；负 = 顺时针向前扑倒）；nil = 正常朝合力方向转
 local flipAccum = 0  -- 空中累计旋转角（满 360° 折一次空翻）
 local flipCount = 0  -- 空翻计数（落地清零）
 local mountMask = 0  -- 坐骑位掩码
@@ -141,6 +141,20 @@ function OnPlayerInput(isPressed)
     pressed = not not isPressed
 end
 
+function ResetCharacter()
+    pressed = false
+    rotDeg = 0
+    flipAccum = 0
+    flipCount = 0
+    mountMask = 0
+    effectMask = 0
+    fallDeg = nil
+    script.object.localRotationZ = 0
+    updateBox()
+    refreshVisual()
+end
+
+
 -- 物理快照：零表分配多返回值（朝向, 坐骑掩码, 4 顶点）
 function QueryCharacterPhysics()
     return rotDeg, mountMask, p1x, p1y, p2x, p2y, p3x, p3y, p4x, p4y
@@ -208,7 +222,7 @@ function OnEntityInteract(evtType, payload, topCos, fallDegArg)
         else
             -- 没坐骑：惩罚 = 两件独立的事
             --   ① 速度惩罚（唯一入口，速度住在环境主控那边）
-            --   ② 姿态惩罚（表现层自己的 fallDeg，相对当前朝向转过去）
+            --   ② 姿态惩罚（表现层自己的 fallDeg，相对当前朝向转过去；负角顺时针 = 向前扑倒）
             if fallDegArg ~= nil and fallDegArg ~= 0 then fallDeg = normDeg(rotDeg + fallDegArg) end
             print(string.format('[CHAR] 撞%s → 施加固定惩罚 %.2f', hitName, P.penaltyOnRock))
             callFront('ApplyCollisionPenalty')

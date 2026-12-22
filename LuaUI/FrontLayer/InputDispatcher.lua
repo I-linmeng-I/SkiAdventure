@@ -55,3 +55,12 @@ function OnInit()
         return true
     end)
 end
+
+function ClearPlayerInput()
+    cursorDown = false
+    keyDown = false
+    if pressed then
+        pressed = false
+        notify(false)
+    end
+end

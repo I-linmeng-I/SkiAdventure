@@ -88,14 +88,28 @@ local ready = false
 local pendingX0 = nil
 local fitStage = nil -- nil | 'cols' | 'ents'
 local fitX0, fitCursor = 0, 0
+local fitGen = 0
+local initialFit = false
 local summary = nil
 -- 待显形清单按「生成批次」各存一份：同一品种只属于一个批次（见各实体配置里的 batch），
 -- 每批各留一个游标 —— 后一批晚一帧才产出，共用游标会把「已经兑现过的那段 x」里新补的项静默丢掉。
--- 三批：① 石头 + 告示板（谁都不依赖） ② 跳台（避开①） ③ 金币（避开①并找真跳台/真石头）
-local BATCH_N = 3
-local pendingByBatch = { {}, {}, {} }
-local cursorByBatch = { 1, 1, 1 }
-local batchDone = { false, false, false }
+-- 四批：① 房子（最先占空地，谁都还没决策） ② 石头 + 告示板 + 树（避开房子）
+--       ③ 跳台（避开①②） ④ 金币（避开①②③ + 房子周围那一圈；树不参与房子的清净判定）
+-- ⚠️ 新增批次要同步改 BATCH_N 与 newBatchTables 的所有调用点（表长都由它派生）。
+local BATCH_N = 4
+
+-- 按批次数建三张表：待显形清单 / 各自游标 / 是否已决策
+local function newBatchTables(firstDone)
+  local pending, cursor, done = {}, {}, {}
+  for b = 1, BATCH_N do
+    pending[b] = {}
+    cursor[b] = 1
+    done[b] = firstDone and b == 1 or false
+  end
+  return pending, cursor, done
+end
+
+local pendingByBatch, cursorByBatch, batchDone = newBatchTables(false)
 
 -- 本块「实际摆放表」：决策那一刻就登记（占完名额才算数），兑现显形时给显形份数打勾。
 -- 两个状态分开记：生成决策只能看「已决定」（显形要几十帧后才发生），查询画面看「已显形」。
@@ -213,7 +227,8 @@ local function normalize(e)
     upright = cfg.upright,         -- 世界竖直摆放：不贴坡旋转（牌面高度恒定，地面滑行永远从下面过）
     textPath = cfg.textPath,       -- 模板实体显形时要写一次文字的子控件路径
     isRamp = cfg.isRamp,
-    batch = cfg.batch or 1,        -- 生成批次：缺省第一批（石头/告示板=1，跳台=2，金币=3）
+    batch = cfg.batch or 1,        -- 生成批次：缺省第一批（房子=1，石头/告示板/树=2，跳台=3，金币=4）
+    frontLayer = cfg.frontLayer,   -- 前置静态实体：控件不在块里，由 FrontRoot 的前置静态池持有并每帧摆位
     renderLayer = cfg.renderLayer, -- 全局渲染顺序表层号（由 FrontRoot 逐层放行建池）
     visual = {},
     views = {},
@@ -243,7 +258,8 @@ local function enqueueEntityLayer(layer)
   viewJobs, viewCursor = {}, 0
   for k = 1, #entityPoolList do
     local p = entityPoolList[k]
-    if p.renderLayer == layer then
+    -- 前置静态实体（房子）的池位归 FrontRoot 建，块内不建控件
+    if p.renderLayer == layer and not p.frontLayer then
       for i = 1, p.max do
         jobs[#jobs + 1] = { pool = p, slot = i, kind = 'v' }
         if p.hasCollider then jobs[#jobs + 1] = { pool = p, slot = i, kind = 'c' } end
@@ -554,7 +570,16 @@ local function materializeUpTo(worldRight)
     while c <= #list and list[c].worldX <= worldRight do
       local it = list[c]
       c = c + 1
-      if placeEntity(it.pool, it.slot, it.item) then
+      if it.pool.frontLayer then
+        -- 前置静态实体（房子）：控件归 FrontRoot 的前置池（块容器层级改不了），这里只把世界 x 报过去
+        if callScript(getParent(), 'PlaceFrontEntity', script.object.name, it.pool.mgrId, it.worldX, it.item.offsetY) then
+          liveList[#liveList + 1] = { pool = it.pool, id = it.pool.mgrId, slot = 0, released = false, front = true }
+          shownByKind[it.pool.mgrId] = (shownByKind[it.pool.mgrId] or 0) + 1
+          placed = placed + 1
+        else
+          releaseOne(it.pool.mgrId) -- 前置池位用完 ⇒ 退还预留的名额（池位与全场上限同值，正常不会撞）
+        end
+      elseif placeEntity(it.pool, it.slot, it.item) then
         if it.slot > (poolUsed[it.pool.mgrId] or 0) then poolUsed[it.pool.mgrId] = it.slot end
         shownByKind[it.pool.mgrId] = (shownByKind[it.pool.mgrId] or 0) + 1
         placed = placed + 1
@@ -584,8 +609,12 @@ local function releaseLive()
       counts[idx].n = counts[idx].n + 1
     end
     local p = live.pool
-    p.visual[live.slot]:SetVisible(false)
-    if p.collider[live.slot] ~= nil then p.collider[live.slot]:SetVisible(false) end -- 无碰撞箱品种没有碰撞槽
+    if live.front then
+      callScript(getParent(), 'ClearFrontEntity', script.object.name, live.id)
+    else
+      p.visual[live.slot]:SetVisible(false)
+      if p.collider[live.slot] ~= nil then p.collider[live.slot]:SetVisible(false) end -- 无碰撞箱品种没有碰撞槽
+    end
   end
   if #counts > 0 then callScript(getParent(), 'ReleaseCounts', counts) end
   liveList = {}
@@ -613,20 +642,31 @@ local function finishFit()
     cursorByBatch[b] = c
   end
   if #counts > 0 then callScript(front, 'ReleaseCounts', counts) end
-  pendingByBatch, cursorByBatch = { {}, {}, {} }, { 1, 1, 1 }
+  pendingByBatch, cursorByBatch = newBatchTables(false)
   for k = 1, #entityPoolList do
     local p = entityPoolList[k]
-    local used = poolUsed[p.mgrId] or 0
-    for i = used + 1, p.max do
-      if p.isFx and playingControl(p.visual[i]) then
-        -- 块内一次性特效正在播，别抢它的显隐
-      else
-        p.visual[i]:SetVisible(false)
-        if p.collider[i] ~= nil then p.collider[i]:SetVisible(false) end -- 无碰撞箱品种（特效）没有碰撞槽
+    if not p.frontLayer then -- 前置静态实体没有块内控件槽位（池位归 FrontRoot）
+      local used = poolUsed[p.mgrId] or 0
+      for i = used + 1, p.max do
+        if p.isFx and playingControl(p.visual[i]) then
+          -- 块内一次性特效正在播，别抢它的显隐
+        else
+          p.visual[i]:SetVisible(false)
+          if p.collider[i] ~= nil then p.collider[i]:SetVisible(false) end -- 无碰撞箱品种（特效）没有碰撞槽
+        end
       end
     end
   end
   fitStage = nil
+  if initialFit then
+    initialFit = false
+    fitGen = fitGen + 1
+    local ui = script.object.parent and script.object.parent:GetChild('UIRoot') or nil
+    if ui ~= nil then
+      local handle = W.GetScript(ui, 'UIRoot')
+      if handle ~= nil then handle:Invoke('ReportFitDone', fitGen) end
+    end
+  end
   -- 本段没用到的冰层矩形隐藏
   for i = iceUsed + 1, iceCount do
     icePool[i]:SetVisible(false)
@@ -847,9 +887,9 @@ local function beginFit(x0)
     icePool[i]:SetVisible(false)
   end
   buildIceRects(x0)
-  -- ③ 决策第一批（石头 / 告示板）：名额闸门 → 投放决策 → 位置生成 ⇒ 待显形清单（只登记，不显形、不动控件）
-  --    第二、三批留到后面的帧、铺列之前再算（见 OnUpdate），既摊开决策成本，也让后一批看见前一批的已决定表
-  pendingByBatch, cursorByBatch, batchDone = { {}, {}, {} }, { 1, 1, 1 }, { true, false, false }
+  -- ③ 决策第一批（房子）：名额闸门 → 投放决策 → 位置生成 ⇒ 待显形清单（只登记，不显形、不动控件）
+  --    后面几批留到后面的帧、铺列之前再算（见 OnUpdate），既摊开决策成本，也让后一批看见前一批的已决定表
+  pendingByBatch, cursorByBatch, batchDone = newBatchTables(true)
   placedByKind, shownByKind = {}, {}
   poolUsed = {}
   decideEntities(1)
@@ -879,6 +919,7 @@ function Fit(x0)
   if ready then
     beginFit(x0)
   else
+    initialFit = true
     pendingX0 = x0
   end
 end
@@ -1018,8 +1059,14 @@ function OnAllPoolsReady()
   if pendingX0 ~= nil then
     local x0 = pendingX0
     pendingX0 = nil
+    initialFit = true
     beginFit(x0)
   end
+end
+
+-- 一局重置：首屏回填要重新上报，旧局未完成的回填不再上报
+function ResetFitProgress()
+  initialFit = true
 end
 
 function OnInit()
@@ -1044,9 +1091,11 @@ function OnInit()
   viewJobs, viewCursor = {}, 0
   buildStage = nil
   ready, pendingX0, fitStage = false, nil, nil
+  fitGen, initialFit = 0, false
   activeEntities, effects = {}, {}
   summary = nil
-  pendingByBatch, cursorByBatch, batchDone, poolUsed = { {}, {}, {} }, { 1, 1, 1 }, { false, false, false }, {}
+  pendingByBatch, cursorByBatch, batchDone = newBatchTables(false)
+  poolUsed = {}
   placedByKind, shownByKind = {}, {}
   liveList = {}
   prepStage, prepAcc, prepCursor, nextSummary = nil, nil, 0, nil
@@ -1102,13 +1151,16 @@ function OnUpdate(dt)
   end
 
   if fitStage == 'cols' then
-    -- 第二/三批决策：回绕帧只算第一批，之后每帧在「铺列之前」补一批 —— 此时本段一列都还没兑现，不会漏项
+    -- 后续批次决策：回绕帧只算第一批，之后每帧在「铺列之前」补一批 —— 此时本段一列都还没兑现，不会漏项
     if not batchDone[2] then
       batchDone[2] = true
       decideEntities(2)
     elseif not batchDone[3] then
       batchDone[3] = true
       decideEntities(3)
+    elseif not batchDone[4] then
+      batchDone[4] = true
+      decideEntities(4)
     end
     fitColumns(dt)
   end

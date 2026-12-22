@@ -21,7 +21,7 @@ local function makeConfig(id, visual, produce)
         upright = true, -- 世界竖直摆放：不贴坡旋转
         width = E.width,
         height = E.height,
-        batch = 1, -- 无依赖：与石头 / 告示板同批
+        batch = 2, -- 排在房子之后（树本身不参与房子的清净判定，只是同批次的普通实体）
         iceParent = true, -- 控件挂到 IceChunkN（与冰同容器），层级由容器先后定
     }
 end
