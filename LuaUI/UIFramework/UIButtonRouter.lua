@@ -4,10 +4,10 @@ local State = require('UIFramework/UIState')
 
 local M = {}
 
-local function getControl(screenObject, buttonName)
+local function getControl(screenRuntime, screenObject, buttonName)
     local ctl = screenObject:GetChild(buttonName)
     if ctl == nil then
-        error('UI 按钮缺失: ' .. tostring(buttonName))
+        error('UI 按钮缺失: ' .. tostring(buttonName) .. ' @ ' .. tostring(screenRuntime.id or screenObject))
     end
     return ctl
 end
@@ -26,7 +26,7 @@ function M.apply(screenRuntime, screenObject, state)
 
     for i = 1, #state do
         local entry = state[i]
-        local ctl = getControl(screenObject, entry.button)
+        local ctl = getControl(screenRuntime, screenObject, entry.button)
         local enabled = entry.enabled ~= false
         ctl.interactable = enabled
         if enabled then

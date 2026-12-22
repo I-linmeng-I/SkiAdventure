@@ -89,13 +89,7 @@ end
 
 function OnUpdate(dt)
     if root == nil then return end
-    if root.transition ~= nil then return end
-    local top = root.stack[#root.stack]
-    if top == nil then return end
-    local rt = getScreen(top.id)
-    if rt ~= nil and rt.handle ~= nil then
-        rt.handle:Invoke('OnUpdate', dt)
-    end
+    root.updateTop(dt)
 end
 
 -- 游戏侧回报：只更新就绪门闩，不直接操作界面。
@@ -167,7 +161,7 @@ end
 -- 加载界面完成加载内容就绪，交给加载界面播退出动画；动画结束后再销毁。
 function LoaderReady()
     if root == nil then return end
-    if root.loaderHandle ~= nil then
+    if root.loaderHandle ~= nil and root.loaderHandle.handle ~= nil then
         root.loaderHandle.handle:Invoke('OnReady')
     end
 end

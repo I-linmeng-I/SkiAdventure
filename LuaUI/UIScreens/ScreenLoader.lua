@@ -7,7 +7,10 @@ local screen = {
 }
 
 function OnOpen(params)
-    screen.content = params and params.content or nil
+    if params == nil or params.content == nil then
+        error('ScreenLoader 打开失败: 缺少 content')
+    end
+    screen.content = params.content
     screen.opened = true
     screen.ready = false
 end

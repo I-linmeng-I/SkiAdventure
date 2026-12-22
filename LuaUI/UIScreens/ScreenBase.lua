@@ -17,12 +17,12 @@ function M.new(def)
     }
 
     function screen.submit(index)
-        if screen.rootHandle ~= nil then
-            screen.rootHandle:Invoke('OnScreenIntent', screen.id, index)
-        end
+        if screen.rootHandle == nil then error('UI 界面 rootHandle 未设置') end
+        screen.rootHandle:Invoke('OnScreenIntent', screen.id, index)
     end
 
     function screen.setRootHandle(handle, id)
+        if handle ~= nil and handle.Invoke == nil then error('UI 界面 rootHandle 非法') end
         screen.rootHandle = handle
         screen.id = id
     end
@@ -42,9 +42,7 @@ function M.new(def)
     end
 
     function screen.openWith(params, rootHandle)
-        if rootHandle ~= nil then
-            screen.rootHandle = rootHandle
-        end
+        if rootHandle ~= nil then screen.setRootHandle(rootHandle, screen.id) end
         if params ~= nil and params.content ~= nil then
             screen.content = params.content
         end
@@ -60,6 +58,13 @@ function M.new(def)
         screen.open = false
         screen.content = nil
         if screen.onClose ~= nil then screen.onClose() end
+    end
+
+    function screen.suspend()
+        -- 挂起只清理监听与 open，保留 content 供恢复时复用。
+        screen.open = false
+        local target = screen.content or script.object
+        Router.clear(screen, target)
     end
 
     function screen.resume(content)

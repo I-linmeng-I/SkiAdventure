@@ -16,6 +16,8 @@ function OnOpen(params) screen.openWith(params, params and params.rootHandle) en
 
 function OnClose() screen.close() end
 
+function OnSuspend() screen.suspend() end
+
 function OnResume(content) screen.resume(content) end
 
 function OnUpdate(dt) end

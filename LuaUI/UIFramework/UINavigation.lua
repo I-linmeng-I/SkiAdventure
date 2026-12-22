@@ -31,6 +31,8 @@ local M = {}
 ---@field showLoader fun(params?:table)
 ---@field finishLoader fun()
 ---@field setLoaderHandle fun(handle:table)
+---@field getTop fun():table|nil
+---@field updateTop fun(dt:number)
 
 local function cloneTarget(list)
     local out = {}
@@ -112,9 +114,13 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
     local function closeEntry(entry, keepContent)
         local rt = nav.getScreen(entry.id)
         if rt == nil then return end
-        invoke(rt.handle, 'OnClose')
-        rt.open = false
-        if not keepContent then destroyContent(entry) end
+        if keepContent then
+            invoke(rt.handle, 'OnSuspend')
+        else
+            invoke(rt.handle, 'OnClose')
+            rt.open = false
+            destroyContent(entry)
+        end
     end
 
     local function openEntry(entry, params)
@@ -165,8 +171,8 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
     end
 
     local function destroyLoader()
-        if nav.loaderHandle ~= nil then
-            invoke(nav.loaderHandle, 'OnClose')
+        if nav.loaderHandle ~= nil and nav.loaderHandle.handle ~= nil then
+            invoke(nav.loaderHandle.handle, 'OnClose')
         end
         if nav.loaderContent ~= nil then
             if nav.loaderContent.alive ~= false then
@@ -194,7 +200,9 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
         local p = params or {}
         p.rootHandle = nav.rootHandle
         p.content = content
-        invoke(nav.loaderHandle, 'OnOpen', p)
+        if nav.loaderHandle.handle ~= nil then
+            invoke(nav.loaderHandle.handle, 'OnOpen', p)
+        end
     end
 
     local function finishLoader()
@@ -211,7 +219,10 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
             for i = 1, #targets do newStack[#newStack + 1] = { id = targets[i] } end
         elseif mode == 'pop' then
             newStack = cloneTarget(old)
-            if #newStack > 0 then newStack[#newStack] = nil end
+            if #newStack <= 1 then
+                error('UI 出栈失败: 栈深不足，当前栈深=' .. tostring(#newStack))
+            end
+            newStack[#newStack] = nil
         end
 
         -- 主界面切换：旧主界面关闭并销毁内容根，新主界面创建内容根。
@@ -224,7 +235,10 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
             if not keep[entry.id] and not closed[entry.id] then
                 closed[entry.id] = true
                 local cfg = nav.config[entry.id]
-                local keepContent = cfg ~= nil and cfg.kind == 'primary' and mode ~= 'replace'
+                local keepContent = cfg ~= nil and cfg.kind == 'modal'
+                if cfg ~= nil and cfg.kind == 'primary' and mode ~= 'replace' then
+                    keepContent = true
+                end
                 closeEntry(entry, keepContent)
             end
         end
@@ -269,6 +283,13 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
             callBridge('pause')
             applyOpen({ 'ScreenPause' }, params, 'push')
         elseif intent.action == 'resume' then
+            local top = nav.stack[#nav.stack]
+            if top == nil or top.id ~= 'ScreenPause' then
+                error('UI 恢复失败: 栈顶不是 ScreenPause')
+            end
+            if #nav.stack <= 1 then
+                error('UI 恢复失败: 栈深不足')
+            end
             nav.paused = false
             callBridge('resume')
             applyOpen({}, params, 'pop')
@@ -284,6 +305,7 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
             nav.paused = false
             showLoader(params)
             callBridge('returnToHome')
+            -- 结算界面尚未实现，局终暂时复用 Pause 占位页。
             applyOpen({ 'ScreenPause' }, params, 'replace')
         elseif mode == 'push' then
             applyOpen(intent.target or {}, params, 'push')
@@ -319,6 +341,20 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
 
     function nav.setLoaderHandle(handle)
         nav.loaderHandle = handle
+    end
+
+    function nav.getTop()
+        return nav.stack[#nav.stack]
+    end
+
+    function nav.updateTop(dt)
+        if nav.transition ~= nil then return end
+        local top = nav.getTop()
+        if top == nil then return end
+        local rt = nav.getScreen(top.id)
+        if rt ~= nil and rt.handle ~= nil then
+            invoke(rt.handle, 'OnUpdate', dt)
+        end
     end
 
     function nav.handleGameEvent(event, payload)
