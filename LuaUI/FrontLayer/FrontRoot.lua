@@ -6,8 +6,8 @@
 
 local WC = require('WorldConfig')
 local PixelView = require('PixelView')
+local PixelDefs = require('PixelDefs')
 local CtlBake = require('CtlBake')
-local APPB = require('AnimBaked')
 local P = WC.Physics
 local T = WC.Terrain
 local CAM = WC.Camera
@@ -546,7 +546,7 @@ local function ensureDynPoolSlots(pool)
         vis.sizeDeltaX = w
         vis.sizeDeltaY = h
         vis:SetVisible(false)
-        view = PixelView.new(vis, APPB[src.anim], 0, -h * 0.5)
+        view = PixelView.new(vis, PixelDefs.get(src.anim), 0, -h * 0.5)
     end
     if col ~= nil then
         col:SetActive(true)

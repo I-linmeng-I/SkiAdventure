@@ -27,10 +27,11 @@ src/              节点图源码（TS）
   TaskProcessSystem/      任务栈（推进泵 + step 执行器）
   resources/              编译器从编辑器导出的资源表（prefabs / signals）
 LuaUI/            客户端 Lua（== 地图的 external_lua_file，junction）
-  WorldConfig.lua         公共配置与地形数学（模板 ID / 常量 / 实体配置 / HeightAt 等）
-  *Anim.lua               各外观的原始拟合数据（美术交付，改完必须重跑 anim:bake）
-  AnimBaked.lua           烘焙产物（**生成文件**，运行时只读它）
-  PixelView.lua           像素外观播放器（角色 / 坐骑 / 实体 / 特效共用）
+  WorldConfig.lua         公共配置与地形数学（场景表 / 模板 ID / 常量 / 实体配置 / HeightAt 等）
+  *Anim.lua               各场景/皮肤变体的原始拟合数据（一变体一份，改完必须重跑 anim:bake）
+  *Baked.lua              对应各变体的烘焙产物（**生成文件**，运行时按当前场景表 require）
+  PixelDefs.lua           像素帧数据入口（按当前场景 pixel 映射加载变体产物）
+  PixelView.lua           序列帧播放器（像素帧 / 控件帧共用：角色 / 坐骑 / 实体 / 特效）
   FrontLayer/             表现层：编排 + 各层
   StressTest/             压测基准脚本（回归工具）
   Probe/                  一次性探针（验完可删）
@@ -85,7 +86,7 @@ const config: GstsConfig = {
 | `npm run lint` | ESLint |
 | `npm run maps` | 列出最近保存的地图 |
 | `npm run backup` | 打开备份目录 |
-| `npm run anim:bake` | 烘焙 `LuaUI/*Anim.lua` → `LuaUI/AnimBaked.lua`（改动画数据后必须重跑） |
+| `npm run anim:bake` | 烘焙 `LuaUI/*Anim.lua` → 各自独立的 `<名>Baked.lua`（改动画数据后必须重跑） |
 | `npm run anim:test` | 序列帧播放逻辑离线断言（控件帧烘焙字段 / 哨兵 / 最小写入） |
 | `npm run terrain:check` | 地形离线断言（改 `WorldConfig.lua` 的地形数学 / 缓坡档位后必须重跑） |
 | `npm run sim` | 起网页渲染测试台（`http://127.0.0.1:4400`，浏览器直渲染 `LuaUI/` 脚本） |

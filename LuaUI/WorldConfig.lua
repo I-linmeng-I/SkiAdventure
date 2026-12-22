@@ -4,89 +4,288 @@
 local M = {}
 
 -- ===== 控件模板索引（与模拟器存档 & 真机编辑器模板保持一致）=====
-M.Templates = {
-  Rect = 1073741852,     -- 矩形（纯色 Image）：像素池的一个格子，也是地形列
-  Collider = 1073741865, -- 不可见碰撞箱占位（Image，透明不可见），同时用作实体视觉的透明容器
-  -- 雪板：24×1500 的纯色块（图库图 id，走 StaticReference）。
-  -- 素材组 / Prefab 是服务端侧的客户端读不到（白问号）；控件模板又漏色 ⇒ 先用纯色占位。
-  SnowColumn = 100001,
-  -- 雪身层渐变图：上白下透明的竖直渐变（16×64，官方图库 106096；顶行与左右各 1px 透明）。
-  SnowGradient = 106096,
-  -- 美术手动摆放的实体模板（编辑器里建好客户端控件模板后把索引填进来）：
-  -- 模板根必须是容器，尺寸 = 该实体碰撞宽高，pivot 居中，脚底画在中心下方 高/2；根容器不要开遮罩。
-  -- 实体配置统一写 visual = { kind = 'ctl', frames = { 模板索引, ... } }：单帧就是静态模板。
-  RockArt = 1073741881,
-  RampArt = 1073741886,
-  CoinArt = 1073741889,
-  SignArt = 1073741893,
-  PenguinArt = 1073741999,
-  -- 两种树模板：真机在编辑器里建好后填索引；0 = 未填（模拟器存档会替换成占位树）。
-  TreeArtA = 1073742005,
-  TreeArtB = 1073742007,
-  -- 木屋模板：美术建好「木屋」客户端控件模板后把索引填进来（根容器 420×340、pivot 居中、不开遮罩）。
-  HouseArt = 1073742010,
-  -- 石头破碎的控件帧（一帧一个模板）。
-  -- ⚠️ 这三个数是占位：美术按帧建好模板后，把真机编辑器里的模板索引填进来。
-  -- 未交付前真机开局会在 CtlBake 实例化时报错（模拟器能跑，是因为存档生成器注入了同索引的占位模板）。
-  RockFx1 = 1073742011,
-  RockFx2 = 1073742012,
-  RockFx3 = 1073742013,
+-- 每个地形的美术模板都进该场景的 templates 表（见下方 M.Scenes）；这里先定义当前场景用的那张。
+M.ActiveScene = 'snow'
+M.Scenes = {
+  snow = {
+    -- 美术模板索引（与模拟器存档 & 真机编辑器模板保持一致）
+    templates = {
+      Rect = 1073741852,     -- 矩形（纯色 Image）：像素池的一个格子，也是地形列
+      Collider = 1073741865, -- 不可见碰撞箱占位（Image，透明不可见），同时用作实体视觉的透明容器
+      -- 雪板：24×1500 的纯色块（图库图 id，走 StaticReference）。
+      -- 素材组 / Prefab 是服务端侧的客户端读不到（白问号）；控件模板又漏色 ⇒ 先用纯色占位。
+      SnowColumn = 100001,
+      -- 雪身层渐变图：上白下透明的竖直渐变（16×64，官方图库 106096；顶行与左右各 1px 透明）。
+      SnowGradient = 106096,
+      -- 美术手动摆放的实体模板（编辑器里建好客户端控件模板后把索引填进来）：
+      -- 模板根必须是容器，尺寸 = 该实体碰撞宽高，pivot 居中，脚底画在中心下方 高/2；根容器不要开遮罩。
+      -- 实体配置统一写 visual = { kind = 'ctl', frames = { 模板索引, ... } }：单帧就是静态模板。
+      RockArt = 1073741881,
+      RampArt = 1073741886,
+      CoinArt = 1073741889,
+      SignArt = 1073741893,
+      PenguinArt = 1073741999,
+      -- 两种树模板：真机在编辑器里建好后填索引；0 = 未填（模拟器存档会替换成占位树）。
+      TreeArtA = 1073742005,
+      TreeArtB = 1073742007,
+      -- 木屋模板（基线新增）：美术建好「木屋」客户端控件模板后填索引
+      HouseArt = 1073742010,
+      -- 石头破碎的控件帧（一帧一个模板）。
+      -- ⚠️ 这三个数是占位：美术按帧建好模板后，把真机编辑器里的模板索引填进来。
+      -- 未交付前真机开局会在 CtlBake 实例化时报错（模拟器能跑，是因为存档生成器注入了同索引的占位模板）。
+      RockFx1 = 1073742011,
+      RockFx2 = 1073742012,
+      RockFx3 = 1073742013,
+    },
+    -- 地形几何与分帧回填配置
+    terrain = {
+      colWidth = 8, -- 列距（切向步进）：雪缘板沿地表每 8px 摆一块，与雪身同列宽同采样点 ⇒ 两曲线形状一致
+      -- ===== 雪板（一张不透明合并图，取代原来的 冰层列 + 雪身 + 雪缘 三层）=====
+      -- 图元内容（真机是美术做的雪板控件模板；占位图见 工具/snow-column-asset.mjs）：
+      --   从板顶边往下：前 ~80px 纯白，之后一路缓慢过渡到 #A2C6D2（约 440px）、#7397A9（约 1000px），
+      --   1000px 之后到图底保持纯色 —— 配色是从原游戏截图逐列取色、按屏宽归一后平均出来的。
+      -- 尺寸恒定：所有列共用同一块 boardWidth × rimThickness 的板（法向厚度不变），回填只写位置 y 与旋转角。
+      boardWidth = 34,    -- 板宽（切向）：8px 列距下实测 ≥34 才全视区零漏缝（工具/snow-band-fit.mjs --col 8）
+      rimThickness = 140, -- 雪缘层厚度（法向，px）：板从地表往下的法向厚度；竖直方向为 rimThickness÷cosθ（陡坡自动更厚）
+      -- ===== 冰层（底层）：竖直矩形（不旋转），右上角贴该处 h(x)；列宽按区间落差自适应 =====
+      -- 顶边藏在雪缘层白色覆盖里（不会从白板下面冒出来），向下一直拉到屏外。
+      iceMaxDist = 130,      -- 冰层顶边到雪面的最大竖直距离（px）：越大矩形越少，超过雪缘覆盖深度就会露冰
+      iceMaxGap = 0,         -- 允许露出量（px）：雪缘底边之下可以露出多少冰色的竖直深度；越大冰层矩形越少越宽
+      iceDepth = 3200,       -- 冰层向下拉长长度（px）：盖住最宽画布 + 58° 陡坡（≈1436/cos58° ≈ 2710）+ 余量
+      iceMaxColumns = 48,    -- 单块冰层矩形池上限（最陡坡下约 20 块）
+      iceColor = '84AAB7FF', -- 冰层颜色（rrggbbaa）
+      -- ===== 雪身层（顶层）：竖直渐变补丁，盖在雪缘之上，做白色→冰色的过渡 =====
+      -- 板永远竖直向下（不旋转）：半透明渐变若沿切线倾斜，凹坑张开漏竖缝、凸坑重叠叠色。
+      -- 顶边贴雪缘真实底边，底边按总法向厚度（雪缘 + 下沉 + 雪身）求地表真实等距曲线，
+      -- 使平坡、陡坡、凸包与凹弯中垂直于雪面的渐变带厚度处处严格相等。
+      snowColWidth = 8,       -- 雪身列宽（水平步进 px）：与雪缘 colWidth 同值同采样，每块 200 列
+      snowWidthOverlap = 1.31, -- 雪身宽度 = 列宽 + 这个数（px）；贴图左右各 1px 透明，靠越界互相压住
+      snowSink = 0,           -- 雪身渐变起点相对雪缘底边再往下多少 px（竖直）
+      snowDepth = 400,        -- 雪身渐变厚度（px，垂直于雪面的真实法向厚度）
+      snowColor = 'FFFFFFFF', -- 雪身渐变图乘色
+      rimColor = 'FFFFFFFF',  -- 雪板顶色乘色（图本身是中性白，乘该色得到场景主色）
+      -- 地形原型权重与坡度倍率（按场景生成地形；五个原型的键必须齐全，无兜底默认）
+      protoWeights = { super_drop = 0.28, cruise = 0.26, crest_drop = 0.20, bowl = 0.14, shelf = 0.12 },
+      slopeScale = 1.0,       -- 生成坡度的整体倍率（1 = 不缩放；>1 更陡，<1 更缓）
+      spawnBatch = 16,        -- 建列池每帧批量（4 块并行）
+      entitySpawnBatch = 8,   -- 建实体池每帧批量
+      viewSpawnBatch = 24,    -- 建实体像素槽位每帧批量（每个实体池位 = 若干矩形子控件）
+      fitColBatch = 16,       -- 默认每帧回填列数兜底（16 列 = 64px 宽；仅主控未就绪时用）
+      fitMinBatch = 10,       -- 最低每帧回填列数（平时就是它，10 列 = 40px 宽，单帧几乎无毛刺）
+      fitMaxBatch = 120,      -- 最高每帧回填列数（余量不足 / 已进屏时的追赶档上限）
+      fitBootBatch = 80,      -- 启动期冻结状态首填批量（冻结期玩家看不到毛刺，尽快就绪）
+      fitLeadRatio = 0.5,     -- 目标提前量：屏幕右缘进入本块前（或本块露出过半前）即已完成大半，留出 0.5 块安全余量
+      chunks = { 'TerrainChunk1', 'TerrainChunk2', 'TerrainChunk3', 'TerrainChunk4' },
+      -- 每块地形一个冰层专用容器（与 chunks 一一对应，不挂脚本，排在 TerrainChunk 之后 = 画在块下面）：
+      -- 跨块覆盖顺序由编辑器里容器的固定先后决定；块内层级（雪缘/实体）仍由全局渲染顺序表定建池先后。
+      iceChunks = { 'IceChunk1', 'IceChunk2', 'IceChunk3', 'IceChunk4' },
+      playerAnchorX = -0.25, -- 玩家在画布水平锚点（左偏 25%，右侧留 75% 前瞻视野）
+      surfaceOffset = 0,     -- 玩家脚下地表相对画布中心的垂直偏移
+      -- 视野判定的左右额外余量（世界 px）：算出的可视边界再往外扩这么多，块才判"出屏"。
+      -- 左边管回绕：拉远镜头时可视左缘一帧最多左移约 16px（卡顿一帧 50ms 时约 48px），
+      -- 余量必须大于这个数，否则最左那块会被判晚了、左边缘闪一帧空白。现取 120 = 2.5 倍余量。
+      -- 右边管前瞻：让块和野生坐骑在进屏前就准备好，别等露头才补。
+      viewMarginLeft = 120,
+      viewMarginRight = 120,
+      -- 跑图起点世界 x（= 画布宽 × playerAnchorX）：里程缓坡窗口与里程路牌共用这一个原点。
+      -- 每个会查地形的脚本都要在 OnInit 里调 M.SetRunOrigin 设一次（各脚本是独立沙箱，各有一份模块）。
+      -- 没设就查地形 = 当场 nil 错，不静默兜底。
+      runOriginX = nil,
+    },
+    -- 像素序列帧数据模块（逻辑外观名 → 独立 lua 模块名；每个变体一份完整数据）
+    pixel = {
+      char = 'CharSnowBaked',
+      rock = 'RockSnowBaked',
+      ramp = 'RampSnowBaked',
+      coin = 'CoinSnowBaked',
+    },
+  },
+  volcano = {
+    -- 美术模板索引：美术交付本场景模板后把索引换成该场景自己的（当前先复用现有模板；Rect / Collider 共用）
+    templates = {
+      Rect = 1073741852,
+      Collider = 1073741865,
+      SnowColumn = 100001,
+      SnowGradient = 106096,
+      RockArt = 1073741881,
+      RampArt = 1073741886,
+      CoinArt = 1073741889,
+      SignArt = 1073741893,
+      PenguinArt = 1073741999,
+      TreeArtA = 1073742005,
+      TreeArtB = 1073742007,
+      -- 木屋模板（基线新增）：美术建好「木屋」客户端控件模板后填索引
+      HouseArt = 1073742010,
+      RockFx1 = 1073742011,
+      RockFx2 = 1073742012,
+      RockFx3 = 1073742013,
+    },
+    terrain = {
+      colWidth = 8,
+      boardWidth = 36,
+      rimThickness = 150,
+      iceMaxDist = 130,
+      iceMaxGap = 0,
+      iceDepth = 3200,
+      iceMaxColumns = 48,
+      iceColor = 'FF5A1AFF',
+      snowColWidth = 8,
+      snowWidthOverlap = 1.31,
+      snowSink = 10,
+      snowDepth = 360,
+      snowColor = 'FFE0B0FF',
+      rimColor = 'FFE0B0FF',
+      protoWeights = { super_drop = 0.4, cruise = 0.12, crest_drop = 0.25, bowl = 0.15, shelf = 0.08 },
+      slopeScale = 1.08,
+      spawnBatch = 16,
+      entitySpawnBatch = 8,
+      viewSpawnBatch = 24,
+      fitColBatch = 16,
+      fitMinBatch = 10,
+      fitMaxBatch = 120,
+      fitBootBatch = 80,
+      fitLeadRatio = 0.5,
+      chunks = { 'TerrainChunk1', 'TerrainChunk2', 'TerrainChunk3', 'TerrainChunk4' },
+      iceChunks = { 'IceChunk1', 'IceChunk2', 'IceChunk3', 'IceChunk4' },
+      playerAnchorX = -0.25,
+      surfaceOffset = 0,
+      viewMarginLeft = 120,
+      viewMarginRight = 120,
+      runOriginX = nil,
+    },
+    pixel = {
+      char = 'CharVolcanoBaked',
+      rock = 'RockVolcanoBaked',
+      ramp = 'RampVolcanoBaked',
+      coin = 'CoinVolcanoBaked',
+    },
+  },
+  desert = {
+    -- 美术模板索引：美术交付本场景模板后把索引换成该场景自己的（当前先复用现有模板；Rect / Collider 共用）
+    templates = {
+      Rect = 1073741852,
+      Collider = 1073741865,
+      SnowColumn = 100001,
+      SnowGradient = 106096,
+      RockArt = 1073741881,
+      RampArt = 1073741886,
+      CoinArt = 1073741889,
+      SignArt = 1073741893,
+      PenguinArt = 1073741999,
+      TreeArtA = 1073742005,
+      TreeArtB = 1073742007,
+      -- 木屋模板（基线新增）：美术建好「木屋」客户端控件模板后填索引
+      HouseArt = 1073742010,
+      RockFx1 = 1073742011,
+      RockFx2 = 1073742012,
+      RockFx3 = 1073742013,
+    },
+    terrain = {
+      colWidth = 8,
+      boardWidth = 34,
+      rimThickness = 140,
+      iceMaxDist = 130,
+      iceMaxGap = 0,
+      iceDepth = 3200,
+      iceMaxColumns = 48,
+      iceColor = 'C89B5AFF',
+      snowColWidth = 8,
+      snowWidthOverlap = 1.31,
+      snowSink = 0,
+      snowDepth = 380,
+      snowColor = 'F3D79AFF',
+      rimColor = 'F3D79AFF',
+      protoWeights = { super_drop = 0.06, cruise = 0.42, crest_drop = 0.12, bowl = 0.18, shelf = 0.22 },
+      slopeScale = 0.92,
+      spawnBatch = 16,
+      entitySpawnBatch = 8,
+      viewSpawnBatch = 24,
+      fitColBatch = 16,
+      fitMinBatch = 10,
+      fitMaxBatch = 120,
+      fitBootBatch = 80,
+      fitLeadRatio = 0.5,
+      chunks = { 'TerrainChunk1', 'TerrainChunk2', 'TerrainChunk3', 'TerrainChunk4' },
+      iceChunks = { 'IceChunk1', 'IceChunk2', 'IceChunk3', 'IceChunk4' },
+      playerAnchorX = -0.25,
+      surfaceOffset = 0,
+      viewMarginLeft = 120,
+      viewMarginRight = 120,
+      runOriginX = nil,
+    },
+    pixel = {
+      char = 'CharDesertBaked',
+      rock = 'RockDesertBaked',
+      ramp = 'RampDesertBaked',
+      coin = 'CoinDesertBaked',
+    },
+  },
+  night_forest = {
+    -- 美术模板索引：美术交付本场景模板后把索引换成该场景自己的（当前先复用现有模板；Rect / Collider 共用）
+    templates = {
+      Rect = 1073741852,
+      Collider = 1073741865,
+      SnowColumn = 100001,
+      SnowGradient = 106096,
+      RockArt = 1073741881,
+      RampArt = 1073741886,
+      CoinArt = 1073741889,
+      SignArt = 1073741893,
+      PenguinArt = 1073741999,
+      TreeArtA = 1073742005,
+      TreeArtB = 1073742007,
+      -- 木屋模板（基线新增）：美术建好「木屋」客户端控件模板后填索引
+      HouseArt = 1073742010,
+      RockFx1 = 1073742011,
+      RockFx2 = 1073742012,
+      RockFx3 = 1073742013,
+    },
+    terrain = {
+      colWidth = 8,
+      boardWidth = 34,
+      rimThickness = 140,
+      iceMaxDist = 130,
+      iceMaxGap = 4,
+      iceDepth = 3200,
+      iceMaxColumns = 48,
+      iceColor = '27365AFF',
+      snowColWidth = 8,
+      snowWidthOverlap = 1.31,
+      snowSink = 4,
+      snowDepth = 420,
+      snowColor = 'B7F5D8FF',
+      rimColor = 'B7F5D8FF',
+      protoWeights = { super_drop = 0.1, cruise = 0.22, crest_drop = 0.18, bowl = 0.32, shelf = 0.18 },
+      slopeScale = 1,
+      spawnBatch = 16,
+      entitySpawnBatch = 8,
+      viewSpawnBatch = 24,
+      fitColBatch = 16,
+      fitMinBatch = 10,
+      fitMaxBatch = 120,
+      fitBootBatch = 80,
+      fitLeadRatio = 0.5,
+      chunks = { 'TerrainChunk1', 'TerrainChunk2', 'TerrainChunk3', 'TerrainChunk4' },
+      iceChunks = { 'IceChunk1', 'IceChunk2', 'IceChunk3', 'IceChunk4' },
+      playerAnchorX = -0.25,
+      surfaceOffset = 0,
+      viewMarginLeft = 120,
+      viewMarginRight = 120,
+      runOriginX = nil,
+    },
+    pixel = {
+      char = 'CharNightBaked',
+      rock = 'RockNightBaked',
+      ramp = 'RampNightBaked',
+      coin = 'CoinNightBaked',
+    },
+  },
 }
 
--- 兼容旧键名
+-- 旧字段别名：指向当前场景，原有调用点（WC.Templates / WC.Terrain）不用改
+M.Templates = M.Scenes[M.ActiveScene].templates
+M.Terrain = M.Scenes[M.ActiveScene].terrain
 M.RectTemplate = M.Templates.Rect
-
--- ===== 地形几何与分帧回填配置 =====
-M.Terrain = {
-  colWidth = 8, -- 列距（切向步进）：雪缘板沿地表每 8px 摆一块，与雪身同列宽同采样点 ⇒ 两曲线形状一致
-  -- ===== 雪板（一张不透明合并图，取代原来的 冰层列 + 雪身 + 雪缘 三层）=====
-  -- 图元内容（真机是美术做的雪板控件模板；占位图见 工具/snow-column-asset.mjs）：
-  --   从板顶边往下：前 ~80px 纯白，之后一路缓慢过渡到 #A2C6D2（约 440px）、#7397A9（约 1000px），
-  --   1000px 之后到图底保持纯色 —— 配色是从原游戏截图逐列取色、按屏宽归一后平均出来的。
-  -- 尺寸恒定：所有列共用同一块 boardWidth × rimThickness 的板（法向厚度不变），回填只写位置 y 与旋转角。
-  boardWidth = 34,    -- 板宽（切向）：8px 列距下实测 ≥34 才全视区零漏缝（工具/snow-band-fit.mjs --col 8）
-  rimThickness = 140, -- 雪缘层厚度（法向，px）：板从地表往下的法向厚度；竖直方向为 rimThickness÷cosθ（陡坡自动更厚）
-  -- ===== 冰层（底层）：竖直矩形（不旋转），右上角贴该处 h(x)；列宽按区间落差自适应 =====
-  -- 顶边藏在雪缘层白色覆盖里（不会从白板下面冒出来），向下一直拉到屏外。
-  iceMaxDist = 130,      -- 冰层顶边到雪面的最大竖直距离（px）：越大矩形越少，超过雪缘覆盖深度就会露冰
-  iceMaxGap = 0,         -- 允许露出量（px）：雪缘底边之下可以露出多少冰色的竖直深度；越大冰层矩形越少越宽
-  iceDepth = 3200,       -- 冰层向下拉长长度（px）：盖住最宽画布 + 58° 陡坡（≈1436/cos58° ≈ 2710）+ 余量
-  iceMaxColumns = 48,    -- 单块冰层矩形池上限（最陡坡下约 20 块）
-  iceColor = '84AAB7FF', -- 冰层颜色（rrggbbaa）
-  -- ===== 雪身层（顶层）：竖直渐变补丁，盖在雪缘之上，做白色→冰色的过渡 =====
-  -- 板永远竖直向下（不旋转）：半透明渐变若沿切线倾斜，凹坑张开漏竖缝、凸坑重叠叠色。
-  -- 顶边贴雪缘真实底边，底边按总法向厚度（雪缘 + 下沉 + 雪身）求地表真实等距曲线，
-  -- 使平坡、陡坡、凸包与凹弯中垂直于雪面的渐变带厚度处处严格相等。
-  snowColWidth = 8,       -- 雪身列宽（水平步进 px）：与雪缘 colWidth 同值同采样，每块 200 列
-  snowWidthOverlap = 1.31, -- 雪身宽度 = 列宽 + 这个数（px）；贴图左右各 1px 透明，靠越界互相压住
-  snowSink = 0,           -- 雪身渐变起点相对雪缘底边再往下多少 px（竖直）
-  snowDepth = 400,        -- 雪身渐变厚度（px，垂直于雪面的真实法向厚度）
-  snowColor = 'FFFFFFFF', -- 雪身渐变图乘色
-  spawnBatch = 16,        -- 建列池每帧批量（4 块并行）
-  entitySpawnBatch = 8,   -- 建实体池每帧批量
-  viewSpawnBatch = 24,    -- 建实体像素槽位每帧批量（每个实体池位 = 若干矩形子控件）
-  fitColBatch = 16,       -- 默认每帧回填列数兜底（16 列 = 64px 宽；仅主控未就绪时用）
-  fitMinBatch = 10,       -- 最低每帧回填列数（平时就是它，10 列 = 40px 宽，单帧几乎无毛刺）
-  fitMaxBatch = 120,      -- 最高每帧回填列数（余量不足 / 已进屏时的追赶档上限）
-  fitBootBatch = 80,      -- 启动期冻结状态首填批量（冻结期玩家看不到毛刺，尽快就绪）
-  fitLeadRatio = 0.5,     -- 目标提前量：屏幕右缘进入本块前（或本块露出过半前）即已完成大半，留出 0.5 块安全余量
-  chunks = { 'TerrainChunk1', 'TerrainChunk2', 'TerrainChunk3', 'TerrainChunk4' },
-  -- 每块地形一个冰层专用容器（与 chunks 一一对应，不挂脚本，排在 TerrainChunk 之后 = 画在块下面）：
-  -- 跨块覆盖顺序由编辑器里容器的固定先后决定；块内层级（雪缘/实体）仍由全局渲染顺序表定建池先后。
-  iceChunks = { 'IceChunk1', 'IceChunk2', 'IceChunk3', 'IceChunk4' },
-  playerAnchorX = -0.25, -- 玩家在画布水平锚点（左偏 25%，右侧留 75% 前瞻视野）
-  surfaceOffset = 0,     -- 玩家脚下地表相对画布中心的垂直偏移
-  -- 视野判定的左右额外余量（世界 px）：算出的可视边界再往外扩这么多，块才判"出屏"。
-  -- 左边管回绕：拉远镜头时可视左缘一帧最多左移约 16px（卡顿一帧 50ms 时约 48px），
-  -- 余量必须大于这个数，否则最左那块会被判晚了、左边缘闪一帧空白。现取 120 = 2.5 倍余量。
-  -- 右边管前瞻：让块和野生坐骑在进屏前就准备好，别等露头才补。
-  viewMarginLeft = 120,
-  viewMarginRight = 120,
-  -- 跑图起点世界 x（= 画布宽 × playerAnchorX）：里程缓坡窗口与里程路牌共用这一个原点。
-  -- 每个会查地形的脚本都要在 OnInit 里调 M.SetRunOrigin 设一次（各脚本是独立沙箱，各有一份模块）。
-  -- 没设就查地形 = 当场 nil 错，不静默兜底。
-  runOriginX = nil,
-}
 
 -- ===== 镜头随离地高度缩放与上移（作用在 FrontRoot 容器自身）=====
 M.Camera = {
@@ -141,7 +340,7 @@ M.Mounts = {
     bit = 8, -- 位掩码 1<<3
     level = 4,
     name = '企鹅',
-    action = 'char_penguin', -- 骑乘时播的动作名（对应 CharAnim.lua 的 actions 键）
+    action = 'char_penguin', -- 骑乘时播的动作名（对应当前场景角色数据 CharSnowBaked.lua 的 actions 键）
     rideAccelX = 180,        -- 角色骑乘企鹅时提供的额外固有前进加速度（px/s²）
     rideMaxSpeedX = 780,     -- 角色骑乘企鹅时的超速回落阈值（px/s）：超过它才按回落速率下降，不是硬上限
     accelX = 180,            -- 兼容旧键名（等同 rideAccelX）
@@ -155,7 +354,7 @@ M.Mounts = {
 
 -- 角色基础外观与碰撞箱尺寸
 M.Character = {
-  action = 'char', -- 常态动作名（对应 CharAnim.lua 的 actions 键）
+  action = 'char', -- 常态动作名（对应当前场景角色数据 CharSnowBaked.lua 的 actions 键）
   boxW = 72,
   boxH = 56,
 }
@@ -463,9 +662,25 @@ local PROTOS = {
   } },
 }
 
-local W_ALL = 0
-for n = 1, #PROTOS do
-  W_ALL = W_ALL + PROTOS[n][4]
+-- 按当前场景取原型权重（场景表 terrain.protoWeights 五个键必须齐全；无兜底默认）
+local protoWeightsCache, protoWeightSum = nil, nil
+local function activeProtoWeights()
+  if protoWeightsCache ~= nil then return protoWeightsCache, protoWeightSum end
+  local w = M.Terrain.protoWeights
+  if type(w) ~= 'table' then error('[WorldConfig] 当前场景缺少 terrain.protoWeights') end
+  local out, sum = {}, 0
+  for n = 1, #PROTOS do
+    local name = PROTOS[n][1]
+    local v = w[name]
+    if type(v) ~= 'number' or v < 0 then
+      error(string.format('[WorldConfig] 当前场景 terrain.protoWeights.%s 缺失或非法', name))
+    end
+    out[n] = v
+    sum = sum + v
+  end
+  if sum <= 0 then error('[WorldConfig] 当前场景 terrain.protoWeights 总和必须大于 0') end
+  protoWeightsCache, protoWeightSum = out, sum
+  return out, sum
 end
 
 -- 滑动窗口环形缓存：固定容量覆盖约 40,000px（> 25 屏），超长局内存恒定不膨胀
@@ -649,10 +864,10 @@ function M.HouseXsNear(a, b, originX)
 end
 
 local function pickProto(r, prevName)
-  local wSum = W_ALL
+  local weights, wSum = activeProtoWeights()
   for n = 1, #PROTOS do
     if PROTOS[n][1] == prevName then
-      wSum = wSum - PROTOS[n][4]
+      wSum = wSum - weights[n]
       break
     end
   end
@@ -662,7 +877,7 @@ local function pickProto(r, prevName)
     local p = PROTOS[n]
     if p[1] ~= prevName then
       last = p
-      acc = acc + p[4] / wSum
+      acc = acc + weights[n] / wSum
       if r < acc then return p end
     end
   end
@@ -687,13 +902,17 @@ local function ensureSeg(x)
     local prevSeg = segTail >= segHead and getSeg(segTail) or nil
     local prevDeg = prevSeg and prevSeg.ds[#prevSeg.ds] or 0
     local proto = pickProto(M.Hash(i, 1), prevSeg and prevSeg.k or '')
+    local slopeScale = M.Terrain.slopeScale
+    if type(slopeScale) ~= 'number' or slopeScale <= 0 then
+      error('[WorldConfig] 当前场景 terrain.slopeScale 缺失或非法')
+    end
     local L = proto[2] + M.Hash(i, 2) * (proto[3] - proto[2])
     local pts = proto[5]
     local ts = { 0 }
     local ds = { prevDeg }
     for m = 1, #pts do
       ts[m + 1] = pts[m][1]
-      ds[m + 1] = pts[m][2] + M.Hash(i, 10 + m) * (pts[m][3] - pts[m][2])
+      ds[m + 1] = (pts[m][2] + M.Hash(i, 10 + m) * (pts[m][3] - pts[m][2])) * slopeScale
     end
     segTail = i
     segRing[((i - 1) % SEG_CAP) + 1] = { x0 = segEndX, L = L, k = proto[1], ts = ts, ds = ds }

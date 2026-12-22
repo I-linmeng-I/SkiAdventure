@@ -118,16 +118,44 @@ function containerNode(
   })
 }
 
-// ===== 脚本清单（guid 号段：节点 1073741900-1918（1917 = Mgr_Coin、1918 = Mgr_Sign），脚本 1073741904-1907 + 1073741920-1933）=====
+// ===== 脚本清单（guid 号段：节点 1073741900-1918；脚本 1073741904-1907 / 1073741920-1934 / 1073742301-2333）=====
 const SCRIPTS = [
-  { guid: 1073741920, path: 'WorldConfig.lua', controlId: '' }, // 纯配置模块：不挂控件，只供 require
-  { guid: 1073741928, path: 'CharAnim.lua', controlId: '' }, // 动画数据模块：只供 PixelPlayer require
+  { guid: 1073741920, path: 'WorldConfig.lua', controlId: '' }, // 纯配置模块（场景表 + 地形常量 + 实体表）：只供 require
   { guid: 1073741941, path: 'PixelView.lua', controlId: '' }, // 序列帧播放器模块（像素帧 / 控件帧共用）：角色 / 坐骑 / 实体 / 特效共用
+  { guid: 1073742301, path: 'PixelDefs.lua', controlId: '' }, // 像素帧数据入口：按当前场景 pixel 表加载各变体产物
   { guid: 1073741946, path: 'CtlBake.lua', controlId: '' }, // 控件帧「阅后即焚」烘焙模块：开局读控件模板
-  { guid: 1073741942, path: 'AnimBaked.lua', controlId: '' }, // 烘焙产物（由 anim:bake 生成）：运行时只读它
-  { guid: 1073741943, path: 'RockAnim.lua', controlId: '' }, // 石头外观原始数据（烘焙输入）
-  { guid: 1073741944, path: 'RampAnim.lua', controlId: '' }, // 跳台外观原始数据（烘焙输入）
-  { guid: 1073741932, path: 'CoinAnim.lua', controlId: '' }, // 金币外观原始数据（烘焙输入）
+  { guid: 1073742302, path: 'CharSnowAnim.lua', controlId: '' }, // 雪地角色原始拟合数据（烘焙输入）
+  { guid: 1073742303, path: 'RockSnowAnim.lua', controlId: '' }, // 雪地石头原始拟合数据（烘焙输入）
+  { guid: 1073742304, path: 'RampSnowAnim.lua', controlId: '' }, // 雪地跳台原始拟合数据（烘焙输入）
+  { guid: 1073742305, path: 'CoinSnowAnim.lua', controlId: '' }, // 雪地金币原始拟合数据（烘焙输入）
+  { guid: 1073742306, path: 'CharSnowBaked.lua', controlId: '' }, // 雪地角色烘焙产物（由 anim:bake 生成）
+  { guid: 1073742307, path: 'RockSnowBaked.lua', controlId: '' }, // 雪地石头烘焙产物
+  { guid: 1073742308, path: 'RampSnowBaked.lua', controlId: '' }, // 雪地跳台烘焙产物
+  { guid: 1073742309, path: 'CoinSnowBaked.lua', controlId: '' }, // 雪地金币烘焙产物
+  { guid: 1073742310, path: 'CharVolcanoAnim.lua', controlId: '' }, // 火山熔岩角色原始拟合数据（烘焙输入）
+  { guid: 1073742311, path: 'RockVolcanoAnim.lua', controlId: '' }, // 火山熔岩石头原始拟合数据（烘焙输入）
+  { guid: 1073742312, path: 'RampVolcanoAnim.lua', controlId: '' }, // 火山熔岩跳台原始拟合数据（烘焙输入）
+  { guid: 1073742313, path: 'CoinVolcanoAnim.lua', controlId: '' }, // 火山熔岩金币原始拟合数据（烘焙输入）
+  { guid: 1073742314, path: 'CharVolcanoBaked.lua', controlId: '' }, // 火山熔岩角色烘焙产物
+  { guid: 1073742315, path: 'RockVolcanoBaked.lua', controlId: '' }, // 火山熔岩石头烘焙产物
+  { guid: 1073742316, path: 'RampVolcanoBaked.lua', controlId: '' }, // 火山熔岩跳台烘焙产物
+  { guid: 1073742317, path: 'CoinVolcanoBaked.lua', controlId: '' }, // 火山熔岩金币烘焙产物
+  { guid: 1073742318, path: 'CharDesertAnim.lua', controlId: '' }, // 沙漠遗迹角色原始拟合数据（烘焙输入）
+  { guid: 1073742319, path: 'RockDesertAnim.lua', controlId: '' }, // 沙漠遗迹石头原始拟合数据（烘焙输入）
+  { guid: 1073742320, path: 'RampDesertAnim.lua', controlId: '' }, // 沙漠遗迹跳台原始拟合数据（烘焙输入）
+  { guid: 1073742321, path: 'CoinDesertAnim.lua', controlId: '' }, // 沙漠遗迹金币原始拟合数据（烘焙输入）
+  { guid: 1073742322, path: 'CharDesertBaked.lua', controlId: '' }, // 沙漠遗迹角色烘焙产物
+  { guid: 1073742323, path: 'RockDesertBaked.lua', controlId: '' }, // 沙漠遗迹石头烘焙产物
+  { guid: 1073742324, path: 'RampDesertBaked.lua', controlId: '' }, // 沙漠遗迹跳台烘焙产物
+  { guid: 1073742325, path: 'CoinDesertBaked.lua', controlId: '' }, // 沙漠遗迹金币烘焙产物
+  { guid: 1073742326, path: 'CharNightAnim.lua', controlId: '' }, // 幽夜森林角色原始拟合数据（烘焙输入）
+  { guid: 1073742327, path: 'RockNightAnim.lua', controlId: '' }, // 幽夜森林石头原始拟合数据（烘焙输入）
+  { guid: 1073742328, path: 'RampNightAnim.lua', controlId: '' }, // 幽夜森林跳台原始拟合数据（烘焙输入）
+  { guid: 1073742329, path: 'CoinNightAnim.lua', controlId: '' }, // 幽夜森林金币原始拟合数据（烘焙输入）
+  { guid: 1073742330, path: 'CharNightBaked.lua', controlId: '' }, // 幽夜森林角色烘焙产物
+  { guid: 1073742331, path: 'RockNightBaked.lua', controlId: '' }, // 幽夜森林石头烘焙产物
+  { guid: 1073742332, path: 'RampNightBaked.lua', controlId: '' }, // 幽夜森林跳台烘焙产物
+  { guid: 1073742333, path: 'CoinNightBaked.lua', controlId: '' }, // 幽夜森林金币烘焙产物
   { guid: 1073741929, path: 'FrontLayer/PixelPlayer.lua', controlId: 'n20' },
   { guid: 1073741904, path: 'FrontLayer/FrontRoot.lua', controlId: 'n12' },
   { guid: 1073741905, path: 'FrontLayer/TerrainChunk.lua', controlId: 'n13' },
@@ -293,41 +321,58 @@ const signArtTemplate = makeNode({
   giaInfoIndex: 13,
   layout: center(150, 64),
   children: [
-    // 同级列表里先出现的画在上面 ⇒ 文字控件必须排在牌面之前，否则被牌面盖住
+    // 美术实际结构是根 → 容器 → 图片/文字；这里也套一层容器，验证递归收集与文本递归查找
     makeNode({
-      id: 'n37',
-      kind: 'textbox',
-      name: 'Mileage',
-      guid: 1073741873,
-      giaInfoIndex: 17,
-      layout: center(144, 56),
+      id: 'signInner',
+      kind: 'container',
+      name: '路牌内容',
+      guid: 1073742014,
+      giaInfoIndex: 60,
+      layout: center(150, 64),
+      children: [
+        // 同级列表里先出现的画在上面 ⇒ 文字控件必须排在牌面之前，否则被牌面盖住
+        makeNode({
+          id: 'n37',
+          kind: 'textbox',
+          name: 'Mileage',
+          guid: 1073741873,
+          giaInfoIndex: 17,
+          layout: center(144, 56),
+          fields: {
+            fontSize: 34,
+            adaptiveFontSize: true,
+            minimumFontSize: 12,
+            fontColor: 0xfff2e6d8,
+            bgColor: 0x00000000,
+            enableOutline: true,
+            outlineColor: 0xff000000,
+            horizontalAlignment: 'Middle',
+            verticalAlignment: 'Middle',
+            text: '100m'
+          }
+        }),
+        imageRectNode('n34', '牌面', 1073741870, 14, { w: 150, h: 64, color: 0xff3a2519 }),
+        imageRectNode('n35', '立柱左', 1073741871, 15, {
+          w: 10,
+          h: 248,
+          x: -60,
+          y: -156,
+          color: 0xff5a3d24
+        }),
+        imageRectNode('n36', '立柱右', 1073741872, 16, {
+          w: 10,
+          h: 248,
+          x: 60,
+          y: -156,
+          color: 0xff5a3d24
+        })
+      ],
       fields: {
-        fontSize: 34,
-        adaptiveFontSize: true, // 里程位数会一路涨（19000m…），宽度不够时自动缩小字号，保证数字始终画得出来
-        minimumFontSize: 12,
-        fontColor: 0xfff2e6d8,
-        bgColor: 0x00000000,
-        enableOutline: true,
-        outlineColor: 0xff000000,
-        horizontalAlignment: 'Middle',
-        verticalAlignment: 'Middle',
-        text: '100m'
+        isolateNavigation: false,
+        disableKeyEventPassthrough: false,
+        disableCursorEventPassthrough: false,
+        showCursor: false
       }
-    }),
-    imageRectNode('n34', '牌面', 1073741870, 14, { w: 150, h: 64, color: 0xff3a2519 }),
-    imageRectNode('n35', '立柱左', 1073741871, 15, {
-      w: 10,
-      h: 248,
-      x: -60,
-      y: -156,
-      color: 0xff5a3d24
-    }),
-    imageRectNode('n36', '立柱右', 1073741872, 16, {
-      w: 10,
-      h: 248,
-      x: 60,
-      y: -156,
-      color: 0xff5a3d24
     })
   ],
   fields: {
@@ -508,7 +553,7 @@ const houseArtTemplate = makeNode({
 })
 // ===== 石头破碎：控件帧序列的测试模板（3 帧，每帧同一组同名图片控件）=====
 // 真实美术按帧在编辑器里摆；这里给模拟器一组占位，用来验证「开局读控件 → 换帧只改变换」。
-// 名字必须跨帧一一对应（CtlBake 按名字对齐），图片、层级、pivot 都取第 1 帧。
+// 模拟美术结构：根 → 容器 → 图片；图片全部同名，按读取顺序对齐（不再依赖控件名）。
 const ROCKFX_TEMPLATES = [1073742011, 1073742012, 1073742013]
 const ROCKFX_FRAMES = [
   [
@@ -538,44 +583,61 @@ const rockFxTemplates = ROCKFX_TEMPLATES.map((guid, fi) =>
     guid,
     giaInfoIndex: 31 + fi,
     layout: center(96, 52),
-    children: ROCKFX_FRAMES[fi].map((part, pi) =>
+    children: [
+      // 模拟美术结构：根 → 容器 → 图片；图片故意全部同名（按读取顺序当槽位，不靠名字对齐）
       makeNode({
-        id: 'rfx' + (fi + 1) + '_' + (pi + 1),
-        kind: 'image',
-        name: part.name,
-        guid: 1073742100 + fi * 10 + pi,
-        giaInfoIndex: 34 + fi * 10 + pi,
-        layout: {
-          anchorMin: [0.5, 0.5],
-          anchorMax: [0.5, 0.5],
-          size: [part.w, part.h],
-          offset: [part.x, part.y],
-          pivot: [0.5, 0.5],
-          rotationZ: part.r
-        },
+        id: 'rfx' + (fi + 1) + '_c',
+        kind: 'container',
+        name: '碎块容器',
+        guid: 1073742220 + fi,
+        giaInfoIndex: 61 + fi,
+        layout: center(96, 52),
+        children: ROCKFX_FRAMES[fi].map((part, pi) =>
+          makeNode({
+            id: 'rfx' + (fi + 1) + '_' + (pi + 1),
+            kind: 'image',
+            name: '图片',
+            guid: 1073742100 + fi * 10 + pi,
+            giaInfoIndex: 34 + fi * 10 + pi,
+            layout: {
+              anchorMin: [0.5, 0.5],
+              anchorMax: [0.5, 0.5],
+              size: [part.w, part.h],
+              offset: [part.x, part.y],
+              pivot: [0.5, 0.5],
+              rotationZ: part.r
+            },
+            fields: {
+              imageSource: 'StaticReference',
+              imageType: null,
+              imageId: 100001,
+              imageColor: 0xff78808a,
+              enableMask: false,
+              enableSoftEdge: false,
+              softEdgeMode: 'Percentage',
+              softEdgeWidthX: 8,
+              softEdgeWidthY: 8,
+              horizontalSoftRange: 85,
+              verticalSoftRange: 85,
+              enableFill: false,
+              fillType: 'Horizontal',
+              fillHorizontalType: 'Left',
+              fillVerticalType: 'Bottom',
+              fillRadial90Type: 'BottomLeft',
+              fillRadialType: 'Bottom',
+              fillAmount: 1,
+              reverseMaskArea: false
+            }
+          })
+        ),
         fields: {
-          imageSource: 'StaticReference',
-          imageType: null,
-          imageId: 100001,
-          imageColor: 0xff78808a,
-          enableMask: false,
-          enableSoftEdge: false,
-          softEdgeMode: 'Percentage',
-          softEdgeWidthX: 8,
-          softEdgeWidthY: 8,
-          horizontalSoftRange: 85,
-          verticalSoftRange: 85,
-          enableFill: false,
-          fillType: 'Horizontal',
-          fillHorizontalType: 'Left',
-          fillVerticalType: 'Bottom',
-          fillRadial90Type: 'BottomLeft',
-          fillRadialType: 'Bottom',
-          fillAmount: 1,
-          reverseMaskArea: false
+          isolateNavigation: false,
+          disableKeyEventPassthrough: false,
+          disableCursorEventPassthrough: false,
+          showCursor: false
         }
       })
-    ),
+    ],
     fields: {
       isolateNavigation: false,
       disableKeyEventPassthrough: false,

@@ -8,7 +8,7 @@
 
 local W = require('WorldConfig')
 local PixelView = require('PixelView')
-local APPB = require('AnimBaked')
+local PixelDefs = require('PixelDefs')
 
 local T = W.Terrain
 local P = W.Physics
@@ -27,14 +27,26 @@ local function parseColor(hex)
     tonumber(string.sub(hex, 5, 6), 16), tonumber(string.sub(hex, 7, 8), 16))
 end
 
+-- 按路径或控件名查找模板里的文本控件：先按相对根的路径找，找不到再在整棵模板子树里递归按名找
+-- （模板可以根下直接挂控件，也可以根→容器→控件；找不到返回 nil，由调用方报错）
+local function findTextControl(node, path)
+  local direct = node:FindChild(path)
+  if direct ~= nil then return direct end
+  local kids = node:GetChildren()
+  for i = 1, #kids do
+    local hit = findTextControl(kids[i], path)
+    if hit ~= nil then return hit end
+  end
+  return nil
+end
+
 local BOARD_W = T.boardWidth         -- 板宽（切向）：所有列完全相同
 local RIM_THICKNESS = T.rimThickness -- 雪缘层厚度（法向）：所有列完全相同
 local ICE_DEPTH = T.iceDepth         -- 冰层向下拉长长度（竖直）：所有矩形相同
 local ICE_MAX_DIST = T.iceMaxDist    -- 冰层顶边到雪面的最大竖直距离
 local ICE_MAX_GAP = T.iceMaxGap      -- 允许在雪缘底边之下露出的冰色深度（px）
--- 雪缘层颜色：纯白。
--- 注意这是乘色：最终颜色 = 图 × 该色，所以图本身必须是白色/中性色才能得到准确颜色。
-local RIM_COLOR = Color.FromRGBA(0xFF, 0xFF, 0xFF, 255)
+-- 雪缘层颜色：来自当前场景 terrain.rimColor（乘色：最终颜色 = 图 × 该色，图本身须为中性白）
+local RIM_COLOR = parseColor(T.rimColor)
 local ICE_COLOR = parseColor(T.iceColor)
 local SNOW_COL_W = T.snowColWidth             -- 雪身列宽（水平步进）
 local SNOW_WIDTH_OVERLAP = T.snowWidthOverlap -- 雪身宽度 = 列宽 + 这个数（px）
@@ -365,7 +377,7 @@ local function spawnEntities()
       if j.kind == 'v' then
         -- 视觉 = 透明容器 + 该外观的像素槽位（与角色容器同构）
         pool.visual[j.slot] = c
-        local view = PixelView.new(c, APPB[src.anim], 0, -pool.h * 0.5)
+        local view = PixelView.new(c, PixelDefs.get(src.anim), 0, -pool.h * 0.5)
         pool.views[j.slot] = view
         viewJobs[#viewJobs + 1] = view
       else
@@ -427,8 +439,12 @@ local function placeEntity(p, slot, item)
   ctrl.anchoredPositionY = localY
   ctrl.localRotationZ = rotDeg
   ctrl:SetVisible(true)
-  -- 模板里若有文字控件（路牌的里程数字），显形时按本项数据写一次
-  if p.textPath ~= nil then ctrl:FindChild(p.textPath).text = item.text end
+  -- 文本控件（如路牌的里程数字）：按路径或递归按名查找，找不到直接报错
+  if p.textPath ~= nil then
+    local txt = findTextControl(ctrl, p.textPath)
+    if txt == nil then error(string.format('[CHUNK] 模板里找不到文本控件 %s', tostring(p.textPath))) end
+    txt.text = item.text
+  end
 
   if coll ~= nil then
     coll.sizeDeltaX = halfW * 2
