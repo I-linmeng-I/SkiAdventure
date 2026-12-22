@@ -940,7 +940,8 @@ local function startNextLayer()
     c.fit:Invoke('OnAllPoolsReady')
   end
   -- 建池完成只通知 UI 根；冻结开关由 UI 服务表统一写，游戏侧不再自己解冻。
-  local ui = WC.GetScript(script.object.parent, 'UIRoot')
+  local uiCtl = script.object.parent and script.object.parent:GetChild('UIRoot') or nil
+  local ui = uiCtl ~= nil and WC.GetScript(uiCtl, 'UIRoot') or nil
   if ui ~= nil then ui:Invoke('ReportPoolReady', 'world', 0) end
   print('[FRONT] 渲染顺序表全部建池完成，等待 UI 门闩')
 end
@@ -1037,6 +1038,8 @@ end
 
 function OnInit()
   script:EnableUpdate(true)
+  -- 开局就换一次局种子：开局这一局的实体摆放也要随机（不换就是固定的 RunSeed=0）。
+  WC.NextRunSeed()
   chunkW = game.GetUICanvasSize()
   -- 里程缓坡窗口以跑图起点为原点，必须和路牌用同一个值（本脚本是独立沙箱，各设各的）
   WC.SetRunOrigin(chunkW * T.playerAnchorX)
@@ -1178,15 +1181,18 @@ end
 
 -- 查（批量）：一次问一批品种，回一张"品种标识 → 还能再出现几份"的表。
 -- 每次都新建一张表返回（绝不把内部表直接递出去），这样"模拟器值拷贝 / 真机传引用"两种语义下行为一致。
+-- 按 registry 遍历（实体管理器登记表，每个品种都在）：entityCount 只含记过账的、一局重置会清空，
+-- entityCap 里 globalMax 为 nil 的品种又存不进表（Lua 的 nil 值等于键不存在），两者都会漏品种。
 function QueryQuotas()
   local out = {}
-  for k, v in pairs(entityCount) do
-    local cap = entityCap[k]
+  for i = 1, #registry do
+    local id = registry[i].id
+    local cap = registry[i].config.globalMax
     if cap == nil then
-      out[k] = 1e9
+      out[id] = 1e9
     else
-      local left = cap - v
-      out[k] = left > 0 and left or 0
+      local left = cap - (entityCount[id] or 0)
+      out[id] = left > 0 and left or 0
     end
   end
   return out
@@ -1350,6 +1356,8 @@ end
 
 -- 统一可传参初始化 / 重置一局状态（后续供全局游戏初始化与重开流程直接调用）
 function ResetRunState(params)
+  -- 换局种子：树 / 石头 / 房子 / 跳台 / 金币的摆放每局都要不一样（地形高度不受影响）。
+  WC.NextRunSeed()
   WC.ResetTerrainCache()
   local p = params or {}
   scroll = p.startScroll or 0

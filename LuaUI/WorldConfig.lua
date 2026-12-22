@@ -661,9 +661,6 @@ M.Debug = {
   countLogInterval = 2, -- 计数快照日志间隔（秒）
 }
 
--- 预期建池报齐数量（4 个地形块 + 1 个角色本体）
-M.ReadyTargetCount = 5
-
 -- ===== 地形高度函数 h(x)：随机参数化样条原型段库 + Catmull-Rom 插值 =====
 local STEP = 40
 -- 缓坡窗口「只封顶不抬坡」的软过渡带（度）：坡度在目标值以上这么宽的区间内逐渐受封顶影响，
@@ -755,6 +752,28 @@ function M.Hash(x, salt)
   return frac(math.sin(x * 12.9898 + (salt or 1) * 78.233) * 43758.5453)
 end
 
+-- ===== 每局变化的实体摆放 =====
+-- 地形高度必须每局一致（物理与碰撞都依赖它），所以 M.Hash 保持纯函数、不带随机性。
+-- 实体摆放（树 / 石头 / 房子 / 跳台 / 金币…）要每局不同 ⇒ 用「局种子」混进 salt 里。
+-- 局种子由环境容器在 ResetRunState 时换一次，开局第一次也先换一次。
+M.RunSeed = 0
+
+-- 换一个局种子：每开一局调一次。只用时间不够（同一时刻重开会一样），
+-- 所以叠加一个自增计数，保证每次都不同。
+-- 换种子必须同时清地形缓存：段落的原型选择吃局种子，旧缓存是按旧种子算的。
+local seedCounter = 0
+function M.NextRunSeed()
+  seedCounter = seedCounter + 1
+  M.RunSeed = seedCounter * 1000 + math.floor((os.clock() % 1) * 1000)
+  resetTerrainCache()
+  return M.RunSeed
+end
+
+-- 带局种子的哈希：只给「每局应当不同的实体摆放」用，地形高度仍用 M.Hash。
+function M.RunHash(x, salt)
+  return M.Hash(x, (salt or 1) + M.RunSeed * 0.0173)
+end
+
 -- 陡坡过滤：整块板面按 20px 采样取最大下坡角，超过 Ramp.maxSlopeDeg 的候选直接不产出
 -- （板面在世界里的上扬角 = tiltUpDeg - 坡角，再陡就变成下坡板）。石头避让因此自动跟随，不用另写一套。
 local function rampSlopeOk(x, halfW, maxSlopeDeg)
@@ -770,10 +789,11 @@ end
 local function rampSlotsRaw(x0, x1)
   local E = M.Entities.Ramp
   local out = {}
-  if M.Hash(x0, E.seed + 5) > E.spawnChance then return out end
-  local count = 1 + math.floor(M.Hash(x0, E.seed + 6) * E.maxPerChunk)
+  -- 跳台是实体摆放：每局要不一样，所以用带局种子的 RunHash（地形高度仍用 M.Hash）。
+  if M.RunHash(x0, E.seed + 5) > E.spawnChance then return out end
+  local count = 1 + math.floor(M.RunHash(x0, E.seed + 6) * E.maxPerChunk)
   local halfW = E.width * 0.5
-  local x = math.max(x0, E.safeX) + halfW + M.Hash(x0, E.seed + 1) * E.minSpacing * 0.5
+  local x = math.max(x0, E.safeX) + halfW + M.RunHash(x0, E.seed + 1) * E.minSpacing * 0.5
   for _ = 1, count do
     if x > x1 - halfW then break end
     if rampSlopeOk(x, halfW, E.maxSlopeDeg) then out[#out + 1] = x end
@@ -836,7 +856,7 @@ end
 -- 而块的「已决定表」看不到邻块 —— 邻块按同一函数算出同一个位置即可（与 RampSlots 同一套思路）。
 local function houseSlotRaw(x0, x1, originX)
   local E = M.Entities.House
-  if M.Hash(x0, E.seed + 5) > E.spawnChance then return nil end -- 这一段地形不出房子（本来就很稀有）
+  if M.RunHash(x0, E.seed + 5) > E.spawnChance then return nil end -- 这一段地形不出房子（本来就很稀有）；房子是实体摆放，每局要不同
 
   local halfW = E.width * 0.5
   local lo = math.max(x0, E.safeX) + halfW
@@ -901,7 +921,28 @@ function M.HouseXsNear(a, b, originX)
   return out
 end
 
-local function pickProto(r, prevName)
+-- 开头缓坡段：起点往里 300 米内强制用缓原型（存档与测试都依赖这一条）。
+-- PROTOS 里最缓的是 shelf（5~11° 全程，末段才抬到 16~22°）。
+local FIRST_SEG_PROTO = 'shelf'
+local FIRST_FLAT_METERS = 300
+
+local function protoByName(name)
+  for n = 1, #PROTOS do
+    if PROTOS[n][1] == name then return PROTOS[n] end
+  end
+  error('[WorldConfig] 原型名不存在: ' .. tostring(name))
+end
+
+-- 段起点 segX 是否落在「起点往里 N 米」的开头区内（按坐标判断：段长随机，按段数算不准）
+local function inFirstFlatZone(segX)
+  local origin = M.Terrain.runOriginX
+  if origin == nil then return false end
+  return segX < origin + FIRST_FLAT_METERS * M.Distance.pxPerMeter
+end
+
+local function pickProto(r, prevName, firstFlat)
+  -- 开头区强制用缓原型：不受局种子影响，保证每局开头 300 米都是缓坡。
+  if firstFlat then return protoByName(FIRST_SEG_PROTO) end
   local weights, wSum = activeProtoWeights()
   for n = 1, #PROTOS do
     if PROTOS[n][1] == prevName then
@@ -939,7 +980,9 @@ local function ensureSeg(x)
     local i = segIdx
     local prevSeg = segTail >= segHead and getSeg(segTail) or nil
     local prevDeg = prevSeg and prevSeg.ds[#prevSeg.ds] or 0
-    local proto = pickProto(M.Hash(i, 1), prevSeg and prevSeg.k or '')
+    -- 原型选择用带局种子的 RunHash：每局段落顺序不同（地形要每局随机）。
+    -- 开头 300 米内强制缓原型，由 pickProto 内部处理（不受局种子影响）。
+    local proto = pickProto(M.RunHash(i, 1), prevSeg and prevSeg.k or '', inFirstFlatZone(segEndX))
     local slopeScale = M.Terrain.slopeScale
     if type(slopeScale) ~= 'number' or slopeScale <= 0 then
       error('[WorldConfig] 当前场景 terrain.slopeScale 缺失或非法')

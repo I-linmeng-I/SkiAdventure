@@ -28,7 +28,8 @@ function M.apply(screenRuntime, screenObject, state)
         local entry = state[i]
         local ctl = getControl(screenRuntime, screenObject, entry.button)
         local enabled = entry.enabled ~= false
-        ctl.interactable = enabled
+        -- 按钮是 CursorEventArea 控件：没有 interactable 字段，只有 raycastTarget。
+        ctl.raycastTarget = enabled
         if enabled then
             local listener = function()
                 if screenRuntime.dispatchClick ~= nil then

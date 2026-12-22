@@ -55,7 +55,7 @@ end
 local function produceFor(x0, x1, quota, isA)
     if quota <= 0 then return {} end
 
-    local count = E.countMin + math.floor(W.Hash(x0, E.seed) * (E.countMax - E.countMin + 1))
+    local count = E.countMin + math.floor(W.RunHash(x0, E.seed) * (E.countMax - E.countMin + 1))
     if count > quota then count = quota end
 
     local chunkW = x1 - x0
@@ -68,7 +68,7 @@ local function produceFor(x0, x1, quota, isA)
         -- 每条竖带里用哈希取一点；陡坡就在同一带内换哈希重抽，抽不到就空着
         local x = nil
         for attempt = 1, 8 do
-            local h = W.Hash(x0 + i * 7919 + attempt * 104729, E.seed)
+            local h = W.RunHash(x0 + i * 7919 + attempt * 104729, E.seed)
             local cx = left + h * (right - left)
             if slopeOk(cx) then
                 x = cx
@@ -78,13 +78,13 @@ local function produceFor(x0, x1, quota, isA)
 
         if x ~= nil then
             valid = valid + 1
-            local routeA = W.Hash(x, E.seed + 101) < 0.5
+            local routeA = W.RunHash(x, E.seed + 101) < 0.5
             if routeA == isA then
                 -- 相邻有效候选点交替上浮 / 下沉；基准埋深 > 浮动幅度 ⇒ 最高的一棵也不露根
-                local delta = W.Hash(x0 + valid * 7919, E.seed + 202) * E.floatPx
+                local delta = W.RunHash(x0 + valid * 7919, E.seed + 202) * E.floatPx
                 if valid % 2 == 0 then delta = -delta end
                 -- 按世界坐标哈希定缩放（同一位置尺寸稳定）；offsetY 按缩放补偿，保持树底埋深一致
-                local scale = E.scaleMin + W.Hash(x, E.seed + 303) * (E.scaleMax - E.scaleMin)
+                local scale = E.scaleMin + W.RunHash(x, E.seed + 303) * (E.scaleMax - E.scaleMin)
                 out[#out + 1] = {
                     worldX = x,
                     offsetY = E.height * scale * 0.5 - E.sinkPx + delta,

@@ -93,7 +93,7 @@ end
 function OnInit()
     script:EnableUpdate(true)
     ensureBlocker()
-    local bridge = Bridge.new({ gameHandle = ensureGame(), readyTarget = WC.ReadyTargetCount })
+    local bridge = Bridge.new({ gameHandle = ensureGame() })
     root = Nav.new(bridge, getScreen, screenDefs, loaderDef)
     root.blocker = ensureBlocker()
     root.rootHandle = script
@@ -127,6 +127,13 @@ end
 
 function OnUpdate(dt)
     if root == nil then return end
+    -- OnInit 那一帧 FrontRoot 的子脚本还没起，GetScripts() 取不到句柄 ⇒ 每帧补取一次，取到就用。
+    if gameHandle == nil then
+        local handle = ensureGame()
+        if handle ~= nil and root.bridge ~= nil and root.bridge.setGameHandle ~= nil then
+            root.bridge.setGameHandle(handle)
+        end
+    end
     drainPendingOpen()
     root.updateTop(dt)
 end

@@ -150,7 +150,23 @@ const SCRIPTS = [
   { guid: 1073741934, path: 'FrontLayer/EntityMgr_Tree.lua', controlId: 'n44' },
   { guid: 1073741935, path: 'FrontLayer/EntityMgr_House.lua', controlId: 'n57' },
   // 全局状态容器：挂在 n1（WorldRoot 层）上，是 FrontRoot 的父容器的脚本
-  { guid: 1073741930, path: 'GlobalLayer/GlobalRoot.lua', controlId: 'n1' }
+  { guid: 1073741930, path: 'GlobalLayer/GlobalRoot.lua', controlId: 'n1' },
+  { guid: 1073745101, path: 'GlobalLayer/GlobalEventBoard.lua', controlId: 'n1' },
+  // UI 配置与框架模块（纯模块：只建映射不挂容器）
+  { guid: 1073745102, path: 'UIConfig.lua', controlId: '' },
+  { guid: 1073745103, path: 'UIFramework/UIState.lua', controlId: '' },
+  { guid: 1073745104, path: 'UIFramework/UIButtonRouter.lua', controlId: '' },
+  { guid: 1073745105, path: 'UIFramework/UIGameBridge.lua', controlId: '' },
+  { guid: 1073745106, path: 'UIFramework/UINavigation.lua', controlId: '' },
+  { guid: 1073745107, path: 'UIScreens/ScreenBase.lua', controlId: '' },
+  // UI 根与 6 个常驻宿主容器
+  { guid: 1073745108, path: 'UIRoot.lua', controlId: 'uiRoot' },
+  { guid: 1073745109, path: 'UIScreens/ScreenHome.lua', controlId: 'uiHome' },
+  { guid: 1073745110, path: 'UIScreens/ScreenShop.lua', controlId: 'uiShop' },
+  { guid: 1073745111, path: 'UIScreens/ScreenHUD.lua', controlId: 'uiHud' },
+  { guid: 1073745112, path: 'UIScreens/ScreenPause.lua', controlId: 'uiPause' },
+  { guid: 1073745113, path: 'UIScreens/ScreenSettings.lua', controlId: 'uiSettings' },
+  { guid: 1073745114, path: 'UIScreens/ScreenLoader.lua', controlId: 'uiLoader' }
 ]
 
 const mounts = new Map() // controlId -> [scriptGuid]
@@ -201,6 +217,48 @@ const FRONT_CHILDREN = [
   containerNode('n57', 'Mgr_House', 1073742020, { scriptMappingIds: mountOf('n57') }),
   ...stressNodes
 ]
+
+// UI 根与 6 个常驻宿主容器 + 唯一遮罩（同级索引越小画在越上面：加载层最上，遮罩在 UIRoot 最底挡游戏输入）
+const uiMask = makeNode({
+  id: 'uiMask',
+  kind: 'cursor',
+  name: 'UIMask',
+  guid: 1073745008,
+  layout: STRETCH,
+  fields: { raycastTarget: true }
+})
+
+const uiRoot = containerNode('uiRoot', 'UIRoot', 1073745001, {
+  layout: center(1600, 900),
+  scriptMappingIds: mountOf('uiRoot'),
+  children: [
+    containerNode('uiLoader', 'ScreenLoader', 1073745007, {
+      layout: STRETCH,
+      scriptMappingIds: mountOf('uiLoader')
+    }),
+    containerNode('uiSettings', 'ScreenSettings', 1073745006, {
+      layout: STRETCH,
+      scriptMappingIds: mountOf('uiSettings')
+    }),
+    containerNode('uiPause', 'ScreenPause', 1073745005, {
+      layout: STRETCH,
+      scriptMappingIds: mountOf('uiPause')
+    }),
+    containerNode('uiHome', 'ScreenHome', 1073745002, {
+      layout: STRETCH,
+      scriptMappingIds: mountOf('uiHome')
+    }),
+    containerNode('uiShop', 'ScreenShop', 1073745003, {
+      layout: STRETCH,
+      scriptMappingIds: mountOf('uiShop')
+    }),
+    containerNode('uiHud', 'ScreenHUD', 1073745004, {
+      layout: STRETCH,
+      scriptMappingIds: mountOf('uiHud')
+    }),
+    uiMask
+  ]
+})
 
 const frontRoot = containerNode('n12', 'FrontRoot', 1073741900, {
   children: FRONT_CHILDREN,
@@ -690,6 +748,169 @@ const rockFxTemplates = ROCKFX_TEMPLATES.map((guid, fi) =>
   })
 )
 
+// ===== UI 测试用占位模板（按钮为 cursor 光标检测区，供 UIButtonRouter 绑定点击）=====
+let uiTplGuid = 1073745201
+let uiTplGia = 140
+const nextUiGuid = () => uiTplGuid++
+const nextUiGia = () => uiTplGia++
+
+function uiLabelNode(id, name, { w, h, x = 0, y = 0, text, fontSize = 30, fontColor = 0xffffffff }) {
+  return makeNode({
+    id,
+    kind: 'textbox',
+    name,
+    guid: nextUiGuid(),
+    giaInfoIndex: nextUiGia(),
+    layout: { anchorMin: [0.5, 0.5], anchorMax: [0.5, 0.5], size: [w, h], offset: [x, y] },
+    fields: {
+      fontSize,
+      adaptiveFontSize: false,
+      minimumFontSize: 12,
+      fontColor,
+      bgColor: 0x00000000,
+      enableOutline: true,
+      outlineColor: 0xff000000,
+      horizontalAlignment: 'Middle',
+      verticalAlignment: 'Middle',
+      text
+    }
+  })
+}
+
+function uiButtonNode(id, name, { w = 240, h = 68, x = 0, y = 0, label, bgColor = 0xff2b7de9 }) {
+  return makeNode({
+    id,
+    kind: 'cursor',
+    name,
+    guid: nextUiGuid(),
+    giaInfoIndex: nextUiGia(),
+    layout: { anchorMin: [0.5, 0.5], anchorMax: [0.5, 0.5], size: [w, h], offset: [x, y] },
+    fields: { raycastTarget: true },
+    children: [
+      uiLabelNode(id + '_txt', name + 'Text', { w, h, text: label, fontSize: 28 }),
+      imageRectNode(id + '_bg', name + 'Bg', nextUiGuid(), nextUiGia(), { w, h, color: bgColor })
+    ]
+  })
+}
+
+function uiScreenTemplate(id, name, children) {
+  const guid = nextUiGuid()
+  const node = makeNode({
+    id,
+    kind: 'container',
+    name,
+    guid,
+    giaInfoIndex: nextUiGia(),
+    layout: center(1600, 900),
+    children,
+    fields: {
+      isolateNavigation: false,
+      disableKeyEventPassthrough: false,
+      disableCursorEventPassthrough: false,
+      showCursor: false
+    }
+  })
+  return { guid, node }
+}
+
+const uiHomeTpl = uiScreenTemplate('tpl_ui_home', 'ScreenHomeContainer', [
+  uiLabelNode('tpl_home_title', 'Title', { w: 600, h: 90, y: 180, text: '滑雪大冒险', fontSize: 54 }),
+  uiButtonNode('tpl_home_start', 'StartButton', {
+    w: 260,
+    h: 76,
+    y: -40,
+    label: '开始游戏',
+    bgColor: 0xff2ecc71
+  })
+])
+
+const uiShopTpl = uiScreenTemplate('tpl_ui_shop', 'ScreenShopContainer', [
+  uiLabelNode('tpl_shop_title', 'ShopTitle', { w: 400, h: 70, y: 200, text: '商店（测试占位）', fontSize: 40 }),
+  uiButtonNode('tpl_shop_back', 'BackButton', {
+    w: 180,
+    h: 60,
+    x: -640,
+    y: 380,
+    label: '返回',
+    bgColor: 0xff607d8b
+  })
+])
+
+const uiHudTpl = uiScreenTemplate('tpl_ui_hud', 'ScreenHUDContainer', [
+  uiButtonNode('tpl_hud_pause', 'PauseButton', {
+    w: 140,
+    h: 54,
+    x: 690,
+    y: 390,
+    label: '暂停',
+    bgColor: 0xcc2c3e50
+  })
+])
+
+const uiPauseTpl = uiScreenTemplate('tpl_ui_pause', 'ScreenPauseContainer', [
+  uiLabelNode('tpl_pause_title', 'PauseTitle', { w: 300, h: 64, y: 130, text: '游戏暂停', fontSize: 42 }),
+  uiButtonNode('tpl_pause_resume', 'ResumeButton', {
+    w: 240,
+    h: 64,
+    y: 40,
+    label: '继续游戏',
+    bgColor: 0xff2ecc71
+  }),
+  uiButtonNode('tpl_pause_restart', 'RestartButton', {
+    w: 240,
+    h: 64,
+    y: -45,
+    label: '重新开始',
+    bgColor: 0xff3498db
+  }),
+  uiButtonNode('tpl_pause_home', 'HomeButton', {
+    w: 240,
+    h: 64,
+    y: -130,
+    label: '返回主页',
+    bgColor: 0xffe67e22
+  }),
+  imageRectNode('tpl_pause_panel', 'PausePanel', nextUiGuid(), nextUiGia(), {
+    w: 440,
+    h: 400,
+    color: 0xcc1a2230
+  })
+])
+
+const uiSettingsTpl = uiScreenTemplate('tpl_ui_settings', 'ScreenSettingsContainer', [
+  uiLabelNode('tpl_settings_title', 'SettingsTitle', { w: 320, h: 64, y: 70, text: '设置（测试占位）', fontSize: 36 }),
+  uiButtonNode('tpl_settings_back', 'BackButton', {
+    w: 200,
+    h: 64,
+    y: -50,
+    label: '返回',
+    bgColor: 0xff607d8b
+  }),
+  imageRectNode('tpl_settings_panel', 'SettingsPanel', nextUiGuid(), nextUiGia(), {
+    w: 440,
+    h: 280,
+    color: 0xcc1a2230
+  })
+])
+
+const uiLoaderTpl = uiScreenTemplate('tpl_ui_loader', 'ScreenLoaderContainer', [
+  uiLabelNode('tpl_loader_txt', 'LoaderText', { w: 400, h: 70, text: '加载中...', fontSize: 40 }),
+  imageRectNode('tpl_loader_bg', 'LoaderBg', nextUiGuid(), nextUiGia(), {
+    w: 1600,
+    h: 900,
+    color: 0xd9101824
+  })
+])
+
+const UI_TEMPLATES = {
+  ScreenHome: uiHomeTpl.guid,
+  ScreenShop: uiShopTpl.guid,
+  ScreenHUD: uiHudTpl.guid,
+  ScreenPause: uiPauseTpl.guid,
+  ScreenSettings: uiSettingsTpl.guid,
+  ScreenLoader: uiLoaderTpl.guid
+}
+
 // ===== 客户端控件模板（Lua 侧 CreateControlByTemplateIndex 用的索引 = 节点 guid）=====
 const clientTemplates = [
   makeNode({
@@ -749,7 +970,13 @@ const clientTemplates = [
   treeArtTemplateB,
   penguinArtTemplate,
   houseArtTemplate,
-  ...rockFxTemplates
+  ...rockFxTemplates,
+  uiHomeTpl.node,
+  uiShopTpl.node,
+  uiHudTpl.node,
+  uiPauseTpl.node,
+  uiSettingsTpl.node,
+  uiLoaderTpl.node
 ]
 
 // ===== 落地 =====
@@ -757,7 +984,8 @@ const save = JSON.parse(readFileSync(BASE_PATH, 'utf8'))
 const serverRoot = save.assets.server.root
 const serverContainer = serverRoot.children.find((node) => node.id === 'n1')
 if (!serverContainer) throw new Error('基底存档缺少 server 容器节点 n1')
-serverContainer.children = [frontRoot, inputLayer]
+// 同级索引越小画在越上面：UIRoot 最上 → InputLayer 次之 → FrontRoot 最底
+serverContainer.children = [uiRoot, inputLayer, frontRoot]
 // 去重 + 剪掉已删除脚本的映射（重复执行不能把同一 ID 追加多次，也不能留下指向不存在脚本的条目）
 const scriptGuids = new Set(SCRIPTS.map((s) => s.guid))
 serverContainer.scriptMappingIds = [
@@ -768,7 +996,7 @@ const clientRoot = save.assets.client.root
 const columnRect = clientRoot.children.find((node) => node.id === 'n16')
 if (!columnRect) throw new Error('基底存档缺少 client 列矩形模板 n16')
 clientRoot.children = [columnRect, ...clientTemplates]
-save.assets.client.meta.giaNextAssetIndex = 130
+save.assets.client.meta.giaNextAssetIndex = 220
 
 // 模拟器专用：把仓库里的真机模板索引换成测试台自带的模板，验证控件帧建池 + 开局烘焙。
 // 所有实体现在都走控件模板（只有角色走像素帧），模拟器为石头 / 跳台 / 金币 / 路牌 / 树 / 企鹅 / 碎石 / 木屋
@@ -830,13 +1058,28 @@ function patchWorldConfigForDemo(src) {
   return out
 }
 
+// 模拟器专用：把内嵌快照里的 UIConfig.Templates 切换到测试占位模板，仓库里的 UIConfig.lua 不动。
+function patchUIConfigForDemo(src) {
+  let out = src
+  for (const [name, guid] of Object.entries(UI_TEMPLATES)) {
+    const re = new RegExp(`(${name}\\s*=\\s*)\\d+`)
+    const next = out.replace(re, `$1${guid}`)
+    if (next === out) throw new Error(`模拟器存档：未能替换 UIConfig 模板 ${name}`)
+    out = next
+  }
+  return out
+}
+
 save.assets.scripts = SCRIPTS.map((script) => {
   const source = readFileSync(join(LUA_ROOT, script.path), 'utf8')
+  let finalSource = source
+  if (script.path === 'WorldConfig.lua') finalSource = patchWorldConfigForDemo(source)
+  else if (script.path === 'UIConfig.lua') finalSource = patchUIConfigForDemo(source)
   return {
     id: String(script.guid),
     guid: script.guid,
     path: script.path,
-    source: script.path === 'WorldConfig.lua' ? patchWorldConfigForDemo(source) : source,
+    source: finalSource,
     controlId: script.controlId,
     controlAsset: script.controlId ? SERVER_ASSET : ''
   }

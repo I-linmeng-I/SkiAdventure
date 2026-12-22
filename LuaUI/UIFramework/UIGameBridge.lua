@@ -9,8 +9,6 @@ function M.new(deps)
         paused = false,
         worldReady = false,
         fitDone = false,
-        readyNames = {},
-        readyCount = 0,
         fitGeneration = 0,
         lastFrozen = nil,
     }
@@ -38,10 +36,8 @@ function M.new(deps)
         bridge.runGen = bridge.runGen + 1
         bridge.runStarted = true
         bridge.paused = false
-        bridge.worldReady = false
+        -- worldReady 不清：建池只在开局发生一次，之后不会再报，清了就永远等不回来。
         bridge.fitDone = false
-        bridge.readyNames = {}
-        bridge.readyCount = 0
         bridge.fitGeneration = bridge.runGen
         gameCall('SetEnvFrozen', true)
         -- 局次必须传给游戏侧：地形块回填完成后用它上报，UI 才认得出是不是当前局。
@@ -57,7 +53,7 @@ function M.new(deps)
     function bridge.returnToHome()
         bridge.runStarted = false
         bridge.paused = false
-        bridge.worldReady = false
+        -- worldReady 同样不清：世界建池只有一次，回主页后再开局不会再报。
         bridge.fitDone = false
         bridge.runGen = bridge.runGen + 1
         gameCall('SetEnvFrozen', true)
@@ -76,11 +72,8 @@ function M.new(deps)
     end
 
     function bridge.onPoolReady(name, generation)
-        if generation ~= nil and generation ~= bridge.runGen then return end
-        if bridge.readyNames[name] then return end
-        bridge.readyNames[name] = true
-        bridge.readyCount = bridge.readyCount + 1
-        bridge.worldReady = bridge.readyCount >= (bridge.deps.readyTarget or 5)
+        -- 世界建池只在开局发生一次，整层推进完毕才报这一条：不按局次拦截，报一次就是就绪。
+        bridge.worldReady = true
         applyFreeze()
     end
 

@@ -15,8 +15,6 @@ local M = {}
 ---@field paused boolean
 ---@field blocker table|nil
 ---@field rootHandle table|nil
----@field readyNames table
----@field readyCount integer
 ---@field near table|nil
 ---@field lastGameEvent table|nil
 ---@field loader table|nil
@@ -57,8 +55,6 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
         runStarted = false,
         paused = false,
         blocker = nil,
-        readyNames = {},
-        readyCount = 0,
         near = nil,
         lastGameEvent = nil,
     }
@@ -144,8 +140,11 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
         local blocked = cfg ~= nil and cfg.blocksGameInput == true
         local blocker = nav.blocker
         if blocker ~= nil then
-            blocker:SetActive(enabled and blocked or false)
-            blocker.interactable = enabled and blocked or false
+            local on = enabled and blocked or false
+            blocker:SetActive(on)
+            -- 遮罩是 CursorEventArea 控件（不是按钮，没有 interactable 字段）：
+            -- raycastTarget 决定它是否吃光标事件，吃到就不再穿透到下面的游戏输入层。
+            blocker.raycastTarget = on
         end
     end
 
@@ -296,6 +295,9 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
             showLoader(params)
             callBridge('returnToHome')
             applyOpen({ 'ScreenHome' }, params, 'replace')
+            if nav.bridge ~= nil and nav.bridge.worldReady then
+                invoke(nav.rootHandle, 'LoaderReady')
+            end
         elseif intent.action == 'catch' then
             nav.runOver = true
             nav.paused = false
@@ -303,6 +305,9 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
             callBridge('returnToHome')
             -- 结算界面尚未实现，局终暂时复用 Pause 占位页。
             applyOpen({ 'ScreenPause' }, params, 'replace')
+            if nav.bridge ~= nil and nav.bridge.worldReady then
+                invoke(nav.rootHandle, 'LoaderReady')
+            end
         elseif mode == 'push' then
             applyOpen(intent.target or {}, params, 'push')
         elseif mode == 'pop' then
@@ -375,11 +380,20 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
         end
     end
 
+    local function maybeFinishLoader()
+        if not nav.loaderActive or nav.bridge == nil then return end
+        local ready = nav.runStarted and (nav.bridge.worldReady and nav.bridge.fitDone)
+            or (not nav.runStarted and nav.bridge.worldReady)
+        if ready then
+            invoke(nav.rootHandle, 'LoaderReady')
+        end
+    end
+
     function nav.onPoolReady(name, generation)
-        if generation ~= nil and generation ~= nav.runGen then return end
         if nav.bridge ~= nil and nav.bridge.onPoolReady ~= nil then
             nav.bridge.onPoolReady(name, generation)
         end
+        maybeFinishLoader()
     end
 
     function nav.onFitDone(generation)
@@ -387,14 +401,13 @@ function M.new(bridge, getScreen, screenConfig, loaderDef)
         if nav.bridge ~= nil and nav.bridge.onFitDone ~= nil then
             nav.bridge.onFitDone(generation)
         end
+        maybeFinishLoader()
     end
 
     function nav.setRunReady(runGen)
         nav.runStarted = true
         nav.paused = false
         nav.runGen = runGen or (nav.runGen + 1)
-        nav.readyNames = {}
-        nav.readyCount = 0
     end
 
     return nav

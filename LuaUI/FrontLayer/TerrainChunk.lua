@@ -666,7 +666,8 @@ local function finishFit()
     if initialFit then
         initialFit = false
         -- 局次由 UI 在 ResetFitProgress 里给（开局第一次建池时 UI 局次是 0，这里也保持 0）。
-        local ui = script.object.parent and script.object.parent:GetChild('UIRoot') or nil
+        local worldRoot = script.object.parent and script.object.parent.parent or nil
+        local ui = worldRoot and worldRoot:GetChild('UIRoot') or nil
         if ui ~= nil then
             local handle = W.GetScript(ui, 'UIRoot')
             if handle ~= nil then handle:Invoke('ReportFitDone', fitGen) end

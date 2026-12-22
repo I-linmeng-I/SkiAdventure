@@ -36,8 +36,8 @@ end
 -- 纯函数、确定性（走坐标哈希，不用 math.random）
 function Produce(x0, x1, summary, quota, placed)
     if quota <= 0 then return {} end
-    if W.Hash(x0, E.seed + 5) > E.spawnChance then return {} end -- 这段地形不出石头
-    local count = 1 + math.floor(W.Hash(x0, E.seed + 6) * E.maxPerChunk)
+    if W.RunHash(x0, E.seed + 5) > E.spawnChance then return {} end -- 这段地形不出石头
+    local count = 1 + math.floor(W.RunHash(x0, E.seed + 6) * E.maxPerChunk)
     if count > quota then count = quota end                      -- 与剩余名额取小
 
     local out = {}
@@ -55,7 +55,7 @@ function Produce(x0, x1, summary, quota, placed)
     addSlots(x0, x1)
     addSlots(x1, x1 + chunkW)
 
-    local x = math.max(x0, E.safeX) + halfW + W.Hash(x0, E.seed + 1) * E.minSpacing * 0.5
+    local x = math.max(x0, E.safeX) + halfW + W.RunHash(x0, E.seed + 1) * E.minSpacing * 0.5
     -- 房子（清净半径）与跳台（rockMinGap）都要避让。两条约束都是「往右顺延」，所以做成收敛循环：
     -- 反复比对直到位置不再变化，收敛后再复验一次 —— 不允许「先躲房子、再躲跳台」各做一遍就算完，
     -- 因为躲跳台的那次顺延可能把位置挪进房子的清净半径（实测过 11px 的反例）。

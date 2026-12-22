@@ -48,9 +48,9 @@ function Produce(x0, x1, summary, quota)
     if quota <= 0 then return {} end
     local c = config()
     local salt = SEED + myIndex * 7
-    if W.Hash(x0, salt) > c.spawnChance then return {} end
+    if W.RunHash(x0, salt) > c.spawnChance then return {} end
     local halfW = c.width * 0.5
-    local x = x0 + halfW + W.Hash(x0, SEED + myIndex) * (x1 - x0 - c.width)
+    local x = x0 + halfW + W.RunHash(x0, SEED + myIndex) * (x1 - x0 - c.width)
     return { { worldX = x, offsetY = c.height * 0.5 } }
 end
 
