@@ -9,27 +9,27 @@ local W = require('WorldConfig')
 local E = W.Entities.SignFx
 
 local CONFIG = {
-    id = E.id,
-    renderLayer = E.renderLayer,
-    visual = E.visual, -- 外观来源（控件帧序列：一帧一个模板，见 技术文档/动画呈现.md 五）
-    maxPerChunk = E.maxPerChunk,
-    hasCollider = false,
-    isRamp = false,
-    oneShot = false,
-    isEffect = E.isEffect,
-    width = E.width,
-    height = E.height,
-    duration = E.duration,
+  id = E.id,
+  renderLayer = E.renderLayer,
+  visual = E.visual,   -- 外观来源（控件帧序列：一帧一个模板，见 技术文档/动画呈现.md 五）
+  maxPerChunk = E.maxPerChunk,
+  hasCollider = false,
+  isRamp = false,
+  oneShot = false,
+  isEffect = E.isEffect,
+  width = E.width,
+  height = E.height,
+  duration = E.duration,
 }
 
 function OnInit()
-    local front = script.object.parent:GetScripts()[1]
-    front:Invoke('RegisterEntityManager', script, CONFIG)
+  local front = script.object.parent:GetScripts()[1]
+  front:Invoke('RegisterEntityManager', script, CONFIG)
 end
 
 function SetRunSeed(seed) W.SetRunSeed(seed) end
 
 -- 不随地形生成，只由碰撞回调触发（产出恒为空表）
 function Produce(x0, x1, summary, quota)
-    return {}
+  return {}
 end

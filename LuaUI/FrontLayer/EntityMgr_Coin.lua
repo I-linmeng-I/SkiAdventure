@@ -313,4 +313,3 @@ function OnCollide(chunkObj, ctrl, collider, data, cx, cy, topCos)
     front:Invoke('PushTransientEvent', 'pick_coin', 1)
     print(string.format('[COIN] 拾取 worldX=%.0f', data.worldX))
 end
-
